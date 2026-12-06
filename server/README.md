@@ -25,3 +25,8 @@ Baza: `~/raqametika_data/raqametika.db`. Admin paroli: `~/raqametika_data/admin_
 - **Fan testlari:** natijalar (Excel/CSV), guruh bo‘yicha qaydnoma (test oluvchi, fan o‘qituvchisi, kafedra mudiri
   va har bir talaba uchun imzo joyi; chop etish/PDF va Excel), o‘qituvchi faqat o‘z testlarini ko‘radi,
   admin uchun statistika va o‘qituvchilar faolligi.
+
+## Demo rejim
+- Demo rejimga o‘tish: `bash ~/raqametika/server/demo_rejim.sh` – demo hisoblar (admin/Admin2026, rahbar/Rahbar2026,
+  oqituvchi/Oqituvchi2026, talaba/Talaba2026) va sintetik ma’lumotlar. Haqiqiy baza o‘zgarmaydi (demo baza: `~/raqametika_demo`).
+- Haqiqiy rejimga qaytish: `bash ~/raqametika/server/haqiqiy_rejim.sh`.
