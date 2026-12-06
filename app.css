@@ -401,3 +401,8 @@ table.t td.num,table.t th.num{white-space:nowrap}
 .kab-n.warn{color:var(--warn-ink)}.kab-n.good{color:var(--good-ink)}
 @media (max-width:700px){.sv-swot{grid-template-columns:1fr}.sv-bar{grid-template-columns:1fr 70px}.sv-bl{grid-column:1/-1}.kab-hero{flex-direction:column;text-align:center}}
 @media print{.sv-swot{grid-template-columns:1fr 1fr}.sv-sw{break-inside:avoid}}
+
+/* fan testlari: rasm, qisqa javob, kalit */
+.ft-img{display:block;max-width:min(100%,520px);max-height:320px;margin:10px 0;border-radius:10px;border:1px solid var(--line,#e5e7eb);background:#fff}
+.ft-txt{display:block;width:100%;max-width:520px;margin-top:10px}
+.ft-ans{margin:8px 0}

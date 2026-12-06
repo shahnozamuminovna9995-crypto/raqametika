@@ -6,6 +6,14 @@ const ftParam = k => new URLSearchParams(location.hash.split("?")[1] || "").get(
 const ftGo = q => { location.hash = "#/fantest" + (q ? "?" + q : ""); };
 const ftMark = m => `<span class="lvl ${m >= 4 ? "yuqori" : m === 3 ? "orta" : "past"}">${m}</span>`;
 const ftScore = v => v == null ? "—" : fmtNum(v, 1) + "%";
+const FT_DIFF = () => ({ 1: t("oson"), 2: t("o‘rta"), 3: t("qiyin") });
+const FT_QT = () => ({ single: t("bitta javob"), multi: t("bir nechta javob"), text: t("qisqa javob (matn)") });
+const FT_FLAGS = () => ({ juda_oson: t("juda oson"), juda_qiyin: t("juda qiyin"), past_ajratish: t("kuchli va bo‘sh talabani ajratmaydi"), kalitni_tekshiring: t("kalitni tekshiring") });
+function ftWinBadge(x) {
+  const w = x.window || "open";
+  if ((x.mode || "exam") === "practice") return `<span class="lvl orta">${t("mashq")}</span>`;
+  return w === "upcoming" ? `<span class="lvl na">${t("kutilmoqda")}</span>` : w === "closed" ? `<span class="lvl past">${t("vaqti tugagan")}</span>` : "";
+}
 
 function ftMarksBar(marks, n) {
   if (!n) return "";
@@ -24,9 +32,11 @@ function ftResultsHtml(d, teacher) {
     <div class="card kpi"><div class="l">${t("Baholar taqsimoti")}</div>${ftMarksBar(s.marks, s.n)}</div></div>
     <div class="grid g2 mt"><div class="card"><h3>${t("Guruhlar kesimida")}</h3><div class="tbl-wrap"><table class="t"><tr><th>${t("Guruh")}</th><th class="num">n</th><th class="num">${t("O‘rtacha")}</th><th class="num">${t("O‘tganlar")}</th><th>${t("Baholar")}</th></tr>
       ${d.groups.map(g => `<tr><td><b>${esc(g.name)}</b></td><td class="num">${g.n}</td><td class="num">${ftScore(g.avg)}</td><td class="num">${pct(g.passed / g.n)}</td><td style="min-width:140px">${ftMarksBar(g.marks, g.n)}</td></tr>`).join("")}</table></div></div>
-    <div class="card"><h3>${t("Savollar tahlili")}</h3><p class="sub">${t("Qiyinlik indeksi p – savolga to‘g‘ri javob berganlar ulushi. p < 0,3 – juda qiyin yoki xato tuzilgan savol, p > 0,9 – juda oson.")}</p>
-      <div class="tbl-wrap"><table class="t"><tr><th>${t("Savol")}</th><th class="num">${t("Berildi")}</th><th class="num">p</th></tr>
-      ${d.items.map(q => `<tr><td>${esc(q.text)}</td><td class="num">${q.shown}</td><td class="num" style="${q.p < .3 ? "color:var(--crit-ink);font-weight:700" : q.p > .9 ? "color:var(--good-ink)" : ""}">${fmtNum(q.p, 2)}</td></tr>`).join("")}</table></div></div></div>
+    <div class="card"><h3>${t("Savollar tahlili")}</h3><p class="sub">${t("p – savolga to‘g‘ri javob berganlar ulushi (qiyinlik). D – ajrata olish: kuchli (yuqori 27%) va bo‘sh (quyi 27%) talabalar natijasi farqi; D < 0,2 bo‘lsa savolni qayta ko‘rib chiqing, manfiy bo‘lsa kalit xato bo‘lishi mumkin.")}</p>
+      ${d.flagged ? `<div class="warnbox mb">${t("{0} ta savol qayta ko‘rib chiqishni talab qiladi", d.flagged)}</div>` : ""}
+      <div class="tbl-wrap"><table class="t"><tr><th>${t("Savol")}</th><th class="num">${t("Berildi")}</th><th class="num">p</th><th class="num">D</th><th>${t("Xulosa")}</th></tr>
+      ${d.items.map(q => `<tr><td>${esc(q.text)}${q.qtype && q.qtype !== "single" ? ` <span class="chip">${FT_QT()[q.qtype]}</span>` : ""}</td><td class="num">${q.shown}</td><td class="num" style="${q.p < .3 ? "color:var(--crit-ink);font-weight:700" : q.p > .9 ? "color:var(--good-ink)" : ""}">${fmtNum(q.p, 2)}</td>
+        <td class="num" style="${q.d != null && q.d < .2 ? "color:var(--crit-ink);font-weight:700" : ""}">${q.d == null ? "—" : fmtNum(q.d, 2)}</td><td>${(q.flags || []).map(f => `<span class="lvl ${f === "kalitni_tekshiring" ? "past" : "orta"}">${FT_FLAGS()[f] || f}</span>`).join(" ") || `<span class="muted">${t("yaxshi")}</span>`}</td></tr>`).join("")}</table></div></div></div>
     <div class="card mt"><div class="row" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">${t("Talabalar natijalari")} (${d.students.length})</h3><span class="spacer"></span>
       <select id="ftgf" aria-label="${t("Guruh")}"><option value="">${t("Barcha guruhlar")}</option>${[...new Set(d.students.map(r => r.group || "—"))].sort().map(g => `<option>${esc(g)}</option>`).join("")}</select>
       <input id="ftsf" placeholder="${t("F.I.Sh. bo‘yicha qidirish")}" style="max-width:200px">
@@ -38,10 +48,12 @@ function ftResultsHtml(d, teacher) {
 function ftStudentsTable(d) {
   const g = $("#ftgf").value, q = $("#ftsf").value.trim().toLowerCase();
   const rows = d.students.filter(r => (!g || (r.group || "—") === g) && (!q || r.name.toLowerCase().includes(q)));
-  $("#ftst").innerHTML = `<tr><th>№</th><th>${t("F.I.Sh.")}</th><th>${t("Fakultet")}</th><th>${t("Yo‘nalish")}</th><th class="num">${t("Kurs")}</th><th>${t("Guruh")}</th><th class="num">${t("To‘g‘ri")}</th><th class="num">${t("Ball")}</th><th class="num">${t("Foiz")}</th><th class="num">${t("Baho")}</th><th>${t("Holat")}</th><th>${t("Boshlandi")}</th><th class="num">${t("Vaqt")}</th><th>IP</th></tr>
+  $("#ftst").innerHTML = `<tr><th>№</th><th>${t("F.I.Sh.")}</th><th>${t("Fakultet")}</th><th>${t("Yo‘nalish")}</th><th class="num">${t("Kurs")}</th><th>${t("Guruh")}</th><th class="num">${t("To‘g‘ri")}</th><th class="num">${t("Ball")}</th><th class="num">${t("Foiz")}</th><th class="num">${t("Baho")}</th><th>${t("Holat")}</th><th>${t("Boshlandi")}</th><th class="num">${t("Vaqt")}</th><th>IP</th><th class="num" title="${t("Test oynasidan chiqishlar soni")}">${t("Chiqishlar")}</th><th>${t("Qurilma")}</th></tr>
     ${rows.map((r, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.faculty || "—")}</td><td>${esc(r.direction || "—")}</td><td class="num">${r.course ?? "—"}</td><td>${esc(r.group || "—")}</td>
       <td class="num">${r.correct}/${r.total}</td><td class="num">${fmtNum(r.ball, 1)}</td><td class="num">${ftScore(r.score)}</td><td class="num">${ftMark(r.mark)}</td><td>${r.passed ? `<span style="color:var(--good-ink)">${t("o‘tdi")}</span>` : `<span style="color:var(--crit-ink)">${t("o‘tmadi")}</span>`}</td>
-      <td class="muted">${esc(r.started)}</td><td class="num muted">${r.minutes ? t("{0} daq.", r.minutes) : ""}</td><td class="muted">${esc(r.ip)}</td></tr>`).join("") || `<tr><td colspan="14" class="muted">${t("Topilmadi")}</td></tr>`}`;
+      <td class="muted">${esc(r.started)}</td><td class="num muted">${r.minutes ? t("{0} daq.", r.minutes) : ""}</td>
+      <td class="muted">${esc(r.ip)}${r.shared_ip ? ` <span class="lvl orta" title="${t("Shu IP manzildan boshqa talabalar ham topshirgan (kompyuter xonasida bu odatiy)")}">${t("umumiy IP")}</span>` : ""}</td>
+      <td class="num">${r.leaves ? `<b style="color:var(--crit-ink)">${r.leaves}</b>` : "0"}${r.auto_finished ? ` <span class="lvl past">${t("avtomatik yakunlangan")}</span>` : ""}</td><td class="muted">${esc(r.device || "")}</td></tr>`).join("") || `<tr><td colspan="16" class="muted">${t("Topilmadi")}</td></tr>`}`;
 }
 function ftBindResults(d) {
   if (!$("#ftst")) return;
@@ -74,6 +86,14 @@ function ftBankForm(b, groups) {
     <div class="grid g2" style="gap:10px"><div class="field"><label for="fb_e">${t("Test oluvchi (F.I.Sh.)")}</label><input id="fb_e" maxlength="200" value="${esc(b.examiner || "")}"></div>
     <div class="field"><label for="fb_te">${t("Fan o‘qituvchisi (F.I.Sh.)")}</label><input id="fb_te" maxlength="200" value="${esc(b.teacher_name || "")}"></div></div>
     <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="fb_sa" ${b.show_answers ? "checked" : ""}> ${t("Yakunlagach talabaga to‘g‘ri javoblarni ko‘rsatish")}</label>
+    <h4 style="margin:14px 0 6px">${t("Imtihon tartibi va halollik")}</h4>
+    <div class="grid g2" style="gap:10px"><div class="field"><label for="fb_mo">${t("Rejim")}</label><select id="fb_mo"><option value="exam">${t("Imtihon (baholanadi)")}</option><option value="practice" ${b.mode === "practice" ? "selected" : ""}>${t("Mashq (baho qo‘yilmaydi, javob darhol tekshiriladi)")}</option></select></div>
+    <div class="field"><label for="fb_mx">${t("Savollarni tanlash")}</label><select id="fb_mx"><option value="random">${t("Tasodifiy")}</option><option value="balanced" ${b.mix === "balanced" ? "selected" : ""}>${t("Oson, o‘rta va qiyin savollar teng ulushda")}</option></select></div>
+    <div class="field"><label for="fb_o">${t("Boshlanish vaqti")}</label><input id="fb_o" type="datetime-local" value="${esc(b.opens_local || "")}"></div>
+    <div class="field"><label for="fb_c">${t("Tugash vaqti")}</label><input id="fb_c" type="datetime-local" value="${esc(b.closes_local || "")}"></div>
+    <div class="field"><label for="fb_k">${t("Kirish kodi (bo‘sh – kodsiz)")}</label><input id="fb_k" maxlength="20" value="${esc(b.access_code || "")}" placeholder="${t("masalan, 4815")}"></div>
+    <div class="field"><label for="fb_r">${t("Xona / auditoriya")}</label><input id="fb_r" maxlength="100" value="${esc(b.room || "")}"></div>
+    <div class="field"><label for="fb_l">${t("Test oynasidan necha marta chiqishga ruxsat (0 – faqat qayd etiladi)")}</label><input id="fb_l" type="number" min="0" max="50" value="${b.max_leaves || 0}"></div></div>
     <div class="field"><label for="fb_g">${t("Qaysi guruhlar uchun (hech biri tanlanmasa – barcha talabalar)")}</label><select id="fb_g" multiple size="${Math.min(6, Math.max(3, groups.length))}">${groups.map(g => `<option value="${g.id}" ${sel.has(g.id) ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></div>`;
 }
 const ftReadForm = bg => ({
@@ -82,16 +102,20 @@ const ftReadForm = bg => ({
   max_attempts: +bg.querySelector("#fb_a").value, show_answers: bg.querySelector("#fb_sa").checked, max_ball: +bg.querySelector("#fb_b").value,
   examiner: bg.querySelector("#fb_e").value.trim(), teacher_name: bg.querySelector("#fb_te").value.trim(),
   group_ids: [...bg.querySelector("#fb_g").selectedOptions].map(o => +o.value),
+  mode: bg.querySelector("#fb_mo").value, mix: bg.querySelector("#fb_mx").value,
+  opens_at: bg.querySelector("#fb_o").value, closes_at: bg.querySelector("#fb_c").value,
+  access_code: bg.querySelector("#fb_k").value.trim(), room: bg.querySelector("#fb_r").value.trim(),
+  max_leaves: +bg.querySelector("#fb_l").value || 0,
 });
 
 async function ftEditorList(c) {
   const d = await api("/api/tests/banks");
   const scope = ST.me.role === "oqituvchi" ? t("Siz faqat o‘zingiz yuklagan testlar va ularning natijalarini ko‘rasiz.") : ST.me.role === "admin" ? t("Siz barcha testlar va natijalarni ko‘rasiz. O‘chirilgan testlar «Statistika» bo‘limida saqlanib qoladi.") : t("Siz barcha o‘qituvchilar yuklagan testlar va natijalarni ko‘rasiz.");
   c.innerHTML = `<div class="note mb">${scope} ${t("Savollar bankini yuklang (masalan, 250 ta savol), har bir talabaga undan tasodifiy savollar (masalan, 25 ta) beriladi, variantlar tartibi ham aralashtiriladi. Platforma javoblarni avtomatik tekshiradi va 5 ballik baho qo‘yadi.")}</div>
-    <div class="row mb"><span class="spacer"></span><button class="btn" id="ftnew">＋ ${t("Yangi test")}</button></div>
+    <div class="row mb"><span class="spacer"></span><a class="btn ghost" href="#/fantest?cal=1">📅 ${t("Imtihonlar jadvali")}</a><button class="btn" id="ftnew">＋ ${t("Yangi test")}</button></div>
     ${d.banks.length ? `<div class="card"><div class="tbl-wrap"><table class="t"><tr><th>${t("Test")}</th><th>${t("Fan")}</th><th>${t("Muallif")}</th><th class="num">${t("Bankda")}</th><th class="num">${t("Talabaga")}</th><th class="num">${t("Vaqt")}</th><th>${t("Holat")}</th><th class="num">${t("Topshirganlar")}</th><th class="num">${t("O‘rtacha")}</th><th></th></tr>
       ${d.banks.map(b => `<tr><td><a href="#/fantest?b=${b.id}"><b>${esc(b.title)}</b></a></td><td>${esc(b.subject || "")}</td><td class="muted">${esc(b.created_by_name || "—")}</td><td class="num">${b.questions}</td><td class="num">${b.per_attempt}</td><td class="num">${b.time_min ? b.time_min + " " + t("daq.") : "∞"}</td>
-        <td>${b.active ? `<span class="lvl yuqori">${t("ochiq")}</span>` : `<span class="lvl na">${t("yopiq")}</span>`}</td><td class="num">${b.attempts}</td><td class="num">${ftScore(b.avg)}</td><td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn ghost small" href="#/fantest?b=${b.id}">${t("Ochish")}</a><a class="btn ghost small" href="#/fantest?b=${b.id}&tab=r">${t("Natijalar")}</a></div></td></tr>`).join("")}</table></div></div>`
+        <td>${b.active ? `<span class="lvl yuqori">${t("ochiq")}</span>` : `<span class="lvl na">${t("yopiq")}</span>`} ${ftWinBadge(b)}${b.opens_local ? `<div class="muted">${esc(b.opens_local.replace("T", " "))}${b.room ? " · " + esc(b.room) : ""}</div>` : ""}</td><td class="num">${b.attempts}</td><td class="num">${ftScore(b.avg)}</td><td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn ghost small" href="#/fantest?b=${b.id}">${t("Ochish")}</a><a class="btn ghost small" href="#/fantest?b=${b.id}&tab=r">${t("Natijalar")}</a></div></td></tr>`).join("")}</table></div></div>`
       : `<div class="card"><h3>${t("Hali test yo‘q")}</h3><p class="sub">${t("«Yangi test» tugmasini bosing, keyin savollar faylini yuklang.")}</p></div>`}`;
   $("#ftnew").onclick = () => modal(`<h3>${t("Yangi test")}</h3>${ftBankForm(null, d.groups)}<div class="err" id="fbe"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="fbok">${t("Yaratish")}</button></div>`, bg => {
     bg.querySelector("#fbok").onclick = async () => {
@@ -108,8 +132,12 @@ async function ftEditorBank(c, bid) {
   const L = "ABCDEFGH";
   const qList = () => {
     const f = filter.toLowerCase(), qs = d.questions.filter(q => !f || q.text.toLowerCase().includes(f) || q.options.some(o => o.toLowerCase().includes(f)));
-    return `${qs.slice(0, shown).map((q, i) => `<div class="ft-q"><div class="row" style="align-items:flex-start"><b style="flex:1">${i + 1}. ${esc(q.text)}</b><button class="btn ghost small" data-dq="${q.id}" aria-label="${t("O‘chirish")}">✕</button></div>
-      <ol class="ft-opts">${q.options.map((o, k) => `<li class="${k === q.correct ? "ok" : ""}"><span>${L[k]})</span> ${esc(o)}${k === q.correct ? " ✓" : ""}</li>`).join("")}</ol></div>`).join("")}
+    const isOk = (q, k) => q.qtype === "multi" ? (q.corrects || []).includes(k) : k === q.correct;
+    return `${qs.slice(0, shown).map((q, i) => `<div class="ft-q"><div class="row" style="align-items:flex-start"><b style="flex:1">${i + 1}. ${esc(q.text)}</b>
+      ${q.qtype && q.qtype !== "single" ? `<span class="chip">${FT_QT()[q.qtype]}</span>` : ""}${q.difficulty ? `<span class="chip">${FT_DIFF()[q.difficulty]}</span>` : ""}<button class="btn ghost small" data-dq="${q.id}" aria-label="${t("O‘chirish")}">✕</button></div>
+      ${q.image ? `<img class="ft-img" src="${q.image}" alt="${t("Savol rasmi")}">` : ""}
+      ${q.qtype === "text" ? `<p class="ft-ans">✓ ${t("To‘g‘ri javob")}: <b>${(q.answers || []).map(esc).join(" | ")}</b></p>` :
+      `<ol class="ft-opts">${q.options.map((o, k) => `<li class="${isOk(q, k) ? "ok" : ""}"><span>${L[k]})</span> ${esc(o)}${isOk(q, k) ? " ✓" : ""}</li>`).join("")}</ol>`}</div>`).join("")}
       ${qs.length > shown ? `<button class="btn ghost block" id="ftmore">${t("Yana ko‘rsatish")} (${qs.length - shown})</button>` : ""}${!qs.length ? `<p class="muted">${t("Savollar yo‘q")}</p>` : ""}`;
   };
   c.innerHTML = `<div class="row mb"><a href="#/fantest" class="btn ghost small">← ${t("Testlar ro‘yxati")}</a><span class="spacer"></span>
@@ -118,19 +146,27 @@ async function ftEditorBank(c, bid) {
       <button class="btn ghost small" id="ftdel">${t("O‘chirish")}</button></div>
     <div class="grid g4">${kpi(t("Bankdagi savollar"), b.questions, esc(b.subject || ""))}${kpi(t("Har bir talabaga"), Math.min(b.per_attempt, b.questions), t("tasodifiy savollar"))}
       ${kpi(t("Vaqt"), b.time_min ? b.time_min + " " + t("daq.") : "∞", t("urinishlar: {0}", b.max_attempts))}${kpi(t("Holat"), b.active ? t("ochiq") : t("yopiq"), b.group_ids ? t("{0} ta guruh uchun", b.group_ids.length) : t("barcha talabalar uchun"))}</div>
+    <div class="row mt" style="gap:6px;flex-wrap:wrap">${ftWinBadge(b)}${b.mode === "practice" ? "" : `<span class="chip">${t("Imtihon rejimi")}</span>`}
+      ${b.opens_local ? `<span class="chip">📅 ${esc(b.opens_local.replace("T", " "))} – ${esc((b.closes_local || "…").replace("T", " "))}</span>` : ""}${b.room ? `<span class="chip">🚪 ${esc(b.room)}</span>` : ""}
+      ${b.access_code ? `<span class="chip">🔑 ${t("kirish kodi")}: <b>${esc(b.access_code)}</b></span>` : ""}${b.max_leaves ? `<span class="chip">👁 ${t("oynadan chiqish chegarasi: {0}", b.max_leaves)}</span>` : `<span class="chip">👁 ${t("oynadan chiqishlar qayd etiladi")}</span>`}
+      ${b.mix === "balanced" ? `<span class="chip">⚖ ${t("qiyinlik bo‘yicha teng aralash")}</span>` : ""}</div>
     ${b.deleted_at ? `<div class="warnbox mt">${t("Bu test o‘chirilgan. U faqat administrator uchun saqlanib qolgan.")}</div>` : ""}
     ${b.per_attempt > b.questions && b.questions ? `<div class="warnbox mt">${t("Bankdagi savollar talabaga beriladigan sondan kam – hamma savollar beriladi.")}</div>` : ""}
     <div class="tabs mt" role="tablist"><button class="on" data-tab="q">${t("Savollar")}</button><button data-tab="r">${t("Natijalar")}</button></div>
     <div id="ft_q"><div class="grid g2"><div class="card"><h3>${t("Fayldan yuklash")}</h3>
-        <p class="sub">${t("Excel (.xlsx), CSV, Word (.docx) yoki matn (.txt). Word/TXT uchun HEMIS formati: savollar «++++» bilan, variantlar «====» bilan ajratiladi, to‘g‘ri javob oldiga «#» qo‘yiladi. Excel/CSV: Savol | A | B | C | D | Javob (harf).")}</p>
+        <p class="sub">${t("Excel (.xlsx), CSV, Word (.docx) yoki matn (.txt). Word/TXT uchun HEMIS formati: savollar «++++» bilan, variantlar «====» bilan ajratiladi, to‘g‘ri javob oldiga «#» qo‘yiladi. Excel/CSV: Savol | A | B | C | D | Javob (harf).")} ${t("Bir nechta to‘g‘ri javob: «A, C». Qisqa javobli savol: variantsiz, «Javob: matn» qatori yoki «Turi» ustunida «matn». Qiyinlik: savol oxirida [oson], [o‘rta], [qiyin] yoki «Qiyinlik» ustuni.")}</p>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost small" id="smt">⇩ ${t("Namuna (Word/TXT)")}</button><button class="btn ghost small" id="smc">⇩ ${t("Namuna (Excel/CSV)")}</button></div>
         <div class="field mt"><label for="ftf">${t("Fayl")}</label><input type="file" id="ftf" accept=".xlsx,.xlsm,.csv,.docx,.txt"></div>
         <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="ftrep"> ${t("Mavjud savollarni almashtirish")}</label>
         <div class="err" id="ftie"></div><div id="ftir"></div><button class="btn" id="ftup">${t("Yuklash")}</button></div>
       <div class="card"><h3>${t("Savolni qo‘lda qo‘shish")}</h3>
+        <div class="grid g2" style="gap:10px"><div class="field"><label for="mqt">${t("Savol turi")}</label><select id="mqt">${Object.entries(FT_QT()).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+          <div class="field"><label for="mqd">${t("Qiyinlik")}</label><select id="mqd"><option value="">—</option>${Object.entries(FT_DIFF()).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div></div>
         <div class="field"><label for="mq">${t("Savol")}</label><textarea id="mq" rows="3" maxlength="4000"></textarea></div>
-        <div id="mopts">${[0, 1, 2, 3].map(k => `<div class="row ft-mo" style="gap:8px;margin-bottom:6px"><input type="radio" name="mc" value="${k}" ${k === 0 ? "checked" : ""} aria-label="${t("To‘g‘ri javob")}"><b>${L[k]})</b><input class="mo" style="flex:1" maxlength="1000"></div>`).join("")}</div>
-        <p class="muted" style="margin:0 0 8px">${t("To‘g‘ri javobni chapdagi doiracha bilan belgilang.")}</p>
+        <div class="field"><label for="mqi">${t("Rasm (ixtiyoriy, 500 KB gacha)")}</label><input type="file" id="mqi" accept="image/png,image/jpeg,image/gif,image/webp"></div>
+        <div id="mopts"></div>
+        <div id="mtxt" hidden class="field"><label for="mqa_t">${t("To‘g‘ri javob(lar)i – bir nechta bo‘lsa «|» bilan ajrating")}</label><input id="mqa_t" maxlength="600" placeholder="${t("masalan, Toshkent | Tashkent")}"></div>
+        <p class="muted" id="mhint" style="margin:0 0 8px"></p>
         <div class="err" id="mqe"></div><button class="btn" id="mqa">${t("Qo‘shish")}</button></div></div>
       <div class="card mt"><div class="row"><h3>${t("Bankdagi savollar")} (${d.questions.length})</h3><span class="spacer"></span><input id="ftfind" placeholder="${t("Qidirish…")}" style="max-width:240px"></div><div id="ftql">${qList()}</div></div></div>
     <div id="ft_r" hidden>${ftResultsHtml(res, false)}</div>`;
@@ -159,13 +195,33 @@ async function ftEditorBank(c, bid) {
       else ftEditorBank(c, bid);
     } catch (e) { $("#ftie").textContent = e.message; $("#ftup").disabled = false; }
   };
+  let nOpt = 4, img = null;
+  const drawOpts = () => {
+    const qt = $("#mqt").value, multi = qt === "multi", keep = [...c.querySelectorAll(".mo")].map(x => x.value);
+    $("#mtxt").hidden = qt !== "text"; $("#mopts").hidden = qt === "text";
+    $("#mhint").textContent = qt === "text" ? t("Talaba javobni o‘zi yozadi. Katta-kichik harf va ortiqcha bo‘shliqlar hisobga olinmaydi.") : multi ? t("Barcha to‘g‘ri variantlarni belgilang. Talaba hammasini to‘g‘ri belgilasagina ball oladi.") : t("To‘g‘ri javobni chapdagi doiracha bilan belgilang.");
+    $("#mopts").innerHTML = Array.from({ length: nOpt }, (_, k) => `<div class="row ft-mo" style="gap:8px;margin-bottom:6px"><input type="${multi ? "checkbox" : "radio"}" name="mc" value="${k}" ${k === 0 ? "checked" : ""} aria-label="${t("To‘g‘ri javob")}"><b>${L[k]})</b><input class="mo" style="flex:1" maxlength="1000" value="${esc(keep[k] || "")}"></div>`).join("")
+      + (nOpt < 8 ? `<button class="btn ghost small" id="mplus">＋ ${t("Variant qo‘shish")}</button>` : "");
+    const pl = $("#mplus"); if (pl) pl.onclick = () => { nOpt++; drawOpts(); };
+  };
+  drawOpts(); $("#mqt").onchange = drawOpts;
+  $("#mqi").onchange = () => {
+    const f = $("#mqi").files[0]; img = null; if (!f) return;
+    if (f.size > 500 * 1024) { $("#mqe").textContent = t("Rasm 500 KB dan katta"); $("#mqi").value = ""; return; }
+    const r = new FileReader(); r.onload = () => { img = r.result; }; r.readAsDataURL(f);
+  };
   $("#mqa").onclick = async () => {
-    const opts = [...c.querySelectorAll(".mo")].map(x => x.value);
-    const ck = +c.querySelector("input[name=mc]:checked").value;
-    const filled = opts.map((o, k) => [o.trim(), k]).filter(x => x[0]);
-    const correct = filled.findIndex(x => x[1] === ck);
-    if (correct < 0) { $("#mqe").textContent = t("To‘g‘ri javob varianti bo‘sh"); return; }
-    try { await api(`/api/tests/banks/${bid}/questions`, { method: "POST", body: { text: $("#mq").value, options: filled.map(x => x[0]), correct } }); toast(t("Savol qo‘shildi")); ftEditorBank(c, bid); }
+    const qtype = $("#mqt").value, body = { text: $("#mq").value, qtype, difficulty: +$("#mqd").value || null, image: img };
+    if (qtype === "text") {
+      body.answers = $("#mqa_t").value.split("|").map(x => x.trim()).filter(Boolean);
+    } else {
+      const opts = [...c.querySelectorAll(".mo")].map(x => x.value), marks = [...c.querySelectorAll("input[name=mc]:checked")].map(x => +x.value);
+      const filled = opts.map((o, k) => [o.trim(), k]).filter(x => x[0]);
+      const idx = marks.map(m => filled.findIndex(x => x[1] === m)).filter(i => i >= 0);
+      if (!idx.length) { $("#mqe").textContent = t("To‘g‘ri javob varianti bo‘sh"); return; }
+      body.options = filled.map(x => x[0]); body.correct = idx[0]; if (qtype === "multi") body.corrects = idx;
+    }
+    try { await api(`/api/tests/banks/${bid}/questions`, { method: "POST", body }); toast(t("Savol qo‘shildi")); ftEditorBank(c, bid); }
     catch (e) { $("#mqe").textContent = e.message; }
   };
   $("#ftact").onclick = async () => { try { await api(`/api/tests/banks/${bid}`, { method: "PATCH", body: { active: !b.active } }); toast(b.active ? t("Test yopildi") : t("Test talabalarga ochildi")); ftEditorBank(c, bid); } catch (e) { toast(e.message, "bad"); } };
@@ -224,9 +280,19 @@ async function ftTeacher(c, bid) {
     return;
   }
   const d = await api("/api/tests/teacher");
-  c.innerHTML = d.banks.length ? `<div class="card"><div class="tbl-wrap"><table class="t"><tr><th>${t("Test")}</th><th>${t("Fan")}</th><th class="num">${t("Talabaga")}</th><th>${t("Holat")}</th><th></th></tr>
+  c.innerHTML = `<div class="row mb"><span class="spacer"></span><a class="btn ghost" href="#/fantest?cal=1">📅 ${t("Imtihonlar jadvali")}</a></div>` + (d.banks.length ? `<div class="card"><div class="tbl-wrap"><table class="t"><tr><th>${t("Test")}</th><th>${t("Fan")}</th><th class="num">${t("Talabaga")}</th><th>${t("Holat")}</th><th></th></tr>
     ${d.banks.map(b => `<tr><td><b>${esc(b.title)}</b></td><td>${esc(b.subject || "")}</td><td class="num">${b.per_attempt}</td><td>${b.active ? t("ochiq") : t("yopiq")}</td><td><a class="btn ghost small" href="#/fantest?b=${b.id}">${t("Natijalar")}</a></td></tr>`).join("")}</table></div></div>`
-    : `<div class="card"><h3>${t("Hali test yo‘q")}</h3><p class="sub">${t("Testlarni rahbariyat yuklaydi. Yuklangach guruhlaringiz natijalari shu yerda ko‘rinadi.")}</p></div>`;
+    : `<div class="card"><h3>${t("Hali test yo‘q")}</h3><p class="sub">${t("Testlarni rahbariyat yuklaydi. Yuklangach guruhlaringiz natijalari shu yerda ko‘rinadi.")}</p></div>`);
+}
+
+/* ------------------------------------------------------------ imtihonlar jadvali */
+async function ftCalendar(c) {
+  const d = await api("/api/tests/calendar");
+  c.innerHTML = `<div class="row mb"><a href="#/fantest" class="btn ghost small">← ${t("Testlar ro‘yxati")}</a></div>
+    <div class="card"><h3>📅 ${t("Imtihonlar jadvali")}</h3><p class="sub">${t("Vaqti yoki xonasi belgilangan testlar. Imtihon belgilangan vaqtda ochiladi va tugash vaqtida avtomatik yopiladi.")}</p>
+    <div class="tbl-wrap"><table class="t"><tr><th>${t("Boshlanish")}</th><th>${t("Tugash")}</th><th>${t("Test")}</th><th>${t("Fan")}</th><th>${t("Xona")}</th><th class="num">${t("Vaqt")}</th><th>${t("Guruhlar")}</th><th>${t("Holat")}</th></tr>
+    ${d.exams.map(x => `<tr><td><b>${esc(x.opens || "—")}</b></td><td>${esc(x.closes || "—")}</td><td>${esc(x.title)}</td><td>${esc(x.subject || "")}</td><td>${esc(x.room || "—")}</td><td class="num">${x.time_min ? x.time_min + " " + t("daq.") : "∞"}</td>
+      <td>${x.groups ? x.groups.map(esc).join(", ") : t("barcha")}</td><td>${ftWinBadge(x) || `<span class="lvl yuqori">${t("ochiq")}</span>`}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">${t("Rejalashtirilgan imtihon yo‘q")}</td></tr>`}</table></div></div>`;
 }
 
 /* ------------------------------------------------------------ talaba */
@@ -235,18 +301,30 @@ async function ftStudentList(c) {
   const d = await api("/api/tests/student");
   c.innerHTML = d.tests.length ? `<div class="grid g2">${d.tests.map(x => {
     const left = x.max_attempts - x.used, best = x.attempts.reduce((m, a) => a.score > (m ? m.score : -1) ? a : m, null);
-    return `<div class="card"><h3>${esc(x.title)}</h3><p class="sub">${esc(x.subject || "")}</p>
-      <p>${t("{0} ta savol", x.questions)} · ${x.time_min ? t("{0} daqiqa", x.time_min) : t("vaqt cheklanmagan")} · ${t("o‘tish chegarasi {0}%", x.pass_pct)}</p>
+    const practice = x.mode === "practice";
+    return `<div class="card"><div class="row"><h3 style="margin:0">${esc(x.title)}</h3><span class="spacer"></span>${ftWinBadge(x)}</div><p class="sub">${esc(x.subject || "")}</p>
+      <p>${t("{0} ta savol", x.questions)} · ${x.time_min ? t("{0} daqiqa", x.time_min) : t("vaqt cheklanmagan")} · ${practice ? t("baho qo‘yilmaydi") : t("o‘tish chegarasi {0}%", x.pass_pct)}</p>
+      ${x.opens || x.room ? `<p class="muted">${x.opens ? "📅 " + esc(x.opens) + (x.closes ? " – " + esc(x.closes) : "") : ""} ${x.room ? "🚪 " + esc(x.room) : ""}</p>` : ""}
+      ${x.needs_code ? `<p class="muted">🔑 ${t("Boshlash uchun o‘qituvchi aytgan kirish kodi kerak")}</p>` : ""}
       ${best ? `<p>${t("Eng yaxshi natija")}: <b>${ftScore(best.score)}</b> (${best.correct}/${best.total}) ${ftMark(best.mark)}</p>` : ""}
       ${x.attempts.map(a => `<a class="chip" href="#/fantest?a=${a.id}">${fdate(a.finished_at)} · ${ftScore(a.score)}</a>`).join("")}
-      <div class="row mt">${x.open_attempt ? `<a class="btn" href="#/fantest?a=${x.open_attempt}">${t("Davom ettirish")}</a>` : left > 0 ? `<button class="btn" data-start="${x.id}">${t("Testni boshlash")}</button>` : `<span class="muted">${t("Urinishlar soni tugagan")}</span>`}
-      <span class="spacer"></span><span class="muted">${t("urinishlar: {0}/{1}", x.used, x.max_attempts)}</span></div></div>`;
+      <div class="row mt">${x.open_attempt ? `<a class="btn" href="#/fantest?a=${x.open_attempt}">${t("Davom ettirish")}</a>` : x.window === "upcoming" ? `<span class="muted">${t("Imtihon hali boshlanmagan")}</span>` : x.window === "closed" ? `<span class="muted">${t("Imtihon vaqti tugagan")}</span>` : left > 0 ? `<button class="btn" data-start="${x.id}">${practice ? t("Mashq qilish") : t("Testni boshlash")}</button>` : `<span class="muted">${t("Urinishlar soni tugagan")}</span>`}
+      <span class="spacer"></span><span class="muted">${practice ? t("urinishlar cheklanmagan") : t("urinishlar: {0}/{1}", x.used, x.max_attempts)}</span></div></div>`;
   }).join("")}</div>` : `<div class="card"><h3>${t("Hozircha ochiq test yo‘q")}</h3><p class="sub">${t("Test ochilganda shu yerda ko‘rinadi.")}</p></div>`;
+  c.insertAdjacentHTML("afterbegin", `<div class="row mb"><span class="spacer"></span><a class="btn ghost" href="#/fantest?cal=1">📅 ${t("Imtihonlar jadvali")}</a></div>`);
   c.querySelectorAll("[data-start]").forEach(b => b.onclick = () => {
     const x = d.tests.find(y => y.id === +b.dataset.start);
-    confirmBox(t("Testni boshlash"), (x.time_min ? t("Sizda {0} daqiqa bo‘ladi. Vaqt tugaganda test avtomatik yakunlanadi.", x.time_min) + " " : "") + t("Javoblaringiz avtomatik saqlanadi, sahifa yopilsa ham davom ettirish mumkin."), t("Boshlash"), async () => {
-      const v = await api(`/api/tests/${x.id}/start`, { method: "POST" }); ftGo("a=" + v.id);
-    }, false);
+    const info = (x.time_min ? t("Sizda {0} daqiqa bo‘ladi. Vaqt tugaganda test avtomatik yakunlanadi.", x.time_min) + " " : "") + t("Javoblaringiz avtomatik saqlanadi, sahifa yopilsa ham davom ettirish mumkin.")
+      + (x.mode !== "practice" ? " " + (x.max_leaves ? t("Diqqat: test oynasidan {0} martadan ko‘p chiqsangiz, test avtomatik yakunlanadi.", x.max_leaves) : t("Test oynasidan chiqishlar qayd etiladi.")) : "");
+    modal(`<h3>${x.mode === "practice" ? t("Mashq qilish") : t("Testni boshlash")}</h3><p>${esc(info)}</p>
+      ${x.needs_code ? `<div class="field"><label for="ftcode">${t("Kirish kodi")}</label><input id="ftcode" maxlength="20" autocomplete="off" inputmode="text"></div>` : ""}
+      <div class="err" id="ftce"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="ftgo">${t("Boshlash")}</button></div>`, bg => {
+      bg.querySelector("#ftgo").onclick = async () => {
+        const code = bg.querySelector("#ftcode") ? bg.querySelector("#ftcode").value.trim() : "";
+        try { const v = await api(`/api/tests/${x.id}/start?code=${encodeURIComponent(code)}`, { method: "POST" }); bg.remove(); ftGo("a=" + v.id); }
+        catch (e) { bg.querySelector("#ftce").textContent = e.message; }
+      };
+    });
   });
 }
 
@@ -262,19 +340,49 @@ async function ftAttempt(c, aid) {
     const r = await api(`/api/tests/attempts/${aid}/answers`, { method: "POST", body: { answers: ans, final } });
     if (r.finished) { done = true; clearInterval(ftTimer); ftReview(c, r); }
   };
-  c.innerHTML = `<div class="ft-top"><b>${esc(v.bank.title)}</b><span class="spacer"></span><span id="ftprog"></span><span id="fttime" class="ft-time"></span></div>
+  const practice = v.bank.mode === "practice", answered = x => x != null && !(Array.isArray(x) && !x.length) && x !== "";
+  const qHtml = (q, i) => {
+    if (q.qtype === "text") return `<input class="ft-txt" data-i="${i}" maxlength="500" value="${esc(ans[i] || "")}" placeholder="${t("Javobingizni yozing")}" aria-label="${t("Javob")}">`;
+    const multi = q.qtype === "multi", cur = ans[i];
+    return `${multi ? `<p class="muted" style="margin:4px 0">${t("Bir nechta to‘g‘ri javob bo‘lishi mumkin")}</p>` : ""}<div class="ft-choices">${q.options.map((o, k) => `<label class="ft-ch"><input type="${multi ? "checkbox" : "radio"}" name="q${i}" value="${k}" ${(multi ? (cur || []).includes(k) : cur === k) ? "checked" : ""}><span>${L[k]})</span> ${esc(o)}</label>`).join("")}</div>`;
+  };
+  c.innerHTML = `<div class="ft-top"><b>${esc(v.bank.title)}</b>${practice ? ` <span class="lvl orta">${t("mashq")}</span>` : ""}<span class="spacer"></span><span id="ftprog"></span><span id="fttime" class="ft-time"></span></div>
+    ${practice ? "" : `<div class="warnbox mt" id="ftwarn" ${v.leaves ? "" : "hidden"}></div>`}
     ${v.questions.map((q, i) => `<div class="card ft-q mt" id="q${i}"><div class="ft-n">${i + 1}/${v.questions.length}</div><b>${esc(q.text)}</b>
-      <div class="ft-choices">${q.options.map((o, k) => `<label class="ft-ch"><input type="radio" name="q${i}" value="${k}" ${ans[i] === k ? "checked" : ""}><span>${L[k]})</span> ${esc(o)}</label>`).join("")}</div></div>`).join("")}
-    <div class="card mt"><div class="row"><span class="muted" id="ftleft"></span><span class="spacer"></span><button class="btn" id="ftfin">${t("Testni yakunlash")}</button></div></div>`;
-  const prog = () => { const n = ans.filter(x => x != null).length; $("#ftprog").textContent = t("javob berildi: {0}/{1}", n, ans.length); $("#ftleft").textContent = n < ans.length ? t("{0} ta savolga javob berilmagan", ans.length - n) : t("Barcha savollarga javob berildi"); };
+      ${q.image ? `<img class="ft-img" src="${q.image}" alt="${t("Savol rasmi")}">` : ""}${qHtml(q, i)}
+      ${practice ? `<div class="row mt"><button class="btn ghost small" data-chk="${i}">${t("Tekshirish")}</button><span id="fck${i}"></span></div>` : ""}</div>`).join("")}
+    <div class="card mt"><div class="row"><span class="muted" id="ftleft"></span><span class="spacer"></span><button class="btn" id="ftfin">${practice ? t("Mashqni yakunlash") : t("Testni yakunlash")}</button></div></div>`;
+  const prog = () => { const n = ans.filter(answered).length; $("#ftprog").textContent = t("javob berildi: {0}/{1}", n, ans.length); $("#ftleft").textContent = n < ans.length ? t("{0} ta savolga javob berilmagan", ans.length - n) : t("Barcha savollarga javob berildi"); };
   prog();
+  const queue = () => { prog(); clearTimeout(saveT); saveT = setTimeout(() => save(false).catch(() => {}), 800); };
   c.querySelectorAll(".ft-ch input").forEach(r => r.onchange = () => {
-    ans[+r.name.slice(1)] = +r.value; prog();
-    clearTimeout(saveT); saveT = setTimeout(() => save(false).catch(() => {}), 800);
+    const i = +r.name.slice(1);
+    ans[i] = r.type === "checkbox" ? [...c.querySelectorAll(`input[name=q${i}]:checked`)].map(x => +x.value) : +r.value;
+    if (Array.isArray(ans[i]) && !ans[i].length) ans[i] = null;
+    queue();
   });
+  c.querySelectorAll(".ft-txt").forEach(r => r.oninput = () => { ans[+r.dataset.i] = r.value.trim() || null; queue(); });
+  c.querySelectorAll("[data-chk]").forEach(b => b.onclick = async () => {
+    const i = +b.dataset.chk; await save(false);
+    const r = await api(`/api/tests/attempts/${aid}/check?i=${i}`), q = v.questions[i];
+    const right = r.correct_text ? r.correct_text.join(" | ") : r.corrects ? r.corrects.map(k => L[k]).join(", ") : r.correct != null ? L[r.correct] : "";
+    $("#fck" + i).innerHTML = r.ok ? `<b style="color:var(--good-ink)">✓ ${t("to‘g‘ri")}</b>` : `<b style="color:var(--crit-ink)">✕ ${t("noto‘g‘ri")}</b> · ${t("To‘g‘ri javob")}: <b>${esc(right)}</b>`;
+    void q;
+  });
+  // halollik nazorati: test oynasidan chiqish, nusxa olish
+  const warn = (n, max) => { const w = $("#ftwarn"); if (!w) return; w.hidden = !n; w.textContent = max ? t("Siz test oynasidan {0} marta chiqdingiz. {1} martadan oshsa, test avtomatik yakunlanadi.", n, max) : t("Siz test oynasidan {0} marta chiqdingiz. Bu o‘qituvchiga ko‘rinadi.", n); };
+  if (v.leaves) warn(v.leaves, v.bank.max_leaves);
+  const ev = async kind => {
+    if (done || practice) return;
+    try { const r = await api(`/api/tests/attempts/${aid}/event?kind=${kind}`, { method: "POST" }); if (kind === "leave") warn(r.leaves, r.max_leaves);
+      if (r.finished) { done = true; clearInterval(ftTimer); toast(t("Test oynasidan ko‘p marta chiqildi – test yakunlandi"), "bad"); ftAttempt(c, aid); } } catch (e) { /* tarmoq yo‘q */ }
+  };
+  const onVis = () => { if (!document.body.contains($("#ftfin"))) { document.removeEventListener("visibilitychange", onVis); return; } if (document.hidden) ev("leave"); };
+  document.addEventListener("visibilitychange", onVis);
+  c.oncopy = () => ev("copy"); c.onpaste = () => ev("paste");
   $("#ftfin").onclick = () => {
-    const miss = ans.filter(x => x == null).length;
-    confirmBox(t("Testni yakunlash"), (miss ? t("{0} ta savolga javob berilmagan.", miss) + " " : "") + t("Yakunlangandan keyin javoblarni o‘zgartirib bo‘lmaydi."), t("Yakunlash"), () => save(true), false);
+    const miss = ans.filter(x => !answered(x)).length;
+    confirmBox(t("Testni yakunlash"), (miss ? t("{0} ta savolga javob berilmagan.", miss) + " " : "") + t("Yakunlangandan keyin javoblarni o‘zgartirib bo‘lmaydi."), t("Yakunlash"), () => { document.removeEventListener("visibilitychange", onVis); return save(true); }, false);
   };
   clearInterval(ftTimer);
   if (v.deadline) {
@@ -298,9 +406,12 @@ function ftReview(c, v) {
       <div>${t("To‘g‘ri javoblar")}: <b>${v.correct}/${v.total}</b> · ${t("Baho")}: ${ftMark(v.mark)}</div>
       <div class="explain ${v.passed ? "good" : "crit"} mt">${v.passed ? t("Tabriklaymiz! Siz testdan o‘tdingiz.") : t("Afsuski, o‘tish chegarasiga ({0}%) yetmadi.", v.bank.pass_pct)}</div></div></div></div>
     ${v.show_answers ? `<h3 class="mt">${t("Javoblar tahlili")}</h3>${v.questions.map((q, i) => {
-      const a = v.answers[i], ok = a === q.correct;
+      const a = v.answers[i], ok = q.ok != null ? q.ok : a === q.correct;
+      const isC = k => q.corrects ? q.corrects.includes(k) : k === q.correct, isA = k => Array.isArray(a) ? a.includes(k) : k === a;
       return `<div class="card ft-q mt ${ok ? "ok" : "bad"}"><div class="ft-n">${i + 1}. ${ok ? "✓ " + t("to‘g‘ri") : a == null ? "– " + t("javob berilmagan") : "✕ " + t("noto‘g‘ri")}</div><b>${esc(q.text)}</b>
-        <ol class="ft-opts">${q.options.map((o, k) => `<li class="${k === q.correct ? "ok" : k === a ? "bad" : ""}"><span>${L[k]})</span> ${esc(o)}${k === q.correct ? " ✓" : k === a ? " ✕" : ""}</li>`).join("")}</ol>
+        ${q.image ? `<img class="ft-img" src="${q.image}" alt="${t("Savol rasmi")}">` : ""}
+        ${q.qtype === "text" ? `<p class="ft-ans">${t("Sizning javobingiz")}: <b>${esc(a || "—")}</b><br>${t("To‘g‘ri javob")}: <b>${(q.correct_text || []).map(esc).join(" | ")}</b></p>` :
+        `<ol class="ft-opts">${q.options.map((o, k) => `<li class="${isC(k) ? "ok" : isA(k) ? "bad" : ""}"><span>${L[k]})</span> ${esc(o)}${isC(k) ? " ✓" : isA(k) ? " ✕" : ""}</li>`).join("")}</ol>`}
         <button class="btn ghost small" data-qiz="${i + 1}">✎ ${t("Shu savol bo‘yicha e’tiroz")}</button></div>`;
     }).join("")}` : `<p class="muted mt">${t("To‘g‘ri javoblar ko‘rsatilmaydi (o‘qituvchi sozlamasi).")}</p>`}`;
   if (window.testAppealModal) {
@@ -312,6 +423,7 @@ function ftReview(c, v) {
 PAGES.fantest = async c => {
   clearInterval(ftTimer);
   const r = ST.me.role, b = ftParam("b"), a = ftParam("a");
+  if (ftParam("cal")) return ftCalendar(c);
   if (r === "talaba") return a ? ftAttempt(c, +a) : ftStudentList(c);
   if (b && ftParam("qd")) return ftQaydnoma(c, +b, true);
   return b ? ftEditorBank(c, +b) : ftEditorList(c);
