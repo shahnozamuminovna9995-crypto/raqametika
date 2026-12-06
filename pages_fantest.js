@@ -293,15 +293,20 @@ async function ftAttempt(c, aid) {
 function ftReview(c, v) {
   const L = "ABCDEFGH";
   window.scrollTo(0, 0); document.querySelectorAll(".content,.main").forEach(e => { e.scrollTop = 0; });
-  c.innerHTML = `<div class="row mb"><a href="#/fantest" class="btn ghost small">← ${t("Testlar ro‘yxati")}</a></div>
+  c.innerHTML = `<div class="row mb"><a href="#/fantest" class="btn ghost small">← ${t("Testlar ro‘yxati")}</a><span class="spacer"></span><button class="btn ghost small" id="ftizoh">✎ ${t("Natijaga izoh / e’tiroz yozish")}</button></div>
     <div class="card"><div class="hero" style="gap:24px;flex-wrap:wrap"><div><div class="muted">${esc(v.bank.title)}</div><div class="big">${ftScore(v.score)}</div>
       <div>${t("To‘g‘ri javoblar")}: <b>${v.correct}/${v.total}</b> · ${t("Baho")}: ${ftMark(v.mark)}</div>
       <div class="explain ${v.passed ? "good" : "crit"} mt">${v.passed ? t("Tabriklaymiz! Siz testdan o‘tdingiz.") : t("Afsuski, o‘tish chegarasiga ({0}%) yetmadi.", v.bank.pass_pct)}</div></div></div></div>
     ${v.show_answers ? `<h3 class="mt">${t("Javoblar tahlili")}</h3>${v.questions.map((q, i) => {
       const a = v.answers[i], ok = a === q.correct;
       return `<div class="card ft-q mt ${ok ? "ok" : "bad"}"><div class="ft-n">${i + 1}. ${ok ? "✓ " + t("to‘g‘ri") : a == null ? "– " + t("javob berilmagan") : "✕ " + t("noto‘g‘ri")}</div><b>${esc(q.text)}</b>
-        <ol class="ft-opts">${q.options.map((o, k) => `<li class="${k === q.correct ? "ok" : k === a ? "bad" : ""}"><span>${L[k]})</span> ${esc(o)}${k === q.correct ? " ✓" : k === a ? " ✕" : ""}</li>`).join("")}</ol></div>`;
+        <ol class="ft-opts">${q.options.map((o, k) => `<li class="${k === q.correct ? "ok" : k === a ? "bad" : ""}"><span>${L[k]})</span> ${esc(o)}${k === q.correct ? " ✓" : k === a ? " ✕" : ""}</li>`).join("")}</ol>
+        <button class="btn ghost small" data-qiz="${i + 1}">✎ ${t("Shu savol bo‘yicha e’tiroz")}</button></div>`;
     }).join("")}` : `<p class="muted mt">${t("To‘g‘ri javoblar ko‘rsatilmaydi (o‘qituvchi sozlamasi).")}</p>`}`;
+  if (window.testAppealModal) {
+    $("#ftizoh").onclick = () => testAppealModal(v.id);
+    c.querySelectorAll("[data-qiz]").forEach(b => b.onclick = () => testAppealModal(v.id, +b.dataset.qiz));
+  } else $("#ftizoh").hidden = true;
 }
 
 PAGES.fantest = async c => {

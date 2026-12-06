@@ -128,6 +128,59 @@ CREATE INDEX IF NOT EXISTS ix_attempts_user ON test_attempts(user_id, bank_id);
 CREATE TABLE IF NOT EXISTS roster(
   student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
   full_name TEXT NOT NULL, course INTEGER, edu_form TEXT, edu_lang TEXT, imported_at TEXT NOT NULL);
+
+-- So‘rovnomalar: maqsadli auditoriya (targets JSON), anonim rejimda javob foydalanuvchiga bog‘lanmaydi
+CREATE TABLE IF NOT EXISTS surveys(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT, anonymous INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','open','closed')),
+  opens_at TEXT, closes_at TEXT, targets TEXT NOT NULL DEFAULT '{}',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_by_name TEXT,
+  created_at TEXT NOT NULL, deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS survey_questions(
+  id INTEGER PRIMARY KEY, survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL, text TEXT NOT NULL, options TEXT NOT NULL DEFAULT '[]',
+  required INTEGER NOT NULL DEFAULT 1, swot TEXT, section TEXT);
+CREATE TABLE IF NOT EXISTS survey_done(
+  survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, at TEXT NOT NULL,
+  PRIMARY KEY(survey_id, user_id));
+CREATE TABLE IF NOT EXISTS survey_responses(
+  id INTEGER PRIMARY KEY, survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, name TEXT, role TEXT, group_name TEXT,
+  faculty TEXT, direction TEXT, course INTEGER, kafedra TEXT, answers TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'platforma', at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_sresp ON survey_responses(survey_id);
+
+-- Murojaatlar: talaba (yoki xodim) muammosini yozadi, rahbariyat va admin ko‘radi va javob beradi
+CREATE TABLE IF NOT EXISTS appeals(
+  id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  category TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, anonymous INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'yangi' CHECK(status IN ('yangi','korilmoqda','hal_qilindi','rad_etildi')),
+  priority TEXT NOT NULL DEFAULT 'oddiy', name TEXT, role TEXT, group_name TEXT, faculty TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT);
+CREATE TABLE IF NOT EXISTS appeal_msgs(
+  id INTEGER PRIMARY KEY, appeal_id INTEGER NOT NULL REFERENCES appeals(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, author TEXT, staff INTEGER NOT NULL DEFAULT 0,
+  text TEXT NOT NULL, at TEXT NOT NULL);
+
+-- Xodimlar ro‘yxati (HEMIS → Xodimlar → Excel). Faqat zarur maydonlar: pasport, JSHSHIR, tug‘ilgan sana, telefon,
+-- e-pochta, manzil saqlanmaydi; Xodim ID psevdonimga aylantiriladi (T2, T3).
+CREATE TABLE IF NOT EXISTS staff(
+  id INTEGER PRIMARY KEY, pseudonym TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL,
+  faculty_id INTEGER REFERENCES faculties(id), kafedra TEXT, position TEXT, positions TEXT,
+  degree TEXT, title TEXT, work_form TEXT, rate TEXT, specialty TEXT, teacher INTEGER NOT NULL DEFAULT 0, imported_at TEXT NOT NULL);
+
+-- Dars jadvali (rahbariyat Excel’dan yuklaydi): talaba kabinetida fanlar va jadval
+CREATE TABLE IF NOT EXISTS schedule(
+  id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL REFERENCES groups_(id) ON DELETE CASCADE,
+  weekday INTEGER NOT NULL, pair INTEGER, time TEXT, subject TEXT NOT NULL, teacher TEXT, room TEXT, kind TEXT, week TEXT);
+CREATE INDEX IF NOT EXISTS ix_sched_group ON schedule(group_id, weekday, pair);
+
+-- Test natijasiga e’tiroz (apellyatsiya)
+CREATE TABLE IF NOT EXISTS test_appeals(
+  id INTEGER PRIMARY KEY, attempt_id INTEGER NOT NULL REFERENCES test_attempts(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, question_id INTEGER, text TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'yangi', reply TEXT, resolved_by TEXT, created_at TEXT NOT NULL, resolved_at TEXT);
 """
 
 DEFAULT_SETTINGS = {
@@ -174,6 +227,29 @@ def init(con: sqlite3.Connection):
             con.execute(f"ALTER TABLE test_banks ADD COLUMN {c} TEXT")
     if "reg_note" not in cols:
         con.execute("ALTER TABLE users ADD COLUMN reg_note TEXT")
+    if "kafedra" not in cols:  # o‘qituvchi/xodim kafedrasi (so‘rovnoma yuborish kesimi)
+        con.execute("ALTER TABLE users ADD COLUMN kafedra TEXT")
+    for c in ("staff_id", "position"):  # xodimlar ro‘yxati bilan bog‘lanish va lavozim
+        if c not in cols:
+            con.execute(f"ALTER TABLE users ADD COLUMN {c} {'INTEGER' if c == 'staff_id' else 'TEXT'}")
+    # fan testlari: imtihon oynasi, kirish kodi, mashq rejimi, xona; savol turi, rasm, qiyinlik; halollik hodisalari
+    for c, d in (("opens_at", "TEXT"), ("closes_at", "TEXT"), ("access_code", "TEXT"), ("room", "TEXT"),
+                 ("mode", "TEXT NOT NULL DEFAULT 'exam'"), ("mix", "TEXT"), ("max_leaves", "INTEGER")):
+        if c not in bcols:
+            con.execute(f"ALTER TABLE test_banks ADD COLUMN {c} {d}")
+    qcols = [r[1] for r in con.execute("PRAGMA table_info(test_questions)")]
+    for c, d in (("qtype", "TEXT NOT NULL DEFAULT 'single'"), ("image", "TEXT"), ("difficulty", "INTEGER"), ("answer_text", "TEXT")):
+        if c not in qcols:
+            con.execute(f"ALTER TABLE test_questions ADD COLUMN {c} {d}")
+    mcols = [r[1] for r in con.execute("PRAGMA table_info(appeal_msgs)")]
+    if "reaction" not in mcols:  # murojaat egasining javobga munosabati (👍 ❤️ 🙏 👎 …)
+        con.execute("ALTER TABLE appeal_msgs ADD COLUMN reaction TEXT")
+    acols = [r[1] for r in con.execute("PRAGMA table_info(appeals)")]
+    if "rating" not in acols:  # hal qilinishidan qoniqish (1–5)
+        con.execute("ALTER TABLE appeals ADD COLUMN rating INTEGER")
+    for c, d in (("leaves", "INTEGER NOT NULL DEFAULT 0"), ("events", "TEXT"), ("ua", "TEXT")):
+        if c not in tcols:
+            con.execute(f"ALTER TABLE test_attempts ADD COLUMN {c} {d}")
     for k, v in DEFAULT_SETTINGS.items():
         con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
     # eski standart nom yangi nomga almashtiriladi (foydalanuvchi o'zi kiritgan nom saqlanadi)
