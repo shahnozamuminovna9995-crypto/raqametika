@@ -516,7 +516,7 @@ PAGES.kabinet = async c => {
   const [d, ov] = await Promise.all([api("/api/student/cabinet"), api("/api/student/overview").catch(() => null)]);
   const me = d.me, todays = d.schedule.filter(x => x.weekday === d.today);
   c.innerHTML = `<section class="home-hero mb"><div><div class="hh-eb">${esc(ST.meta.institution || "")} · ${homeDate()}</div>
-      <h2>${homeGreet()}, ${esc((me.name || "").split(" ").slice(1, 2).join("") || me.name || "")}!</h2><p>${todays.length ? t("Bugun {0} ta darsingiz bor.", todays.length) : t("Bugun dars yo‘q.")} ${d.tests_open ? t("Sizga {0} ta test ochiq.", d.tests_open) : ""}${d.tests_pay ? ` <a href="#/fantest" style="color:inherit;text-decoration:underline">${t("{0} ta test uchun 3-qaydnoma to‘lov cheki kerak.", d.tests_pay)}</a>` : ""}</p></div>
+      <h2>${homeGreet()}, ${esc((w => w[1] && /^[A-ZА-ЯЁЎҚҒҲ]/.test(w[1]) ? w[1] : w[0] || "")((me.name || "").split(" ")))}!</h2><p>${todays.length ? t("Bugun {0} ta darsingiz bor.", todays.length) : t("Bugun dars yo‘q.")} ${d.tests_open ? t("Sizga {0} ta test ochiq.", d.tests_open) : ""}${d.tests_pay ? ` <a href="#/fantest" style="color:inherit;text-decoration:underline">${t("{0} ta test uchun 3-qaydnoma to‘lov cheki kerak.", d.tests_pay)}</a>` : ""}</p></div>
     <div class="hh-stats"><a href="#/fantest"><b>${d.tests_open}</b><span>${t("ochiq test")}</span></a><a href="#/sorovlar"><b>${d.surveys_pending}</b><span>${t("so‘rovnoma kutmoqda")}</span></a>
       <a href="#/murojaat"><b>${d.appeals.answered}</b><span>${t("yangi javob")}</span></a></div></section>
     ${kabEthics(ov, d)}
