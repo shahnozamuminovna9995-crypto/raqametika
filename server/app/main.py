@@ -5,6 +5,7 @@ API hujjatlari:   http://127.0.0.1:8000/docs
 """
 from __future__ import annotations
 
+import base64
 import io
 import json
 import re
@@ -24,6 +25,7 @@ try:  # rahbariyat hisoblari faqat o‘rnatilgan nusxada (ochiq repoda yo‘q)
     from . import rahbar_hisoblari as RH
 except ImportError:
     RH = None
+from . import tavsiya as TV
 from . import fantest as FT, roster as RS, sorovnoma as SV, jadval as JD, xodimlar as XD, i18n as L, rei as R, reports as REP, security as SEC, stats as S
 from fastapi.exceptions import HTTPException as _HE
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -189,7 +191,9 @@ def login(body: LoginIn, request: Request, response: Response, con=Depends(get_c
             con.execute("""SELECT u.* FROM users u JOIN staff s ON s.id=u.staff_id WHERE s.pseudonym=?""",
                         (importer.pseudonym(con, "X:" + body.login.strip()),)).fetchone()
     if u and not u["active"] and u["self_reg"] and SEC.verify_password(body.password, u["password_hash"]):
-        raise HTTPException(403, "Hisobingiz administrator tasdig‘ini kutmoqda. Tasdiqlangach kira olasiz.")
+        # avval tasdiq kutib qolgan hisoblar: endi admin ruxsati talab qilinmaydi
+        con.execute("UPDATE users SET active=1, self_reg=0 WHERE id=?", (u["id"],)); con.commit()
+        u = con.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone()
     if u and not u["active"]:
         u = None
     if not u or not SEC.verify_password(body.password, u["password_hash"]):
@@ -319,12 +323,15 @@ def register(body: RegisterIn, request: Request, con=Depends(get_con)):
             raise HTTPException(400, "Bu Xodim ID bilan hisob allaqachon mavjud")
         staff_id, position, fid, kafedra = st["id"], st["position"], st["faculty_id"], st["kafedra"]
         body.full_name = st["full_name"]
+    if body.role == "rahbariyat" and not staff_id:
+        raise HTTPException(400, "Rahbariyat sifatida faqat xodimlar ro‘yxatidagi Xodim ID bilan ro‘yxatdan o‘tiladi.")
+    # admin tasdig‘i kerak emas: ro‘yxat (talabalar / xodimlar) asosida darhol faol hisob ochiladi
     cur = con.execute("""INSERT INTO users(login,password_hash,role,full_name,student_id,active,created_at,self_reg,reg_note,faculty_id,kafedra,staff_id,position)
-        VALUES(?,?,?,?,?,0,?,1,?,?,?,?,?)""", (body.login, SEC.hash_password(body.password), body.role, body.full_name.strip(),
+        VALUES(?,?,?,?,?,1,?,0,?,?,?,?,?)""", (body.login, SEC.hash_password(body.password), body.role, body.full_name.strip(),
                                          sid, db.now(), (body.note or "").strip() or None, fid, kafedra, staff_id, position))
     con.commit()
     SEC.audit(con, None, "royxatdan_otish", {"login": body.login, "rol": body.role}, who)
-    return {"ok": True, "pending": True, "id": cur.lastrowid}
+    return {"ok": True, "pending": False, "id": cur.lastrowid}
 
 
 class RegOpenIn(BaseModel):
@@ -713,6 +720,80 @@ def admin_summary(u=Depends(admin_dep), con=Depends(get_con)):
             "signals_open": c("SELECT COUNT(*) FROM signals WHERE status!='yopildi'"),
             "audit": c("SELECT COUNT(*) FROM audit_log"), "demo": is_demo(con),
             "imports": [dict(r) for r in con.execute("SELECT * FROM imports ORDER BY id DESC LIMIT 10")]}
+
+
+@app.get("/api/admin/home", tags=["Administrator"])
+def admin_home(u=Depends(admin_dep), con=Depends(get_con)):
+    """Bosh ekran: real ish ko‘rsatkichlari, diqqat talab qiladigan ishlar, 14 kunlik faollik, oxirgi amallar."""
+    c = lambda q, a=(): con.execute(q, a).fetchone()[0]
+    today = _dt.now(_tz.utc) + _td(hours=config.TZ_HOURS)
+    days = [(today - _td(days=i)).strftime("%Y-%m-%d") for i in range(13, -1, -1)]
+    since = (_dt.now(_tz.utc) - _td(days=14)).isoformat()
+
+    def per_day(q):
+        out = dict.fromkeys(days, 0)
+        for (ts,) in con.execute(q, (since,)):
+            try:
+                d = (_parse_ts(ts) + _td(hours=config.TZ_HOURS)).strftime("%Y-%m-%d")
+            except Exception:
+                continue
+            if d in out:
+                out[d] += 1
+        return [out[d] for d in days]
+    logins = per_day("SELECT ts FROM audit_log WHERE action='kirish' AND ts>=?")
+    attempts = per_day("SELECT started_at FROM test_attempts WHERE started_at>=?")
+    roles = {r["role"]: r["n"] for r in con.execute("SELECT role, COUNT(*) n FROM users WHERE active=1 GROUP BY role")}
+    fin = con.execute("""SELECT COUNT(*) n, AVG(a.score) avg, SUM(CASE WHEN a.score>=b.pass_pct THEN 1 ELSE 0 END) ok FROM test_attempts a
+        JOIN test_banks b ON b.id=a.bank_id WHERE a.finished_at IS NOT NULL AND a.annulled=0 AND (b.mode IS NULL OR b.mode='exam')""").fetchone()
+    d = {"name": u["full_name"] or u["login"], "institution": db.get_setting(con, "institution", ""), "days": days,
+         "logins": logins, "attempts": attempts, "roles": roles,
+         "users_new7": c("SELECT COUNT(*) FROM users WHERE created_at>=?", ((_dt.now(_tz.utc) - _td(days=7)).isoformat(),)),
+         "roster": c("SELECT COUNT(*) FROM roster"), "staff": c("SELECT COUNT(*) FROM staff"),
+         "groups": c("SELECT COUNT(*) FROM groups_"), "faculties": c("SELECT COUNT(*) FROM faculties"),
+         "tests_active": c("SELECT COUNT(*) FROM test_banks WHERE active=1 AND deleted_at IS NULL"),
+         "tests_total": c("SELECT COUNT(*) FROM test_banks WHERE deleted_at IS NULL"),
+         "exam_done": fin["n"], "exam_avg": fin["avg"], "exam_pass": (fin["ok"] or 0) / fin["n"] if fin["n"] else None,
+         "surveys_open": c("SELECT COUNT(*) FROM surveys WHERE status='open' AND deleted_at IS NULL"),
+         "survey_resp": c("SELECT COUNT(*) FROM survey_responses"),
+         "appeals_new": c("SELECT COUNT(*) FROM appeals WHERE status='yangi'"),
+         "appeals_open": c("SELECT COUNT(*) FROM appeals WHERE status IN ('yangi','korilmoqda')"),
+         "appeals_total": c("SELECT COUNT(*) FROM appeals"),
+         "registration_open": db.get_setting(con, "registration_open", "1") == "1",
+         "schedule": c("SELECT COUNT(*) FROM schedule"), "demo": is_demo(con),
+         "recent": [dict(r) for r in con.execute("SELECT ts, login, role, action FROM audit_log ORDER BY id DESC LIMIT 8")]}
+    return d
+
+
+@app.get("/api/home", tags=["Bosh ekran"])
+def role_home(u=Depends(role("rahbariyat", "oqituvchi")), con=Depends(get_con)):
+    """Rahbariyat va o‘qituvchi bosh ekrani: bajarilishi kerak bo‘lgan ishlar va real ko‘rsatkichlar."""
+    c = lambda q, a=(): con.execute(q, a).fetchone()[0]
+    day0 = ((_dt.now(_tz.utc) + _td(hours=config.TZ_HOURS)).replace(hour=0, minute=0, second=0, microsecond=0) - _td(hours=config.TZ_HOURS)).isoformat()
+    lead = u["role"] == "rahbariyat"
+    own = "" if lead else " AND b.created_by=%d" % u["id"]
+    d = {"name": u["full_name"] or u["login"], "position": u["position"] if "position" in u.keys() else None,
+         "institution": db.get_setting(con, "institution", ""), "role": u["role"],
+         "tests_active": c(f"SELECT COUNT(*) FROM test_banks b WHERE b.active=1 AND b.deleted_at IS NULL{own}"),
+         "tests_total": c(f"SELECT COUNT(*) FROM test_banks b WHERE b.deleted_at IS NULL{own}"),
+         "attempts_today": c(f"SELECT COUNT(*) FROM test_attempts a JOIN test_banks b ON b.id=a.bank_id WHERE a.started_at>=?{own}", (day0,)),
+         "test_appeals_new": c(f"""SELECT COUNT(*) FROM test_appeals x JOIN test_attempts a ON a.id=x.attempt_id JOIN test_banks b ON b.id=a.bank_id
+                                   WHERE x.status='yangi'{own}"""),
+         "surveys_open": c("SELECT COUNT(*) FROM surveys WHERE status='open' AND deleted_at IS NULL" + ("" if lead else " AND created_by=%d" % u["id"])),
+         "surveys_for_me": 0}
+    fin = con.execute(f"""SELECT COUNT(*) n, AVG(a.score) avg, SUM(CASE WHEN a.score>=b.pass_pct THEN 1 ELSE 0 END) ok FROM test_attempts a
+        JOIN test_banks b ON b.id=a.bank_id WHERE a.finished_at IS NOT NULL AND a.annulled=0 AND (b.mode IS NULL OR b.mode='exam'){own}""").fetchone()
+    d.update(exam_done=fin["n"], exam_avg=fin["avg"], exam_pass=(fin["ok"] or 0) / fin["n"] if fin["n"] else None)
+    d["surveys_for_me"] = my_surveys(u, con)["pending"]
+    if lead:
+        d.update(payments_new=c("SELECT COUNT(*) FROM test_payments WHERE status='yuklandi'"),
+                 appeals_new=c("SELECT COUNT(*) FROM appeals WHERE status='yangi'"),
+                 appeals_open=c("SELECT COUNT(*) FROM appeals WHERE status IN ('yangi','korilmoqda')"),
+                 roster=c("SELECT COUNT(*) FROM roster"), staff=c("SELECT COUNT(*) FROM staff"), groups=c("SELECT COUNT(*) FROM groups_"))
+    else:
+        d.update(groups=c("SELECT COUNT(*) FROM teacher_groups WHERE user_id=?", (u["id"],)),
+                 appeals_open=c("SELECT COUNT(*) FROM appeals WHERE user_id=? AND status IN ('yangi','korilmoqda')", (u["id"],)))
+    d["upcoming"] = [x for x in tests_calendar(u, con)["exams"] if x["window"] in ("upcoming", "open")][:5]
+    return d
 
 
 @app.get("/api/admin/periods", tags=["Administrator"])
@@ -1143,6 +1224,7 @@ class BankIn(BaseModel):
     mode: Optional[str] = Field(default=None, pattern=r"^(exam|practice)$")
     mix: Optional[str] = Field(default=None, pattern=r"^(random|balanced)$")
     max_leaves: Optional[int] = Field(default=None, ge=0, le=50)
+    credits: Optional[float] = Field(default=None, ge=0, le=60)
 
 
 class BankPatch(BaseModel):
@@ -1166,6 +1248,7 @@ class BankPatch(BaseModel):
     mode: Optional[str] = Field(default=None, pattern=r"^(exam|practice)$")
     mix: Optional[str] = Field(default=None, pattern=r"^(random|balanced)$")
     max_leaves: Optional[int] = Field(default=None, ge=0, le=50)
+    credits: Optional[float] = Field(default=None, ge=0, le=60)
 
 
 class QuestionIn(BaseModel):
@@ -1204,6 +1287,8 @@ def _bank_extra(body, partial=False):
         d["mix"] = None if (body.mix or "random") == "random" else body.mix
     if body.max_leaves is not None or not partial:
         d["max_leaves"] = body.max_leaves or None
+    if body.credits is not None or not partial:
+        d["credits"] = body.credits or 0
     if d.get("opens_at") and d.get("closes_at") and d["closes_at"] <= d["opens_at"]:
         raise HTTPException(400, "Tugash vaqti boshlanish vaqtidan keyin bo‘lishi kerak")
     return d
@@ -1325,7 +1410,7 @@ def _final_attempts(con, bid, group_ids=None):
     q = """SELECT a.*, u.full_name, u.login, u.student_id, s.group_id, g.name gname, g.direction, g.course, f.name fname FROM test_attempts a
            JOIN users u ON u.id=a.user_id LEFT JOIN students s ON s.id=u.student_id LEFT JOIN groups_ g ON g.id=s.group_id
            LEFT JOIN faculties f ON f.id=g.faculty_id
-           WHERE a.bank_id=? AND a.finished_at IS NOT NULL"""
+           WHERE a.bank_id=? AND a.finished_at IS NOT NULL AND a.annulled=0"""
     best, cnt = {}, {}
     for r in con.execute(q, (bid,)).fetchall():
         if group_ids is not None and r["group_id"] not in group_ids:
@@ -1599,15 +1684,33 @@ def tests_student(u=Depends(role("talaba")), con=Depends(get_con)):
         open_ = next((a for a in att if not a["finished_at"]), None)
         nq = con.execute("SELECT COUNT(*) c FROM test_questions WHERE bank_id=?", (b["id"],)).fetchone()["c"]
         practice = (b["mode"] or "exam") == "practice"
-        out.append({"id": b["id"], "title": b["title"], "subject": b["subject"], "questions": min(b["per_attempt"], nq),
+        q = {} if practice else _qaydnoma_state(con, b, u["id"], done)
+        out.append({**q, "id": b["id"], "title": b["title"], "subject": b["subject"], "questions": min(b["per_attempt"], nq),
                     "time_min": b["time_min"], "pass_pct": b["pass_pct"], "max_attempts": 999 if practice else b["max_attempts"],
                     "mode": b["mode"] or "exam", "window": _window(b), "opens": _local(b["opens_at"]) if b["opens_at"] else None,
                     "closes": _local(b["closes_at"]) if b["closes_at"] else None, "room": b["room"], "needs_code": bool(b["access_code"]),
                     "max_leaves": b["max_leaves"],
                     "used": len(done), "open_attempt": open_["id"] if open_ else None,
                     "attempts": [{"id": a["id"], "score": a["score"], "correct": a["correct"], "total": a["total"],
-                                  "mark": FT.mark(a["score"]), "finished_at": a["finished_at"]} for a in done]})
+                                  "mark": FT.mark(a["score"]), "finished_at": a["finished_at"], "qaydnoma": a["qaydnoma"],
+                                  "annulled": bool(a["annulled"])} for a in done]})
     return {"tests": out}
+
+
+def _qaydnoma_state(con, b, uid, done):
+    """Imtihon: 1-qaydnoma – oddiy; 2-qaydnoma – tayyorlikni tasdiqlash; 3-qaydnoma – kredit-modul to‘lovi cheki
+    rahbariyat (dekanat / registrator ofisi) tomonidan tasdiqlangandan keyin ochiladi. Testdan o‘tgan talaba qayta topshirmaydi."""
+    valid = [a for a in done if not a["annulled"]]
+    passed = any((a["score"] or 0) >= b["pass_pct"] for a in valid)
+    nxt = len(valid) + 1
+    pay = con.execute("SELECT id,status,note,amount,created_at FROM test_payments WHERE bank_id=? AND user_id=? AND qaydnoma=? ORDER BY id DESC LIMIT 1",
+                      (b["id"], uid, nxt)).fetchone() if nxt >= 3 else None
+    price = float(db.get_setting(con, "credit_price", "0") or 0)
+    return {"passed": passed, "next_qaydnoma": nxt, "need_ready": nxt == 2,
+            "need_pay": nxt >= 3 and not (pay and pay["status"] == "tasdiqlandi"),
+            "payment": dict(pay) if pay else None, "credits": b["credits"] or 0,
+            "pay_amount": round((b["credits"] or 0) * price) if price else None,
+            "pay_details": db.get_setting(con, "pay_details", "") if nxt >= 3 else None}
 
 
 def _reveal(it, key):
@@ -1648,11 +1751,24 @@ def _attempt_view(con, a, b):
     if finished:
         res.update(score=a["score"], correct=a["correct"], total=a["total"], mark=FT.mark(a["score"]),
                    passed=a["score"] >= b["pass_pct"], show_answers=bool(b["show_answers"]))
+        dn = {1: "oson", 2: "orta", 3: "qiyin"}
+        wrong = {}
+        for i, it in enumerate(items):
+            q = qs.get(it["q"])
+            if not q:
+                continue
+            if not FT.is_correct(it, ans[i] if i < len(ans) else None, _qkey(q)):
+                k = dn.get(q["difficulty"], "noma")
+                wrong[k] = wrong.get(k, 0) + 1
+        keys = a.keys()
+        res["feedback"] = TV.test_feedback(a["score"] or 0, b["pass_pct"], wrong, a["total"],
+                                           qaydnoma=a["qaydnoma"] if "qaydnoma" in keys else None,
+                                           practice=(b["mode"] or "exam") == "practice", max_attempts=b["max_attempts"] or 1)
     return res
 
 
 @app.post("/api/tests/{bid}/start", tags=["Fan testlari"])
-def tests_start(bid: int, request: Request, code: str = "", u=Depends(role("talaba")), con=Depends(get_con)):
+def tests_start(bid: int, request: Request, code: str = "", ready: int = 0, u=Depends(role("talaba")), con=Depends(get_con)):
     b = _bank(con, bid)
     if not _visible_bank(b, _student_group(con, u)):
         raise HTTPException(403, "Bu test siz uchun ochiq emas")
@@ -1668,10 +1784,19 @@ def tests_start(bid: int, request: Request, code: str = "", u=Depends(role("tala
             SEC.audit(con, u, "test_kodi_xato", {"test": b["title"]}, ip(request))
             raise HTTPException(403, "Kirish kodi noto‘g‘ri")
         practice = (b["mode"] or "exam") == "practice"
-        used = con.execute("SELECT COUNT(*) c FROM test_attempts WHERE bank_id=? AND user_id=? AND finished_at IS NOT NULL",
-                           (bid, u["id"])).fetchone()["c"]
-        if not practice and used >= b["max_attempts"]:
-            raise HTTPException(400, "Urinishlar soni tugagan")
+        done = con.execute("SELECT * FROM test_attempts WHERE bank_id=? AND user_id=? AND finished_at IS NOT NULL", (bid, u["id"])).fetchall()
+        qn = None
+        if not practice:
+            st = _qaydnoma_state(con, b, u["id"], done)
+            if st["passed"]:
+                raise HTTPException(400, "Siz bu testdan o‘tgansiz")
+            if st["next_qaydnoma"] > b["max_attempts"]:
+                raise HTTPException(400, "Urinishlar soni tugagan")
+            if st["need_ready"] and not ready:
+                raise HTTPException(409, "2-qaydnoma: testni boshlashga tayyorligingizni tasdiqlang")
+            if st["need_pay"]:
+                raise HTTPException(402, "3-qaydnoma uchun to‘lov cheki tasdiqlanishi kerak")
+            qn = st["next_qaydnoma"]
         qrows = con.execute("SELECT id, options, difficulty FROM test_questions WHERE bank_id=?", (bid,)).fetchall()
         if not qrows:
             raise HTTPException(400, "Testda savollar yo‘q")
@@ -1681,9 +1806,9 @@ def tests_start(bid: int, request: Request, code: str = "", u=Depends(role("tala
         dl = (now + _td(minutes=b["time_min"])).isoformat() if b["time_min"] else None
         if b["closes_at"] and dl and dl > b["closes_at"]:
             dl = b["closes_at"]  # imtihon oynasi yopilganda urinish ham tugaydi
-        cur = con.execute("INSERT INTO test_attempts(bank_id,user_id,items,answers,total,started_at,deadline,ip,ua) VALUES(?,?,?,?,?,?,?,?,?)",
+        cur = con.execute("INSERT INTO test_attempts(bank_id,user_id,items,answers,total,started_at,deadline,ip,ua,qaydnoma) VALUES(?,?,?,?,?,?,?,?,?,?)",
                           (bid, u["id"], json.dumps(items), json.dumps([None] * len(items)), len(items), now.isoformat(), dl, ip(request),
-                           (request.headers.get("user-agent") or "")[:300]))
+                           (request.headers.get("user-agent") or "")[:300], qn))
         con.commit()
         SEC.audit(con, u, "test_boshlandi", {"test": b["title"]}, ip(request))
         a = con.execute("SELECT * FROM test_attempts WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -2578,7 +2703,21 @@ def my_survey_submit(sid: int, b: SAnsIn, request: Request, u=Depends(current_us
                  db.now()[:10] + "T00:00:00+00:00" if anon else db.now()))
     con.commit()
     SEC.audit(con, u, "sorovnomadan_otdi", {"id": sid}, ip(request))
-    return {"ok": True}
+    try:
+        fb = TV.survey_feedback(_sq(con, sid), ans)
+    except Exception:  # tavsiya – qo‘shimcha xizmat, javob saqlanishiga to‘sqinlik qilmaydi
+        fb = None
+    return {"ok": True, "feedback": fb}
+
+
+@app.get("/api/my/surveys/{sid}/feedback", tags=["So‘rovnomalar"])
+def my_survey_feedback(sid: int, u=Depends(current_user), con=Depends(get_con)):
+    """Ismli so‘rovnomada talaba o‘z natijasi va tavsiyalarini qayta ko‘radi (anonimda javob shaxsga bog‘lanmaydi)."""
+    s = _my_survey(con, sid, u)
+    r = con.execute("SELECT answers FROM survey_responses WHERE survey_id=? AND user_id=? ORDER BY id DESC LIMIT 1", (sid, u["id"])).fetchone()
+    if s["anonymous"] or not r:
+        raise HTTPException(404, "Anonim so‘rovnomada tavsiyalar faqat yuborilgan zahoti ko‘rsatiladi")
+    return {"title": s["title"], "feedback": TV.survey_feedback(_sq(con, sid), json.loads(r["answers"]))}
 
 
 @app.get("/api/surveys-sample/{kind}", tags=["So‘rovnomalar"])
@@ -2800,7 +2939,9 @@ def student_cabinet(u=Depends(role("talaba")), con=Depends(get_con)):
                    "edu_form": ro["edu_form"] if ro else None, "edu_lang": ro["edu_lang"] if ro else None},
             "subjects": [{**s, "teachers": sorted(s["teachers"])} for s in subjects.values()],
             "schedule": sched, "today": today, "today_name": JD.DAY_NAMES[today],
-            "surveys_pending": surveys["pending"], "tests_open": sum(1 for t in tests if t["used"] < t["max_attempts"] or t["open_attempt"]),
+            "surveys_pending": surveys["pending"], "tests_open": sum(1 for t in tests if t["open_attempt"] or (t["used"] < t["max_attempts"] and not t.get("passed")
+                                                                          and t.get("window", "open") == "open")),
+            "tests_pay": sum(1 for t in tests if t.get("need_pay") and not t.get("passed")),
             "results": results[-10:],
             "appeals": {"total": ap["c"] or 0, "open": ap["open"] or 0, "answered": ap["unread"] or 0}}
 
@@ -2911,6 +3052,107 @@ def appeal_react(aid: int, b: ReactIn, msg: Optional[int] = None, u=Depends(curr
 
 
 # ------------------------------------------------------------------ veb-interfeys
+# ---------------------------------------------------------------- 3-qaydnoma: kredit-modul to‘lovi cheklari
+class PaymentIn(BaseModel):
+    file: str = Field(max_length=7_000_000)        # data:image/...;base64,... yoki data:application/pdf;base64,...
+    fname: Optional[str] = Field(default=None, max_length=200)
+    amount: Optional[float] = Field(default=None, ge=0, le=1e9)
+
+
+PAY_MIME = ("image/jpeg", "image/png", "image/webp", "application/pdf")
+
+
+@app.post("/api/tests/{bid}/payment", tags=["To‘lovlar"])
+def payment_upload(bid: int, body: PaymentIn, request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
+    b = _bank(con, bid)
+    if not _visible_bank(b, _student_group(con, u)) or (b["mode"] or "exam") == "practice":
+        raise HTTPException(403, "Bu test siz uchun ochiq emas")
+    done = con.execute("SELECT * FROM test_attempts WHERE bank_id=? AND user_id=? AND finished_at IS NOT NULL", (bid, u["id"])).fetchall()
+    st = _qaydnoma_state(con, b, u["id"], done)
+    if st["passed"] or not st["need_pay"]:
+        raise HTTPException(400, "Bu test uchun to‘lov cheki talab qilinmaydi")
+    if st["next_qaydnoma"] > b["max_attempts"]:
+        raise HTTPException(400, "Urinishlar soni tugagan")
+    m = re.fullmatch(r"data:([\w/+.-]+);base64,([A-Za-z0-9+/=\s]+)", body.file.strip())
+    if not m or m.group(1) not in PAY_MIME:
+        raise HTTPException(400, "Chek rasm (JPG, PNG) yoki PDF ko‘rinishida bo‘lishi kerak")
+    try:
+        raw = base64.b64decode(m.group(2), validate=False)
+    except Exception:
+        raise HTTPException(400, "Fayl o‘qilmadi")
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(400, "Fayl hajmi 5 MB dan oshmasligi kerak")
+    sig = {"application/pdf": b"%PDF", "image/png": b"\x89PNG", "image/jpeg": b"\xff\xd8"}.get(m.group(1))
+    if sig and not raw.startswith(sig):
+        raise HTTPException(400, "Fayl turi mos emas")
+    if st["payment"] and st["payment"]["status"] == "yuklandi":
+        con.execute("DELETE FROM test_payments WHERE id=?", (st["payment"]["id"],))  # tasdiqlanmagan eski chek almashtiriladi
+    con.execute("""INSERT INTO test_payments(bank_id,user_id,qaydnoma,amount,file,mime,fname,status,created_at) VALUES(?,?,?,?,?,?,?,'yuklandi',?)""",
+                (bid, u["id"], st["next_qaydnoma"], body.amount if body.amount is not None else st["pay_amount"],
+                 base64.b64encode(raw).decode(), m.group(1), (body.fname or "")[:200] or None, db.now()))
+    con.commit()
+    SEC.audit(con, u, "tolov_cheki_yuklandi", {"test": b["title"], "qaydnoma": st["next_qaydnoma"]}, ip(request))
+    return {"ok": True}
+
+
+def _pay_rows(con, where="1=1", args=()):
+    return [dict(r) for r in con.execute(f"""SELECT p.id,p.bank_id,p.user_id,p.qaydnoma,p.amount,p.mime,p.fname,p.status,p.note,p.created_at,p.reviewed_at,
+        b.title,b.subject,b.credits,u.full_name,u.login,g.name gname,f.name fname2,r.full_name reviewer
+        FROM test_payments p JOIN test_banks b ON b.id=p.bank_id JOIN users u ON u.id=p.user_id
+        LEFT JOIN students s ON s.id=u.student_id LEFT JOIN groups_ g ON g.id=s.group_id LEFT JOIN faculties f ON f.id=g.faculty_id
+        LEFT JOIN users r ON r.id=p.reviewed_by WHERE {where} ORDER BY (p.status='yuklandi') DESC, p.id DESC""", args)]
+
+
+@app.get("/api/payments", tags=["To‘lovlar"])
+def payments_list(u=Depends(role("rahbariyat")), con=Depends(get_con)):
+    rows = _pay_rows(con)
+    st = {k: sum(1 for r in rows if r["status"] == k) for k in ("yuklandi", "tasdiqlandi", "rad_etildi")}
+    return {"items": rows, "stats": st, "sum_ok": sum(r["amount"] or 0 for r in rows if r["status"] == "tasdiqlandi"),
+            "credit_price": float(db.get_setting(con, "credit_price", "0") or 0), "pay_details": db.get_setting(con, "pay_details", "")}
+
+
+@app.get("/api/payments/{pid}/file", tags=["To‘lovlar"])
+def payments_file(pid: int, u=Depends(role("rahbariyat", "talaba")), con=Depends(get_con)):
+    r = con.execute("SELECT * FROM test_payments WHERE id=?", (pid,)).fetchone()
+    if not r or (u["role"] == "talaba" and r["user_id"] != u["id"]):
+        raise HTTPException(404, "Topilmadi")
+    return {"mime": r["mime"], "data": r["file"], "fname": r["fname"]}
+
+
+class PayStatusIn(BaseModel):
+    status: str = Field(pattern=r"^(tasdiqlandi|rad_etildi)$")
+    note: Optional[str] = Field(default=None, max_length=300)
+
+
+@app.post("/api/payments/{pid}/status", tags=["To‘lovlar"])
+def payments_status(pid: int, body: PayStatusIn, request: Request, u=Depends(role("rahbariyat")), con=Depends(get_con)):
+    r = con.execute("SELECT * FROM test_payments WHERE id=?", (pid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Topilmadi")
+    if body.status == "rad_etildi" and not (body.note or "").strip():
+        raise HTTPException(400, "Rad etish sababini yozing")
+    con.execute("UPDATE test_payments SET status=?, note=?, reviewed_by=?, reviewed_at=? WHERE id=?",
+                (body.status, (body.note or "").strip() or None, u["id"], db.now(), pid))
+    if body.status == "rad_etildi":  # soxta chek bilan topshirilgan 3-qaydnoma natijasi bekor qilinadi
+        con.execute("UPDATE test_attempts SET annulled=1 WHERE bank_id=? AND user_id=? AND qaydnoma=?", (r["bank_id"], r["user_id"], r["qaydnoma"]))
+    con.commit()
+    SEC.audit(con, u, "tolov_cheki_" + body.status, {"id": pid}, ip(request))
+    return {"ok": True}
+
+
+class PaySettingsIn(BaseModel):
+    credit_price: float = Field(ge=0, le=1e9)
+    pay_details: str = Field(default="", max_length=1000)
+
+
+@app.put("/api/payments/settings", tags=["To‘lovlar"])
+def payments_settings(body: PaySettingsIn, u=Depends(role("rahbariyat")), con=Depends(get_con)):
+    db.set_setting(con, "credit_price", str(body.credit_price))
+    db.set_setting(con, "pay_details", body.pay_details.strip())
+    con.commit()
+    return {"ok": True}
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

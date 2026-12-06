@@ -2,21 +2,67 @@
    guruhlar, sozlamalar va AHP, API kalitlari, harakatlar jurnali (T8). */
 "use strict";
 
+/* Bosh ekran (administrator): real ko‘rsatkichlar, diqqat talab qiladigan ishlar, tezkor amallar, 14 kunlik faollik */
+const HOME_ACT = () => ({ kirish: t("tizimga kirdi"), test_boshlandi: t("testni boshladi"), royxatdan_otish: t("ro‘yxatdan o‘tdi"),
+  tolov_cheki_yuklandi: t("to‘lov chekini yukladi"), tolov_cheki_tasdiqlandi: t("to‘lov chekini tasdiqladi"), tolov_cheki_rad_etildi: t("to‘lov chekini rad etdi"),
+  kirish_rad_etildi: t("noto‘g‘ri parol kiritdi"), test_kodi_xato: t("noto‘g‘ri kirish kodi kiritdi") });
+function homeDate() {
+  const d = new Date();
+  if (LANG !== "uz") return d.toLocaleDateString(LANG === "en" ? "en-GB" : "ru-RU", { weekday: "long", day: "numeric", month: "long" });
+  const W = ["yakshanba", "dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba"], M = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+  return `${d.getDate()}-${M[d.getMonth()]}, ${W[d.getDay()]}`;
+}
+function homeGreet() { const h = new Date().getHours(); return h < 5 ? t("Xayrli tun") : h < 12 ? t("Xayrli tong") : h < 18 ? t("Xayrli kun") : t("Xayrli kech"); }
+function homeChart(days, series) {
+  const W = 720, H = 210, pl = 34, pb = 26, pt = 12, n = days.length, max = Math.max(4, ...series.flatMap(x => x.v));
+  const step = (W - pl - 8) / n, bw = Math.max(4, (step - 6) / series.length - 2), sy = v => pt + (H - pt - pb) * (1 - v / max);
+  let g = "";
+  [0, .5, 1].forEach(f => { const y = sy(max * f); g += `<line x1="${pl}" x2="${W - 4}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--ink2)">${Math.round(max * f)}</text>`; });
+  days.forEach((d, i) => {
+    series.forEach((s, k) => { const v = s.v[i], x = pl + i * step + 3 + k * (bw + 2), y = sy(v), h = H - pb - y;
+      if (h > 0) g += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="3" fill="${s.c}"><title>${d.slice(5)} · ${s.n}: ${v}</title></rect>`; });
+    if (i % 2 === (n - 1) % 2) g += `<text x="${pl + i * step + step / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d.slice(8)}.${d.slice(5, 7)}</text>`;
+  });
+  return `<div class="row" style="gap:16px;margin-bottom:6px">${series.map(s => `<span class="legend"><i style="background:${s.c}"></i>${s.n}</span>`).join("")}</div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("14 kunlik faollik")}">${g}</svg>`;
+}
 PAGES.admin = async c => {
-  const d = await api("/api/admin/summary");
-  c.innerHTML = synth() + `<div class="grid g4">${kpi(t("Talabalar (psevdonim)"), d.students)}${kpi(t("Guruhlar / fakultetlar"), d.groups + " / " + d.faculties)}${kpi(t("Indikator qiymatlari"), d.measurements.toLocaleString("ru-RU"), t("{0} ta o‘lchov davri", d.periods))}${kpi(t("Foydalanuvchilar"), d.users, t("{0} ta ochiq signal", d.signals_open))}</div>
-  <div class="grid g2 mt"><div class="card"><h3>${t("Ishni boshlash tartibi")}</h3><ol class="tip-list">
-    <li>${d.demo ? t("<b>Demo ma’lumotlarni tozalang</b> (pastdagi tugma) – sintetik ma’lumotlar o‘chiriladi.") : t("Demo ma’lumotlar tozalangan.")}</li>
-    <li>${t("<a href=\"#/sozlamalar\">Sozlamalar</a>: muassasa nomi, vaznlar (yoki AHP), anonimlik chegarasi.")}</li>
-    <li>${t("<a href=\"#/davrlar\">O‘lchov davri</a> yarating (masalan, «1-semestr boshi», turi – boshlang‘ich).")}</li>
-    <li>${t("<a href=\"#/import\">Ma’lumot importi</a>: LMS (Moodle/HEMIS) eksporti yoki shablon CSV/XLSX.")}</li>
-    <li>${t("<a href=\"#/foydalanuvchilar\">Foydalanuvchilar</a>: o‘qituvchilarni guruhlarga biriktiring, talabalar hisobini yarating.")}</li>
-    <li>${t("<a href=\"#/guruhlar-a\">Guruhlar</a>: tajriba-sinov uchun tajriba/nazorat guruhlarini belgilang.")}</li></ol></div>
-    <div class="card"><h3>${t("Demo ma’lumotlar")}</h3><p class="sub">${t("Sintetik ma’lumotlar faqat namoyish uchun. Tozalashda barcha talabalar, o‘lchovlar va admin bo‘lmagan foydalanuvchilar o‘chiriladi.")}</p>
-    <div class="row">${d.demo ? `<button class="btn danger" id="dc">${t("Demo ma’lumotlarni tozalash")}</button>` : `<button class="btn ghost" id="dl">${t("Demo ma’lumotlarni yuklash")}</button>`}</div>
-    <h3 class="mt">${t("Oxirgi importlar")}</h3><div class="tbl-wrap"><table class="t"><tr><th>${t("Fayl")}</th><th class="num">${t("Qatorlar")}</th><th class="num">${t("Xato")}</th><th>${t("Sana")}</th></tr>${d.imports.map(i => `<tr><td>${esc(i.filename)}</td><td class="num">${i.rows_ok}</td><td class="num">${i.rows_err}</td><td>${esc(fdate(i.created_at))}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">${t("Hali import qilinmagan")}</td></tr>`}</table></div></div></div>`;
-  if ($("#dc")) $("#dc").onclick = () => confirmBox(t("Demo ma’lumotlarni tozalash"), t("Barcha talabalar, o‘lchovlar, guruhlar va admin bo‘lmagan foydalanuvchilar o‘chiriladi. Davom etasizmi?"), t("Tozalash"), async () => { await api("/api/admin/demo/clear", { method: "POST" }); ST.meta = await api("/api/meta"); toast(t("Tozalandi")); route(); });
-  if ($("#dl")) $("#dl").onclick = async () => { try { await api("/api/admin/demo/load", { method: "POST" }); ST.meta = await api("/api/meta"); toast(t("Demo ma’lumotlar yuklandi")); route(); } catch (e) { toast(e.message, "bad"); } };
+  const d = await api("/api/admin/home"), R = d.roles || {}, users = Object.values(R).reduce((a, b) => a + b, 0);
+  const todayL = d.logins[d.logins.length - 1], todayA = d.attempts[d.attempts.length - 1];
+  const att = [];
+  if (d.appeals_new) att.push(["crit", "✉", t("{0} ta yangi murojaat javob kutmoqda", d.appeals_new), "#/murojaat", t("Javob berish")]);
+  if (!d.roster) att.push(["warn", "☷", t("Talabalar ro‘yxati yuklanmagan – talabalar ID bilan ro‘yxatdan o‘ta olmaydi"), "#/talabalar", t("Yuklash")]);
+  if (!d.staff) att.push(["warn", "☺", t("Xodimlar ro‘yxati yuklanmagan – o‘qituvchi va rahbariyat Xodim ID bilan kira olmaydi"), "#/xodimlar", t("Yuklash")]);
+  if (!d.registration_open) att.push(["warn", "⛔", t("Ro‘yxatdan o‘tish yopiq – yangi foydalanuvchilar hisob ocha olmaydi"), "#/foydalanuvchilar", t("Ochish")]);
+  if (!d.schedule) att.push(["info", "▤", t("Dars jadvali yuklanmagan – talaba kabinetida jadval ko‘rinmaydi"), "#/jadval", t("Yuklash")]);
+  if (!d.tests_active) att.push(["info", "✍", t("Hozir ochiq test yo‘q"), "#/fantest", t("Test yaratish")]);
+  const tiles = [
+    ["foydalanuvchilar", "☺", t("Foydalanuvchilar"), t("{0} ta faol hisob, 7 kunda +{1}", users, d.users_new7), "blue"],
+    ["talabalar", "☷", t("Talabalar ro‘yxati"), t("{0} ta talaba, {1} ta guruh", d.roster, d.groups), "teal"],
+    ["xodimlar", "☺", t("Xodimlar ro‘yxati"), t("{0} ta xodim", d.staff), "violet"],
+    ["fantest", "✍", t("Fan testlari"), t("{0} ta ochiq / {1} ta jami", d.tests_active, d.tests_total), "orange"],
+    ["sorovnoma", "☑", t("So‘rovnomalar"), t("{0} ta ochiq, {1} ta javob", d.surveys_open, d.survey_resp), "green"],
+    ["murojaat", "✉", t("Murojaatlar"), t("{0} ta ochiq / {1} ta jami", d.appeals_open, d.appeals_total), "pink"],
+    ["statistika", "▥", t("Statistika"), t("Testlar va o‘qituvchilar faolligi"), "blue"],
+    ["jurnal", "≣", t("Harakatlar jurnali"), t("Kim, qachon, nima qildi"), "slate"]];
+  c.innerHTML = `<section class="home-hero">
+     <div><div class="hh-eb">${esc(d.institution)} · ${homeDate()}</div>
+       <h2>${homeGreet()}, ${esc(d.name)}!</h2><p>${t("Platformaning bugungi holati va bajarilishi kerak bo‘lgan ishlar.")}</p></div>
+     <div class="hh-stats">
+       <div><b>${todayL}</b><span>${t("bugun kirishlar")}</span></div><div><b>${todayA}</b><span>${t("bugun test urinishlari")}</span></div>
+       <div><b>${d.appeals_new}</b><span>${t("yangi murojaat")}</span></div></div></section>
+   <div class="grid g32 mt" style="align-items:start">
+     <div class="card"><h3>⚡ ${t("Diqqat talab qiladi")}</h3>${att.length ? `<div class="att-list">${att.map(([k, ic, tx, href, btn]) => `<a class="att k-${k}" href="${href}"><span class="att-ic">${ic}</span><span class="att-tx">${tx}</span><span class="att-go">${btn} →</span></a>`).join("")}</div>`
+       : `<div class="okbox">✓ ${t("Hammasi joyida: kutilayotgan ish yo‘q.")}</div>`}</div>
+     <div class="card"><h3>📊 ${t("Imtihon natijalari")}</h3>
+       <div class="mini-kpis"><div><b>${d.exam_done}</b><span>${t("topshirilgan")}</span></div><div><b>${d.exam_avg == null ? "—" : fmtNum(d.exam_avg, 1) + "%"}</b><span>${t("o‘rtacha natija")}</span></div>
+       <div><b>${d.exam_pass == null ? "—" : Math.round(d.exam_pass * 100) + "%"}</b><span>${t("o‘tganlar ulushi")}</span></div></div>
+       <div class="mini-roles">${[["talaba", t("Talabalar")], ["oqituvchi", t("O‘qituvchilar")], ["rahbariyat", t("Rahbariyat")], ["admin", t("Adminlar")]].map(([k, l]) => `<div><span>${l}</span><b>${R[k] || 0}</b></div>`).join("")}</div></div></div>
+   <h3 class="home-h">${t("Tezkor amallar")}</h3>
+   <div class="tiles">${tiles.map(([k, ic, tt, sub, col]) => `<a class="tile ${col}" href="#/${k}"><span class="tile-ic">${ic}</span><span class="tile-t">${tt}</span><span class="tile-s">${sub}</span></a>`).join("")}</div>
+   <div class="grid g32 mt" style="align-items:start"><div class="card"><h3>${t("14 kunlik faollik")}</h3>${homeChart(d.days, [{ n: t("Kirishlar"), v: d.logins, c: "#2563eb" }, { n: t("Test urinishlari"), v: d.attempts, c: "#f47230" }])}</div>
+     <div class="card"><h3>${t("Oxirgi amallar")}</h3><ul class="feed">${d.recent.map(r => `<li><span class="feed-dot"></span><div><b>${esc(r.login || "—")}</b> ${esc(HOME_ACT()[r.action] || r.action.replace(/_/g, " "))}<div class="muted">${esc(fdate(r.ts))}</div></div></li>`).join("") || `<li class="muted">${t("Hali amal yo‘q")}</li>`}</ul>
+     <a class="btn ghost small" href="#/jurnal">${t("Barcha amallar")} →</a></div></div>`;
 };
 
 PAGES.import = async c => {
@@ -63,12 +109,12 @@ PAGES.foydalanuvchilar = async c => {
   const [us, gr, ri] = await Promise.all([api("/api/admin/users"), api("/api/admin/groups"), api("/api/auth/register-info")]);
   const R = ROLE();
   const pend = us.filter(u => !u.active && u.self_reg);
-  c.innerHTML = `<div class="card"><div class="row"><div><h3 style="margin:0">${t("Ro‘yxatdan o‘tish")}</h3><div class="sub">${ri.open ? t("Ochiq: talaba va o‘qituvchilar o‘zi ro‘yxatdan o‘tadi, hisob administrator tasdig‘idan keyin faollashadi.") : t("Yopiq: yangi hisoblarni faqat administrator yaratadi.")}</div></div><span class="spacer"></span>
+  c.innerHTML = `<div class="card"><div class="row"><div><h3 style="margin:0">${t("Ro‘yxatdan o‘tish")}</h3><div class="sub">${ri.open ? t("Ochiq: talabalar va xodimlar o‘z ID raqami bilan ro‘yxatdan o‘tadi, ro‘yxatda bo‘lsa hisob darhol ochiladi.") : t("Yopiq: yangi hisoblarni faqat administrator yaratadi.")}</div></div><span class="spacer"></span>
     <button class="btn ${ri.open ? "ghost" : ""} small" id="rgt">${ri.open ? t("Yopish") : t("Ochish")}</button></div>
     ${pend.length ? `<div class="tbl-wrap mt"><table class="t"><tr><th>${t("Login")}</th><th>${t("Rol")}</th><th>${t("F.I.Sh.")}</th><th>${t("Bog‘lanish")}</th><th>${t("Izoh")}</th><th></th></tr>
     ${pend.map(u => `<tr><td><b>${esc(u.login)}</b></td><td>${R[u.role]}</td><td>${esc(u.full_name || "")}</td><td class="muted">${esc(u.pseudonym || "")}</td><td class="muted">${esc(u.reg_note || "")}</td>
     <td><div class="row" style="flex-wrap:nowrap"><button class="btn small" data-ok="${u.id}">${t("Tasdiqlash")}</button><button class="btn ghost small" data-no="${u.id}">${t("Rad etish")}</button></div></td></tr>`).join("")}</table></div>`
-    : `<p class="muted mt">${t("Tasdiq kutayotgan arizalar yo‘q.")}</p>`}</div>
+    : ""}</div>
   <div class="grid g23 mt"><div class="card"><h3>${t("Yangi foydalanuvchi")}</h3>
     <div class="field"><label for="ur">${t("Rol")}</label><select id="ur">${Object.entries(R).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
     <div class="field"><label for="ul">${t("Login")}</label><input id="ul"></div><div class="field"><label for="un">${t("F.I.Sh.")}</label><input id="un"></div>
@@ -165,3 +211,16 @@ PAGES.jurnal = async c => {
   $("#jq").onkeydown = e => { if (e.key === "Enter") { q = $("#jq").value; run(); } };
   await run();
 };
+
+/* Sozlamalar sahifasi oxirida: namoyish (demo) ma’lumotlari boshqaruvi – bosh ekrandan bu yerga ko‘chirildi */
+{
+  const base = PAGES.sozlamalar;
+  PAGES.sozlamalar = async c => {
+    await base(c);
+    const demo = !!(ST.meta && ST.meta.demo);
+    c.insertAdjacentHTML("beforeend", `<div class="card mt"><h3>${t("Namoyish (demo) ma’lumotlari")}</h3><p class="sub">${t("Sintetik ma’lumotlar faqat namoyish uchun. Tozalashda barcha talabalar, o‘lchovlar va admin bo‘lmagan foydalanuvchilar o‘chiriladi.")}</p>
+      <div class="row">${demo ? `<button class="btn danger" id="dc">${t("Demo ma’lumotlarni tozalash")}</button>` : `<button class="btn ghost" id="dl">${t("Demo ma’lumotlarni yuklash")}</button>`}</div></div>`);
+    if ($("#dc")) $("#dc").onclick = () => confirmBox(t("Demo ma’lumotlarni tozalash"), t("Barcha talabalar, o‘lchovlar, guruhlar va admin bo‘lmagan foydalanuvchilar o‘chiriladi. Davom etasizmi?"), t("Tozalash"), async () => { await api("/api/admin/demo/clear", { method: "POST" }); ST.meta = await api("/api/meta"); toast(t("Tozalandi")); route(); });
+    if ($("#dl")) $("#dl").onclick = async () => { try { await api("/api/admin/demo/load", { method: "POST" }); ST.meta = await api("/api/meta"); toast(t("Demo ma’lumotlar yuklandi")); route(); } catch (e) { toast(e.message, "bad"); } };
+  };
+}

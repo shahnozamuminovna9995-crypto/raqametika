@@ -123,6 +123,13 @@ CREATE TABLE IF NOT EXISTS test_attempts(
   started_at TEXT NOT NULL, deadline TEXT, finished_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_attempts_user ON test_attempts(user_id, bank_id);
 
+-- 3-qaydnoma (kredit-modul) uchun to‘lov cheklari: rasm yoki PDF
+CREATE TABLE IF NOT EXISTS test_payments(
+  id INTEGER PRIMARY KEY, bank_id INTEGER NOT NULL REFERENCES test_banks(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, qaydnoma INTEGER NOT NULL,
+  amount REAL, file TEXT NOT NULL, mime TEXT NOT NULL, fname TEXT, status TEXT NOT NULL DEFAULT 'yuklandi',
+  note TEXT, created_at TEXT NOT NULL, reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL, reviewed_at TEXT);
+
 -- Talabalar ro‘yxati (HEMIS eksportidan). Faqat zarur maydonlar saqlanadi (T3): pasport, tug‘ilgan sana,
 -- millat, manzil va h.k. olinmaydi; talaba ID o‘rniga psevdonim (students jadvali) ishlatiladi.
 CREATE TABLE IF NOT EXISTS roster(
@@ -192,6 +199,8 @@ DEFAULT_SETTINGS = {
     "institution": "PROFI UNIVERSITY",
     "demo": "0",
     "registration_open": "1",
+    "credit_price": "0",       # 3-qaydnoma: 1 kredit narxi (so‘m)
+    "pay_details": "",         # to‘lov rekvizitlari (bank, hisob raqami, maqsad)
 }
 
 
@@ -247,7 +256,10 @@ def init(con: sqlite3.Connection):
     acols = [r[1] for r in con.execute("PRAGMA table_info(appeals)")]
     if "rating" not in acols:  # hal qilinishidan qoniqish (1–5)
         con.execute("ALTER TABLE appeals ADD COLUMN rating INTEGER")
-    for c, d in (("leaves", "INTEGER NOT NULL DEFAULT 0"), ("events", "TEXT"), ("ua", "TEXT")):
+    if "credits" not in bcols:  # fan krediti (3-qaydnoma to‘lovi = kredit × narx)
+        con.execute("ALTER TABLE test_banks ADD COLUMN credits REAL NOT NULL DEFAULT 0")
+    for c, d in (("leaves", "INTEGER NOT NULL DEFAULT 0"), ("events", "TEXT"), ("ua", "TEXT"),
+                 ("qaydnoma", "INTEGER"), ("annulled", "INTEGER NOT NULL DEFAULT 0")):
         if c not in tcols:
             con.execute(f"ALTER TABLE test_attempts ADD COLUMN {c} {d}")
     for k, v in DEFAULT_SETTINGS.items():

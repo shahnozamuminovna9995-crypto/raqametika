@@ -69,3 +69,46 @@ PAGES.qollanma = async c => {
    <div class="row mt"><a class="btn ghost small" href="${b === "video/" ? b : VQ_GH}${cur}.mp4" download>⇩ ${t("Videoni yuklab olish")}</a></div></div>`;
   c.querySelectorAll("[data-v]").forEach(x => x.onclick = () => { location.hash = "#/qollanma?v=" + x.dataset.v; });
 };
+
+/* ---------------------------------------------------------------- bosh sahifa (rahbariyat, o‘qituvchi): bajariladigan ishlar */
+PAGES.bosh = async c => {
+  const d = await api("/api/home"), lead = d.role === "rahbariyat";
+  const att = [];
+  if (lead && d.payments_new) att.push(["crit", "🧾", t("{0} ta 3-qaydnoma to‘lov cheki tasdiq kutmoqda", d.payments_new), "#/tolovlar", t("Tekshirish")]);
+  if (lead && d.appeals_new) att.push(["crit", "✉", t("{0} ta yangi murojaat javob kutmoqda", d.appeals_new), "#/murojaat", t("Javob berish")]);
+  if (d.test_appeals_new) att.push(["warn", "✎", t("{0} ta test e’tirozi javob kutmoqda", d.test_appeals_new), "#/testizoh", t("Ko‘rish")]);
+  if (d.surveys_for_me) att.push(["info", "☑", t("{0} ta so‘rovnoma sizdan javob kutmoqda", d.surveys_for_me), "#/sorovlar", t("To‘ldirish")]);
+  if (lead && !d.roster) att.push(["warn", "☷", t("Talabalar ro‘yxati yuklanmagan"), "#/talabalar", t("Yuklash")]);
+  if (!d.tests_total) att.push(["info", "✍", t("Hali test yaratilmagan"), "#/fantest", t("Test yaratish")]);
+  const tiles = lead ? [
+    ["fantest", "✍", t("Fan testlari"), t("{0} ta ochiq / {1} ta jami", d.tests_active, d.tests_total), "orange"],
+    ["tolovlar", "🧾", t("To‘lovlar (3-qaydnoma)"), t("{0} ta chek kutilmoqda", d.payments_new), "pink"],
+    ["sorovnoma", "☑", t("So‘rovnomalar"), t("{0} ta ochiq", d.surveys_open), "green"],
+    ["murojaat", "✉", t("Murojaatlar"), t("{0} ta ochiq", d.appeals_open), "blue"],
+    ["talabalar", "☷", t("Talabalar ro‘yxati"), t("{0} ta talaba, {1} ta guruh", d.roster, d.groups), "teal"],
+    ["xodimlar", "☺", t("Xodimlar ro‘yxati"), t("{0} ta xodim", d.staff), "violet"],
+    ["jadval", "▤", t("Dars jadvali"), t("Guruhlar jadvalini yuklash"), "slate"],
+    ["panel", "▦", t("Raqamli etika tahlili"), t("REI, kesimlar, signallar"), "blue"]]
+    : [["guruhlar", "▦", t("Guruhlarim"), t("{0} ta guruh", d.groups), "teal"],
+    ["fantest", "✍", t("Fan testlari"), t("{0} ta ochiq / {1} ta jami", d.tests_active, d.tests_total), "orange"],
+    ["testizoh", "✎", t("Test izohlari"), t("{0} ta yangi e’tiroz", d.test_appeals_new), "pink"],
+    ["sorovnoma", "☑", t("So‘rovnomalar"), t("{0} ta ochiq", d.surveys_open), "green"],
+    ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar"), t("{0} ta kutilmoqda", d.surveys_for_me), "violet"],
+    ["murojaat", "✉", t("Murojaatlarim"), t("{0} ta ochiq", d.appeals_open), "blue"],
+    ["signallar", "⚑", t("Signallar"), t("Guruhlarim bo‘yicha xavf belgilari"), "slate"],
+    ["qollanma", "▶", t("Video qo‘llanma"), t("O‘qituvchi uchun qo‘llanma"), "blue"]];
+  c.innerHTML = `<section class="home-hero"><div><div class="hh-eb">${esc(d.institution)} · ${homeDate()}</div>
+      <h2>${homeGreet()}, ${esc(d.name)}!</h2><p>${lead ? t("Dekanat, registrator ofisi va rahbariyat uchun bugungi ishlar.") : t("Guruhlaringiz, testlaringiz va so‘rovnomalaringiz bo‘yicha bugungi ishlar.")}</p></div>
+    <div class="hh-stats"><div><b>${d.attempts_today}</b><span>${t("bugun test urinishlari")}</span></div>
+      ${lead ? `<div><b>${d.payments_new}</b><span>${t("tekshiriladigan chek")}</span></div><div><b>${d.appeals_new}</b><span>${t("yangi murojaat")}</span></div>`
+        : `<div><b>${d.test_appeals_new}</b><span>${t("yangi e’tiroz")}</span></div><div><b>${d.groups}</b><span>${t("guruhim")}</span></div>`}</div></section>
+   <div class="grid g32 mt" style="align-items:start">
+     <div class="card"><h3>⚡ ${t("Diqqat talab qiladi")}</h3>${att.length ? `<div class="att-list">${att.map(([k, ic, tx, href, btn]) => `<a class="att k-${k}" href="${href}"><span class="att-ic">${ic}</span><span class="att-tx">${tx}</span><span class="att-go">${btn} →</span></a>`).join("")}</div>`
+       : `<div class="okbox">✓ ${t("Hammasi joyida: kutilayotgan ish yo‘q.")}</div>`}</div>
+     <div class="card"><h3>📊 ${t("Imtihon natijalari")}</h3><div class="mini-kpis"><div><b>${d.exam_done}</b><span>${t("topshirilgan")}</span></div>
+       <div><b>${d.exam_avg == null ? "—" : fmtNum(d.exam_avg, 1) + "%"}</b><span>${t("o‘rtacha natija")}</span></div>
+       <div><b>${d.exam_pass == null ? "—" : Math.round(d.exam_pass * 100) + "%"}</b><span>${t("o‘tganlar ulushi")}</span></div></div>
+       <h4 style="margin:10px 0 6px">📅 ${t("Yaqin imtihonlar")}</h4>${d.upcoming.length ? `<ul class="feed">${d.upcoming.map(x => `<li><span class="feed-dot"></span><div><b>${esc(x.title)}</b>${x.window === "open" ? ` <span class="lvl yuqori">${t("ochiq")}</span>` : ""}<div class="muted">${esc(x.opens || "")}${x.room ? " · " + esc(x.room) : ""}</div></div></li>`).join("")}</ul>` : `<p class="muted">${t("Rejalashtirilgan imtihon yo‘q")}</p>`}</div></div>
+   <h3 class="home-h">${t("Tezkor amallar")}</h3>
+   <div class="tiles">${tiles.map(([k, ic, tt, sub, col]) => `<a class="tile ${col}" href="#/${k}"><span class="tile-ic">${ic}</span><span class="tile-t">${tt}</span><span class="tile-s">${sub}</span></a>`).join("")}</div>`;
+};

@@ -28,7 +28,11 @@ const fpe = p => p == null ? "= —" : p < .001 ? "< " + fmtNum(.001, 3) : "= " 
 const info = s => `<span class="info" tabindex="0" data-tip="${esc(s)}">?</span>`;
 const kpi = (l, v, d, tip) => `<div class="card kpi"><div class="l">${l}${tip ? info(tip) : ""}</div><div class="v">${v}</div><div class="d">${d || ""}</div></div>`;
 const shortP = s => s.replace(/ o‘quv yili,?/, "");
-const fdate = s => s ? s.replace("T", " ").slice(0, 16) : "";
+const fdate = s => {  // server vaqti (UTC) foydalanuvchining mahalliy vaqtiga o‘giriladi
+  if (!s) return "";
+  if (/(Z|[+-]\d\d:\d\d)$/.test(s)) { const d = new Date(s); if (!isNaN(d)) { const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; } }
+  return s.replace("T", " ").slice(0, 16);
+};
 const pnames = () => ST.meta.principles.map(p => p.code + ". " + p.short);
 
 /* ---------------------------------------------------------------- API */
@@ -162,7 +166,7 @@ async function renderRegister() {
    <div class="login-hero"><div>
      <div class="brand" style="padding:0 0 30px"><div class="logo">RE</div><div><b>RaqamEtika</b><small>v${esc(m.version || "")}</small></div></div>
      <h1>${t("Ro‘yxatdan o‘tish")}</h1>
-     <p>${t("Talaba, o‘qituvchi yoki rahbariyat xodimi sifatida o‘z login va parolingiz bilan hisob oching. Hisob administrator tasdiqlagandan keyin faollashadi.")}</p>
+     <p>${t("Talaba ID yoki Xodim ID raqamingizni kiriting – ism, guruh va lavozim universitet ro‘yxatidan olinadi, hisob darhol ochiladi.")}</p>
    </div><small>${t("Talaba raqami psevdonimga aylantiriladi va ochiq holda saqlanmaydi (T2). Shaxsiy ma’lumotlar faqat rozilik asosida tahlil qilinadi (T1).")}</small></div>
    <div class="login-form"><div class="login-tools">${langSwitch()}${themeBtn()}</div><form class="login-card" id="rf">
      <h2>${t("Ro‘yxatdan o‘tish")}</h2><div class="muted">${esc(m.institution || "")}</div>
@@ -202,8 +206,8 @@ async function renderRegister() {
     if (!b.full_name) b.full_name = "—roster—";
     try {
       await api("/api/auth/register", { method: "POST", body: b });
-      $("#rf").innerHTML = `<h2>${t("Ariza qabul qilindi")}</h2><p>${t("Hisobingiz yaratildi va administrator tasdig‘ini kutmoqda. Tasdiqlangach shu login va parol bilan kira olasiz.")}</p><button class="btn block" type="button" id="bk">${t("Kirish sahifasiga qaytish")}</button>`;
-      $("#bk").onclick = renderLogin;
+      await api("/api/auth/login", { method: "POST", body: { login: b.login, password: b.password } });
+      toast(t("Hisobingiz ochildi. Xush kelibsiz!"), "ok"); await boot();
     } catch (err) { $("#re").textContent = err.message; }
   });
 }
@@ -217,13 +221,13 @@ const MENUS = () => {
   return {
     talaba: [[t("Talaba"), [["kabinet", "⌂", t("Mening sahifam")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlarim")], ["sorovlar", "☑", t("So‘rovnomalar")], ["murojaat", "✉", t("Murojaatlarim")]]],
       [t("Raqamli etika"), [["natija", "◎", t("Mening natijam")], ["diagnostika", "✎", t("Diagnostika")], ["tavsiyalar", "★", t("Tavsiyalar")], ["rozilik", "⛨", t("Rozilik va ma’lumotlarim")], ["sus", "☆", t("Platformani baholash (SUS)")]]]],
-    oqituvchi: [[t("O‘qituvchi"), [["guruhlar", "▦", t("Guruhlarim")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["sorovnoma", "☑", t("So‘rovnomalar")],
+    oqituvchi: [[t("O‘qituvchi"), [["bosh", "⌂", t("Bosh sahifa")], ["guruhlar", "▦", t("Guruhlarim")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["sorovnoma", "☑", t("So‘rovnomalar")],
       ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")], ["murojaat", "✉", t("Murojaatlarim")]]],
       [t("Raqamli etika"), [["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobot")], ["sus", "☆", t("Platformani baholash (SUS)")]]]],
-    rahbariyat: [[t("Rahbariyat"), [["panel", "▦", t("Umumiy panel")], ["murojaat", "✉", t("Murojaatlar")]]],
-      [t("Ta’lim jarayoni"), EDU.concat([["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")]])],
+    rahbariyat: [[t("Rahbariyat"), [["bosh", "⌂", t("Bosh sahifa")], ["murojaat", "✉", t("Murojaatlar")]]],
+      [t("Ta’lim jarayoni"), EDU.concat([["tolovlar", "🧾", t("To‘lovlar (3-qaydnoma)")], ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")]])],
       [t("Ro‘yxatlar"), [["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")]]],
-      [t("Raqamli etika tahlili"), AN], [t("Ilmiy-tadqiqot"), RS]],
+      [t("Raqamli etika tahlili"), [["panel", "▦", t("Umumiy panel")]].concat(AN)], [t("Ilmiy-tadqiqot"), RS]],
     admin: [[t("Boshqaruv"), [["admin", "⌂", t("Holat")], ["foydalanuvchilar", "☺", t("Foydalanuvchilar")], ["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")],
       ["guruhlar-a", "▤", t("Guruhlar")], ["davrlar", "◷", t("O‘lchov davrlari")], ["import", "⇪", t("Ma’lumot importi")], ["sozlamalar", "⚙", t("Sozlamalar va AHP")], ["statistika", "▥", t("Statistika")], ["jurnal", "≣", t("Harakatlar jurnali")]]],
       [t("Ta’lim jarayoni"), EDU.concat([["murojaat", "✉", t("Murojaatlar")]])],

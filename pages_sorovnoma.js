@@ -208,11 +208,12 @@ async function svResults(body, s, swotOnly) {
 PAGES.sorovlar = async c => {
   const id = svParam("s");
   if (id) return svFill(c, +id);
+  if (svParam("fb")) { const f = await api(`/api/my/surveys/${+svParam("fb")}/feedback`); return svFeedback(c, { title: f.title }, f.feedback); }
   const d = await api("/api/my/surveys");
   c.innerHTML = `<div class="sub mb">${t("Sizga yuborilgan so‘rovnomalar. Ismingiz, guruhingiz va kursingiz hisobingizdan avtomatik olinadi – qayta kiritish shart emas.")}</div>
     <div class="grid g2">${d.items.map(s => `<div class="card"><div class="row"><h3 style="margin:0">${esc(s.title)}</h3><span class="spacer"></span>${s.done ? `<span class="lvl yuqori">✓ ${t("topshirildi")}</span>` : s.open ? `<span class="lvl orta">${t("kutilmoqda")}</span>` : `<span class="lvl na">${t("yopiq")}</span>`}</div>
       <p class="sub">${esc(s.description || "")}</p><div class="muted">${t("{0} ta savol", s.questions)}${s.anonymous ? " · " + t("anonim") : ""}${s.closes_at ? " · " + t("muddat: {0}", s.closes_at) : ""}${s.done_at ? " · " + s.done_at : ""}</div>
-      ${!s.done && s.open ? `<a class="btn mt" href="#/sorovlar?s=${s.id}">${t("So‘rovnomadan o‘tish")}</a>` : ""}</div>`).join("") || `<div class="card muted">${t("Hozircha sizga so‘rovnoma yuborilmagan")}</div>`}</div>`;
+      ${!s.done && s.open ? `<a class="btn mt" href="#/sorovlar?s=${s.id}">${t("So‘rovnomadan o‘tish")}</a>` : ""}${s.done && !s.anonymous ? `<a class="btn ghost mt" href="#/sorovlar?fb=${s.id}">💡 ${t("Natija va tavsiyalarim")}</a>` : ""}</div>`).join("") || `<div class="card muted">${t("Hozircha sizga so‘rovnoma yuborilmagan")}</div>`}</div>`;
 };
 
 async function svFill(c, id) {
@@ -238,9 +239,35 @@ async function svFill(c, id) {
     const miss = s.items.find(q => q.required && ans[q.id] === undefined);
     f.querySelectorAll(".sv-fq").forEach(x => x.classList.toggle("sv-miss", !!miss && +x.dataset.q === miss.id));
     if (miss) { $("#sve").textContent = t("Majburiy savolga javob bering: «{0}»", miss.text.slice(0, 60)); f.querySelector(`[data-q="${miss.id}"]`).scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-    try { await api(`/api/my/surveys/${id}`, { method: "POST", body: { answers: ans } }); toast(t("Javobingiz qabul qilindi. Rahmat!")); location.hash = "#/sorovlar"; }
+    try {
+      const r = await api(`/api/my/surveys/${id}`, { method: "POST", body: { answers: ans } }); toast(t("Javobingiz qabul qilindi. Rahmat!"));
+      if (r && r.feedback && r.feedback.blocks && r.feedback.blocks.length) svFeedback(c, s, r.feedback); else location.hash = "#/sorovlar";
+    }
     catch (er) { $("#sve").textContent = er.message; }
   };
+}
+
+/* ------------------------------------------------------------ shaxsiy tavsiyalar (natija shkalasi bo‘yicha) */
+const TV_LVL = () => ({ yuqori: t("Yuqori"), orta: t("O‘rta"), past: t("Past") });
+function tvBlock(b) {
+  const prob = (b.problems || []).map(p => `<li><div>${esc(t(p.question))}</div><div class="muted">${esc(t(p.how))}</div>
+    <a class="btn ghost small" href="#/murojaat?cat=${encodeURIComponent(p.category)}&subj=${encodeURIComponent(p.question.slice(0, 180))}">✉ ${t("Murojaat yuborish")}</a></li>`).join("");
+  return `<div class="card tv-b tv-${b.level}"><div class="row"><h3 style="margin:0">${esc(t(b.title))}</h3><span class="spacer"></span><span class="lvl ${b.level}">${TV_LVL()[b.level]} · ${fmtNum(b.pct, 0)}%</span></div>
+    <div class="tv-bar"><i style="width:${Math.max(3, Math.min(100, b.pct))}%"></i></div>
+    ${b.steps && b.steps.length ? `<h4>${b.level === "yuqori" ? t("Davom ettiring") : t("Nima qilish kerak")}</h4><ol class="tv-steps">${b.steps.map(x => `<li>${esc(t(x))}</li>`).join("")}</ol>` : ""}
+    ${b.task ? `<div class="tv-task">🎯 <b>${t("Haftalik vazifa")}:</b> ${esc(t(b.task))}</div>` : ""}
+    ${b.low && b.low.length ? `<details class="mt"><summary>${t("Past baholangan bandlar ({0})", b.low.length)}</summary><ul>${b.low.map(x => `<li>${esc(t(x))}</li>`).join("")}</ul></details>` : ""}
+    ${prob ? `<h4>${t("Muammolar va ularni hal qilish yo‘li")}</h4><ul class="tv-prob">${prob}</ul>` : ""}</div>`;
+}
+function svFeedback(c, s, fb) {
+  window.scrollTo(0, 0);
+  const weak = fb.blocks.filter(b => b.level !== "yuqori").length;
+  c.innerHTML = `<div class="row mb"><a class="btn ghost small" href="#/sorovlar">← ${t("So‘rovnomalar")}</a><span class="spacer"></span><button class="btn ghost small" onclick="window.print()">⎙ ${t("Chop etish")}</button></div>
+    <div class="card home-hero tv-hero"><div><div class="hh-eb">${esc(s.title)}</div><h2 style="margin:4px 0">${t("Sizning natijangiz va shaxsiy tavsiyalar")}</h2>
+      <p class="sub" style="margin:0">${weak ? t("{0} ta yo‘nalishda o‘sish imkoniyati bor. Eng muhimidan boshlab tartiblandi.", weak) : t("Barcha yo‘nalishlarda natijangiz yuqori. Shu darajani saqlang!")}</p></div>
+      ${fb.index != null ? `<div class="tv-idx"><div class="big">${fmtNum(fb.index, 0)}%</div><span class="lvl ${fb.level}">${TV_LVL()[fb.level]}</span></div>` : ""}</div>
+    <div class="grid g2 mt">${fb.blocks.map(tvBlock).join("")}</div>
+    <p class="muted mt">${t("Tavsiyalar faqat sizga ko‘rsatiladi. Natijalar dissertatsiyadagi 0–49 / 50–74 / 75–100 shkalasi bo‘yicha baholanadi.")}</p>`;
 }
 
 /* ------------------------------------------------------------ murojaatlar */
@@ -265,6 +292,8 @@ PAGES.murojaat = async c => {
         <div class="muted">${APC()[a.category] || a.category} · ${esc(a.created)}${a.anonymous ? " · " + t("anonim") : ""}</div>${apThread(a, true)}
         <div class="row mt" style="gap:6px"><input data-more="${a.id}" placeholder="${t("Qo‘shimcha yozish…")}" maxlength="5000" style="flex:1"><button class="btn ghost small" data-send="${a.id}">${t("Yuborish")}</button></div>
         ${["hal_qilindi", "rad_etildi"].includes(a.status) ? `<div class="row mt" style="gap:4px"><span class="muted">${t("Javobdan qoniqdingizmi?")}</span>${[1, 2, 3, 4, 5].map(n => `<button class="ap-star ${a.rating >= n ? "on" : ""}" data-rate="${a.id}|${n}" aria-label="${n}">★</button>`).join("")}</div>` : ""}</div>`).join("") || `<p class="muted">${t("Hali murojaat yo‘q")}</p>`}</div></div>`;
+  if (svParam("cat") && APC()[svParam("cat")]) $("#apc").value = svParam("cat");
+  if (svParam("subj")) { $("#aps").value = svParam("subj"); $("#apt").focus(); }
   $("#apsend").onclick = async () => {
     try { await api("/api/appeals", { method: "POST", body: { category: $("#apc").value, subject: $("#aps").value.trim(), text: $("#apt").value.trim(), anonymous: $("#apa").checked } }); toast(t("Murojaatingiz yuborildi")); PAGES.murojaat(c); }
     catch (e) { $("#ape").textContent = e.message; }
@@ -311,13 +340,12 @@ function schedTable(items, today) {
 PAGES.kabinet = async c => {
   const d = await api("/api/student/cabinet");
   const me = d.me, todays = d.schedule.filter(x => x.weekday === d.today);
-  c.innerHTML = `<div class="card kab-hero"><div class="avatar big">${esc((me.name || "?")[0])}</div><div><h2 style="margin:0">${esc(me.name || "")}</h2>
+  c.innerHTML = `<section class="home-hero mb"><div><div class="hh-eb">${esc(ST.meta.institution || "")} · ${homeDate()}</div>
+      <h2>${homeGreet()}, ${esc((me.name || "").split(" ").slice(1, 2).join("") || me.name || "")}!</h2><p>${todays.length ? t("Bugun {0} ta darsingiz bor.", todays.length) : t("Bugun dars yo‘q.")} ${d.tests_open ? t("Sizga {0} ta test ochiq.", d.tests_open) : ""}${d.tests_pay ? ` <a href="#/fantest" style="color:inherit;text-decoration:underline">${t("{0} ta test uchun 3-qaydnoma to‘lov cheki kerak.", d.tests_pay)}</a>` : ""}</p></div>
+    <div class="hh-stats"><a href="#/fantest"><b>${d.tests_open}</b><span>${t("ochiq test")}</span></a><a href="#/sorovlar"><b>${d.surveys_pending}</b><span>${t("so‘rovnoma kutmoqda")}</span></a>
+      <a href="#/murojaat"><b>${d.appeals.answered}</b><span>${t("yangi javob")}</span></a></div></section>
+    <div class="card kab-hero"><div class="avatar big">${esc((me.name || "?")[0])}</div><div><h2 style="margin:0">${esc(me.name || "")}</h2>
       <div class="kab-info">${[[t("Guruh"), me.group], [t("Kurs"), me.course ? me.course + "-kurs" : null], [t("Yo‘nalish"), me.direction], [t("Fakultet"), me.faculty], [t("Ta’lim shakli"), me.edu_form], [t("Ta’lim tili"), me.edu_lang], [t("Login"), me.login]].filter(x => x[1]).map(([l, v]) => `<span>${l}: <b>${esc(String(v))}</b></span>`).join("")}</div></div></div>
-    <div class="grid g4 mt">
-      <a class="card kab-tile" href="#/sorovlar"><span class="kab-n ${d.surveys_pending ? "warn" : ""}">${d.surveys_pending}</span>${t("So‘rovnomalar kutilmoqda")}</a>
-      <a class="card kab-tile" href="#/fantest"><span class="kab-n">${d.tests_open}</span>${t("Topshirish mumkin bo‘lgan testlar")}</a>
-      <a class="card kab-tile" href="#/murojaat"><span class="kab-n ${d.appeals.answered ? "good" : ""}">${d.appeals.answered}</span>${t("Murojaatlarimga yangi javob")}</a>
-      <a class="card kab-tile" href="#/fantest"><span class="kab-n">${d.results.length}</span>${t("Test natijalarim")}</a></div>
     <div class="grid g2 mt"><div class="card"><h3>${t("Bugungi darslar")} · ${esc(d.today_name)}</h3>${todays.length ? schedTable(todays, d.today) : `<p class="muted">${d.schedule.length ? t("Bugun dars yo‘q") : t("Dars jadvali hali yuklanmagan")}</p>`}</div>
       <div class="card"><h3>${t("Fanlarim")}</h3>${d.subjects.length ? `<div class="tbl-wrap"><table class="t"><tr><th>${t("Fan")}</th><th>${t("O‘qituvchi")}</th><th class="num">${t("Haftada, soat")}</th></tr>${d.subjects.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.teachers.join(", "))}</td><td class="num">${s.hours || "—"}</td></tr>`).join("")}</table></div>` : `<p class="muted">${t("Fanlar dars jadvali yuklangach ko‘rinadi")}</p>`}</div></div>
     <div class="card mt"><h3>${t("Test natijalarim")}</h3>${d.results.length ? `<div class="tbl-wrap"><table class="t"><tr><th>${t("Test")}</th><th>${t("Fan")}</th><th class="num">${t("To‘g‘ri")}</th><th class="num">${t("Foiz")}</th><th>${t("Baho")}</th><th></th></tr>
