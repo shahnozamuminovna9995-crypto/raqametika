@@ -1,0 +1,73 @@
+WEBVTT
+
+00:00:03.800 --> 00:00:05.457
+Tizimga kirish oddiy.
+
+00:00:05.457 --> 00:00:10.745
+Talaba HEMIS dagi Talaba ID si, xodim esa Xodim ID si bilan kiradi.
+
+00:00:10.745 --> 00:00:18.636
+Ro‘yxatdan o‘tishda ism, guruh va kafedra ro‘yxatdan avtomatik olinadi va administrator tasdiqlaydi.
+
+00:00:18.636 --> 00:00:22.740
+Interfeys uch tilda ishlaydi va telefonda ham qulay.
+
+00:00:23.640 --> 00:00:29.393
+O‘qituvchi faqat guruh natijalarini ko‘radi, alohida talabaning javoblarini emas.
+
+00:00:29.393 --> 00:00:35.926
+Tamoyil indeksi past bo‘lsa signal paydo bo‘ladi va o‘qituvchi uni yozma qaror bilan yopadi.
+
+00:00:35.926 --> 00:00:42.460
+O‘qituvchi o‘z testlari va so‘rovnomalarini yaratib, faqat o‘z guruhlari natijasini ko‘radi.
+
+00:00:43.360 --> 00:00:48.851
+Test yaratish uchun savollar banki fayldan yuklanadi yoki qo‘lda qo‘shiladi.
+
+00:00:48.851 --> 00:00:52.030
+Savolga tur, qiyinlik va rasm berish mumkin.
+
+00:00:52.030 --> 00:00:55.859
+Har bir talabaga bankdan tasodifiy savollar beriladi.
+
+00:00:55.859 --> 00:01:04.890
+Sozlamalarda imtihon vaqti, kirish kodi, xona, oynadan chiqish chegarasi va qiyinlik bo‘yicha teng aralashtirish belgilanadi.
+
+00:01:05.790 --> 00:01:11.701
+Natijalar bo‘limida o‘rtacha natija, o‘tganlar ulushi va baholar taqsimoti ko‘rinadi.
+
+00:01:11.701 --> 00:01:21.436
+Savollar tahlili har bir savolning qiyinligi va kuchli hamda bo‘sh talabalarni ajrata olishini hisoblaydi va muammoli savollarni belgilaydi.
+
+00:01:21.436 --> 00:01:26.860
+Har bir talaba bo‘yicha vaqt, qurilma va oynadan chiqishlar soni ko‘rsatiladi.
+
+00:01:27.890 --> 00:01:34.047
+Har bir guruh uchun imzo joylari bilan test qaydnomasi tayyorlanadi va chop etiladi.
+
+00:01:34.047 --> 00:01:36.173
+Natijalar Excel ga yuklanadi.
+
+00:01:36.173 --> 00:01:41.450
+Test izohlari bo‘limida o‘qituvchi talabalar e’tirozlariga javob beradi.
+
+00:01:42.350 --> 00:01:47.323
+So‘rovnoma tayyor shablondan, bo‘sh shakldan yoki fayldan yaratiladi.
+
+00:01:47.323 --> 00:01:53.521
+Savollar shkala, ha yoki yo‘q, bitta yoki bir nechta javobli va ochiq bo‘lishi mumkin.
+
+00:01:53.521 --> 00:02:02.170
+So‘rovnoma alohida talaba va o‘qituvchilarga, guruh, yo‘nalish, kurs, dekanat, kafedra yoki lavozim bo‘yicha yuboriladi.
+
+00:02:03.070 --> 00:02:09.395
+So‘rovnoma natijalari har bir savol bo‘yicha taqsimot va indeks ko‘rinishida chiqadi.
+
+00:02:09.395 --> 00:02:12.371
+Qamrov bo‘limi kim o‘tganini ko‘rsatadi.
+
+00:02:12.371 --> 00:02:17.952
+Platforma avtomatik SWOT tahlilini tuzadi va strategiyalarni taklif qiladi.
+
+00:02:17.952 --> 00:02:23.830
+Natijalarni Excel ga yuklash va Google Forms natijalarini import qilish mumkin.

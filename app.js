@@ -230,14 +230,14 @@ const MENUS = () => {
       [t("Raqamli etika tahlili"), [["panel", "▦", t("Umumiy panel")]].concat(AN)], [t("Ilmiy-tadqiqot"), RS.concat([["apikalit", "⚿", t("API kalitlari")]])]],
   };
 };
-const COMMON = () => [];
+const COMMON = () => [["qollanma", "▶", t("Video qo‘llanma")]];
 const titleOf = k => { for (const [, items] of MENUS()[ST.me.role]) for (const [kk, , tt] of items) if (kk === k) return tt; const c = COMMON().find(x => x[0] === k); return c ? c[2] : t("Hisobot"); };
 
 function shell() {
   const m = MENUS()[ST.me.role];
   const link = ([k, ic, tt]) => `<a href="#/${k}" data-k="${k}"><span class="ic" aria-hidden="true">${ic}</span>${esc(tt)}</a>`;
   const nav = m.map(([h, items]) => `<div class="nav-h">${esc(h)}</div><nav class="nav">${items.map(link).join("")}</nav>`).join("")
-    + (COMMON().length ? `<div class="nav-h">${t("Umumiy")}</div><nav class="nav">${COMMON().map(link).join("")}</nav>` : "");
+    + (COMMON().length ? `<div class="nav-h">${t("Yordam")}</div><nav class="nav">${COMMON().map(link).join("")}</nav>` : "");
   document.body.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand"><div class="logo">RE</div><div><b>RaqamEtika</b><small>${t("Raqamli etika tahliliy platformasi")}</small></div></div>${nav}
    <div class="foot">v${esc(ST.meta.version)} · ${esc(ST.meta.institution || "")}</div></aside><div class="side-bg" id="sbg"></div>
    <div class="main"><div class="top"><button class="icon-btn burger" id="brg" aria-label="${t("Menyu")}">☰</button><h1 id="ttl"></h1><span id="per"></span>

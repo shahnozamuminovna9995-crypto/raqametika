@@ -1,0 +1,250 @@
+WEBVTT
+
+00:00.300 --> 00:01.515
+Assalomu alaykum.
+
+00:01.515 --> 00:08.519
+Ushbu taqdimotda RaqamEtika tahliliy platformasi va uning barcha funksiyalari bilan tanishtiraman.
+
+00:08.519 --> 00:19.240
+Platforma magistrlik dissertatsiyasining amaliy natijasi bo‘lib, o‘quv jarayonida raqamli etika tamoyillarini o‘lchash va joriy etishga xizmat qiladi.
+
+00:20.140 --> 00:22.060
+Muammo uch qismdan iborat.
+
+00:22.060 --> 00:27.966
+Raqamli muhit kengaydi, lekin raqamli etika darajasini o‘lchaydigan vosita yo‘q.
+
+00:27.966 --> 00:31.879
+Ta’lim analitikasining o‘zi ham etik xavf tug‘diradi.
+
+00:31.879 --> 00:41.330
+Shuning uchun maqsad – o‘lchash, xavfni erta aniqlash va ta’lim jarayonini boshqarishni bitta xavfsiz platformada birlashtirish.
+
+00:42.230 --> 00:45.286
+Platforma ikki yo‘nalishni birlashtiradi.
+
+00:45.286 --> 00:52.664
+Birinchisi – raqamli etika tahlili: beshta tamoyil, o‘n to‘rtta indikator va Raqamli etika indeksi.
+
+00:52.664 --> 01:02.130
+Ikkinchisi – kundalik ta’lim jarayoni: fan testlari va imtihonlar, so‘rovnomalar, murojaatlar, dars jadvali va talaba kabineti.
+
+01:03.030 --> 01:08.364
+Platformada to‘rt rol bor va har bir rolning menyusi alohida tuzilgan.
+
+01:08.364 --> 01:13.316
+Talaba faqat o‘z ma’lumotini, o‘qituvchi o‘z guruhlarini ko‘radi.
+
+01:13.316 --> 01:19.336
+Rahbariyat umumlashgan natijalarni, kamida o‘n kishilik guruh kesimida ko‘radi.
+
+01:19.336 --> 01:21.850
+Administrator tizimni boshqaradi.
+
+01:22.750 --> 01:24.407
+Tizimga kirish oddiy.
+
+01:24.407 --> 01:29.695
+Talaba HEMIS dagi Talaba ID si, xodim esa Xodim ID si bilan kiradi.
+
+01:29.695 --> 01:37.586
+Ro‘yxatdan o‘tishda ism, guruh va kafedra ro‘yxatdan avtomatik olinadi va administrator tasdiqlaydi.
+
+01:37.586 --> 01:41.690
+Interfeys uch tilda ishlaydi va telefonda ham qulay.
+
+01:42.590 --> 01:45.960
+Talaba tizimga kirgach o‘z sahifasini ko‘radi.
+
+01:45.960 --> 01:57.830
+Unda ism, guruh, kurs, fanlar, bugungi darslar va haftalik jadval, o‘tilishi kerak bo‘lgan so‘rovnomalar, ochiq testlar va murojaatlar holati bir joyda jamlangan.
+
+01:58.730 --> 02:06.439
+Fan testlari bo‘limida talaba o‘ziga ochiq testlarni ko‘radi: savollar soni, vaqt, xona va imtihon vaqti.
+
+02:06.439 --> 02:13.634
+Imtihon belgilangan vaqtda ochiladi va boshlash uchun o‘qituvchi aytgan kirish kodi kerak bo‘ladi.
+
+02:13.634 --> 02:16.131
+Mashq testlarida baho qo‘yilmaydi.
+
+02:16.131 --> 02:21.050
+Imtihonlar jadvali barcha rejalashtirilgan imtihonlarni ko‘rsatadi.
+
+02:21.950 --> 02:29.431
+Test topshirishda to‘rt xil savol bor: bitta javobli, bir nechta javobli, qisqa javobli va rasmli savollar.
+
+02:29.431 --> 02:33.136
+Javoblar avtomatik saqlanadi, taymer ko‘rinib turadi.
+
+02:33.136 --> 02:42.015
+Halollik nazorati uchun talaba test oynasidan chiqsa, bu qayd etiladi, belgilangan chegaradan oshsa test avtomatik yakunlanadi.
+
+02:42.015 --> 02:46.210
+Mashq rejimida esa har bir javobni darhol tekshirish mumkin.
+
+02:47.120 --> 02:54.103
+Test yakunlangach talaba natijani darhol ko‘radi: foiz, to‘g‘ri javoblar soni va besh ballik baho.
+
+02:54.103 --> 02:56.883
+Har bir savol bo‘yicha tahlil beriladi.
+
+02:56.883 --> 03:05.790
+Agar talaba rozi bo‘lmasa, natijaga yoki aniq savolga e’tiroz yozadi va o‘qituvchi javobini Test izohlarim bo‘limida ko‘radi.
+
+03:06.690 --> 03:12.242
+So‘rovnomalar bo‘limida talaba o‘ziga yuborilgan so‘rovnomalarni ko‘radi.
+
+03:12.242 --> 03:16.729
+To‘ldirishda ism, guruh va kurs hisobdan avtomatik olinadi.
+
+03:16.729 --> 03:19.466
+Anonim so‘rovnomada ism saqlanmaydi.
+
+03:19.466 --> 03:25.170
+Javob yuborilishi bilan statistika rahbariyat va administratorga ko‘rinadi.
+
+03:26.070 --> 03:32.182
+Murojaatlar bo‘limida talaba muammosini toifa bo‘yicha yozadi, xohlasa anonim yuboradi.
+
+03:32.182 --> 03:39.770
+Rahbariyat javob berganda talaba reaksiya bildiradi va hal qilinishini besh yulduzli shkala bilan baholaydi.
+
+03:40.670 --> 03:47.491
+Raqamli etika bo‘limida talaba o‘z indeksini spidometr va radar diagramma ko‘rinishida ko‘radi.
+
+03:47.491 --> 03:51.440
+Diagnostika testidan so‘ng shaxsiy tavsiyalar beriladi.
+
+03:51.440 --> 03:59.050
+Rozilik sahifasida talaba roziligini qaytarib olishi, ma’lumotlarini yuklab olishi yoki o‘chirishi mumkin.
+
+03:59.950 --> 04:05.703
+O‘qituvchi faqat guruh natijalarini ko‘radi, alohida talabaning javoblarini emas.
+
+04:05.703 --> 04:12.236
+Tamoyil indeksi past bo‘lsa signal paydo bo‘ladi va o‘qituvchi uni yozma qaror bilan yopadi.
+
+04:12.236 --> 04:18.770
+O‘qituvchi o‘z testlari va so‘rovnomalarini yaratib, faqat o‘z guruhlari natijasini ko‘radi.
+
+04:19.670 --> 04:27.612
+Rahbariyat umumiy panelda universitet bo‘yicha indeks, darajalar taqsimoti va tamoyillar profilini ko‘radi.
+
+04:27.612 --> 04:32.510
+Kesimlar bo‘limida fakultet, yo‘nalish va guruhlar solishtiriladi.
+
+04:32.510 --> 04:36.370
+Hisobotlar PDF, Excel va CSV ko‘rinishida yuklanadi.
+
+04:37.270 --> 04:42.761
+Test yaratish uchun savollar banki fayldan yuklanadi yoki qo‘lda qo‘shiladi.
+
+04:42.761 --> 04:45.940
+Savolga tur, qiyinlik va rasm berish mumkin.
+
+04:45.940 --> 04:49.769
+Har bir talabaga bankdan tasodifiy savollar beriladi.
+
+04:49.769 --> 04:58.800
+Sozlamalarda imtihon vaqti, kirish kodi, xona, oynadan chiqish chegarasi va qiyinlik bo‘yicha teng aralashtirish belgilanadi.
+
+04:59.700 --> 05:05.611
+Natijalar bo‘limida o‘rtacha natija, o‘tganlar ulushi va baholar taqsimoti ko‘rinadi.
+
+05:05.611 --> 05:15.346
+Savollar tahlili har bir savolning qiyinligi va kuchli hamda bo‘sh talabalarni ajrata olishini hisoblaydi va muammoli savollarni belgilaydi.
+
+05:15.346 --> 05:20.770
+Har bir talaba bo‘yicha vaqt, qurilma va oynadan chiqishlar soni ko‘rsatiladi.
+
+05:21.800 --> 05:27.957
+Har bir guruh uchun imzo joylari bilan test qaydnomasi tayyorlanadi va chop etiladi.
+
+05:27.957 --> 05:30.083
+Natijalar Excel ga yuklanadi.
+
+05:30.083 --> 05:35.360
+Test izohlari bo‘limida o‘qituvchi talabalar e’tirozlariga javob beradi.
+
+05:36.260 --> 05:41.233
+So‘rovnoma tayyor shablondan, bo‘sh shakldan yoki fayldan yaratiladi.
+
+05:41.233 --> 05:47.431
+Savollar shkala, ha yoki yo‘q, bitta yoki bir nechta javobli va ochiq bo‘lishi mumkin.
+
+05:47.431 --> 05:56.080
+So‘rovnoma alohida talaba va o‘qituvchilarga, guruh, yo‘nalish, kurs, dekanat, kafedra yoki lavozim bo‘yicha yuboriladi.
+
+05:56.980 --> 06:03.305
+So‘rovnoma natijalari har bir savol bo‘yicha taqsimot va indeks ko‘rinishida chiqadi.
+
+06:03.305 --> 06:06.281
+Qamrov bo‘limi kim o‘tganini ko‘rsatadi.
+
+06:06.281 --> 06:11.862
+Platforma avtomatik SWOT tahlilini tuzadi va strategiyalarni taklif qiladi.
+
+06:11.862 --> 06:17.740
+Natijalarni Excel ga yuklash va Google Forms natijalarini import qilish mumkin.
+
+06:18.640 --> 06:28.501
+Murojaatlar bo‘limida rahbariyat va administrator barcha murojaatlarni holat va toifa bo‘yicha ko‘radi, javob yozadi va holatini o‘zgartiradi.
+
+06:28.501 --> 06:33.710
+Statistika o‘rtacha hal qilish vaqtini va talabalar qoniqishini ko‘rsatadi.
+
+06:34.740 --> 06:42.095
+Talabalar ro‘yxati HEMIS faylidan yoki Google jadvaldan olinadi, faqat zarur maydonlar saqlanadi.
+
+06:42.095 --> 06:46.189
+Xodimlar ro‘yxati HEMIS lavozimlar faylidan yuklanadi.
+
+06:46.189 --> 06:51.800
+Dars jadvali Excel dan yuklanadi va talaba kabinetida avtomatik ko‘rinadi.
+
+06:52.700 --> 07:02.508
+Administrator foydalanuvchilarni tasdiqlaydi, rollar va guruhlarni biriktiradi, ma’lumotlarni import qiladi va sozlamalarni boshqaradi.
+
+07:02.508 --> 07:05.777
+Harakatlar jurnali har bir amalni qayd etadi.
+
+07:05.777 --> 07:11.080
+Statistika bo‘limi barcha testlar va o‘qituvchilar faolligini ko‘rsatadi.
+
+07:11.980 --> 07:25.167
+Ilmiy-tadqiqot bo‘limi dissertatsiya tajribasi uchun ishlatiladi: tajriba va nazorat guruhlarini solishtirish, xolislik auditi, ishonchlilik koeffitsientlari va foydalanish qulayligi bahosi.
+
+07:25.167 --> 07:30.720
+Algoritm va metodika sahifalari har bir hisoblash bosqichini shaffof ko‘rsatadi.
+
+07:31.680 --> 07:42.881
+Platformaning o‘zi raqamli etika talablariga javob beradi: ongli rozilik, psevdonimlashtirish, kichik guruhlarni yashirish, harakatlar jurnali va inson nazorati.
+
+07:42.881 --> 07:49.560
+Haqiqiy talabalar ro‘yxati ochiq saytga joylanmaydi, parollar faqat xesh ko‘rinishida saqlanadi.
+
+07:50.550 --> 07:53.439
+Platformani uch usulda ishlatish mumkin.
+
+07:53.439 --> 07:57.846
+Sayt versiyasi o‘rnatishsiz ishlaydi va namoyish uchun qulay.
+
+07:57.846 --> 08:01.529
+Kompyuter versiyasi bitta fayl bilan ishga tushadi.
+
+08:01.529 --> 08:12.870
+Haqiqiy foydalanish uchun server versiyasi tavsiya etiladi: unda barcha foydalanuvchilar bitta umumiy bazada ishlaydi va shaxsiy ma’lumotlar yopiq saqlanadi.
+
+08:13.770 --> 08:19.811
+Xulosa qilib aytganda, dissertatsiyadagi model ishlaydigan dasturga aylantirildi.
+
+08:19.811 --> 08:27.343
+Platforma raqamli etikani o‘lchaydi va ta’lim jarayonining kundalik ishlarini bitta joyda boshqaradi.
+
+08:27.343 --> 08:31.221
+Har bir rol faqat o‘ziga kerakli ma’lumotni ko‘radi.
+
+08:31.221 --> 08:33.160
+E’tiboringiz uchun rahmat.

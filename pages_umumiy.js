@@ -42,3 +42,30 @@ PAGES.sus = async c => {
     } catch (e) { $("#ue").textContent = e.message; }
   };
 };
+
+/* ---------------------------------------------------------------- video qo'llanma (har bir rolga o'z videosi) */
+const VQ_GH = "https://shahnozamuminovna9995-crypto.github.io/raqametika/video/";
+const VQ_BASE = () => { const s = document.querySelector('script[src*="app.js"]'); return s && /\/static\//.test(s.src) ? "/static/video/" : "video/"; };
+const VQ_LIST = () => [["talaba", t("Talaba")], ["oqituvchi", t("O‘qituvchi")], ["rahbariyat", t("Rahbariyat")], ["admin", t("Administrator")], ["toliq", t("To‘liq qo‘llanma (barcha bo‘limlar)")]];
+const VQ_INFO = () => ({
+  talaba: t("Kirish, mening sahifam, fan testlari va imtihon, natija va e’tiroz, so‘rovnomalar, murojaatlar, raqamli etika natijasi."),
+  oqituvchi: t("Guruhlarim va signallar, test yaratish va sozlash, natijalar va qaydnoma, so‘rovnoma yaratish va tahlili."),
+  rahbariyat: t("Umumiy panel, fan testlari va imtihonlar, so‘rovnomalar va SWOT, murojaatlar, talabalar va xodimlar ro‘yxati, ilmiy-tadqiqot."),
+  admin: t("Rollar, foydalanuvchilarni tasdiqlash, import, ro‘yxatlar, murojaatlar, umumiy panel, etik kafolatlar va ishga tushirish."),
+  toliq: t("Platformaning barcha bo‘limlari bitta videoda."),
+});
+PAGES.qollanma = async c => {
+  const role = ST.me.role, all = VQ_LIST();
+  const tabs = role === "admin" ? all : all.filter(([k]) => k === role);
+  let cur = (new URLSearchParams(location.hash.split("?")[1] || "").get("v")) || role;
+  if (!tabs.some(x => x[0] === cur)) cur = role;
+  const b = VQ_BASE();
+  c.innerHTML = `${tabs.length > 1 ? `<div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" class="${k === cur ? "on" : ""}" data-v="${k}">${esc(n)}</button>`).join("")}</div>` : ""}
+   <div class="card"><h3>▶ ${esc(tabs.find(x => x[0] === cur)[1])} – ${t("video qo‘llanma")}</h3><p class="muted">${esc(VQ_INFO()[cur])}</p>
+   <video controls preload="metadata" playsinline style="width:100%;max-height:72vh;border-radius:12px;background:#0f1b4d" poster="${b}${cur}.jpg">
+     <source src="${b}${cur}.mp4" type="video/mp4"><source src="${VQ_GH}${cur}.mp4" type="video/mp4">
+     <track kind="subtitles" srclang="uz" label="O‘zbekcha" src="${b}${cur}.vtt" default></video>
+   <p class="muted mt">${t("Videodagi barcha ma’lumotlar sintetik (demo). Subtitrni video pastidagi CC tugmasi bilan yoqish yoki o‘chirish mumkin.")}</p>
+   <div class="row mt"><a class="btn ghost small" href="${b === "video/" ? b : VQ_GH}${cur}.mp4" download>⇩ ${t("Videoni yuklab olish")}</a></div></div>`;
+  c.querySelectorAll("[data-v]").forEach(x => x.onclick = () => { location.hash = "#/qollanma?v=" + x.dataset.v; });
+};

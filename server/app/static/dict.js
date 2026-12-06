@@ -2910,5 +2910,16 @@ Object.assign(DICT, {
 "{0} ta savol qayta ko‘rib chiqishni talab qiladi": ["{0} вопрос(ов) требуют пересмотра", "{0} question(s) need review"],
 "Ro‘yxatlar": ["Списки", "Lists"],
 "Ilmiy-tadqiqot": ["Научное исследование", "Research"],
-"Raqamli etika tahlili": ["Анализ цифровой этики", "Digital ethics analytics"]
+"Raqamli etika tahlili": ["Анализ цифровой этики", "Digital ethics analytics"],
+"Guruhlarim va signallar, test yaratish va sozlash, natijalar va qaydnoma, so‘rovnoma yaratish va tahlili.": ["Мои группы и сигналы, создание и настройка тестов, результаты и ведомость, создание и анализ опросов.", "My groups and signals, creating and configuring tests, results and grade sheet, creating and analysing surveys."],
+"Kirish, mening sahifam, fan testlari va imtihon, natija va e’tiroz, so‘rovnomalar, murojaatlar, raqamli etika natijasi.": ["Вход, моя страница, тесты и экзамен, результат и апелляция, опросы, обращения, результат по цифровой этике.", "Sign-in, my page, subject tests and exam, result and appeal, surveys, requests, digital ethics result."],
+"Platformaning barcha bo‘limlari bitta videoda.": ["Все разделы платформы в одном видео.", "All platform sections in one video."],
+"Rollar, foydalanuvchilarni tasdiqlash, import, ro‘yxatlar, murojaatlar, umumiy panel, etik kafolatlar va ishga tushirish.": ["Роли, подтверждение пользователей, импорт, списки, обращения, общая панель, этические гарантии и запуск.", "Roles, approving users, import, lists, requests, dashboard, ethical safeguards and deployment."],
+"To‘liq qo‘llanma (barcha bo‘limlar)": ["Полное руководство (все разделы)", "Full guide (all sections)"],
+"Umumiy panel, fan testlari va imtihonlar, so‘rovnomalar va SWOT, murojaatlar, talabalar va xodimlar ro‘yxati, ilmiy-tadqiqot.": ["Общая панель, тесты и экзамены, опросы и SWOT, обращения, списки студентов и сотрудников, научное исследование.", "Dashboard, subject tests and exams, surveys and SWOT, requests, student and staff lists, research."],
+"Video qo‘llanma": ["Видеоруководство", "Video guide"],
+"Videodagi barcha ma’lumotlar sintetik (demo). Subtitrni video pastidagi CC tugmasi bilan yoqish yoki o‘chirish mumkin.": ["Все данные в видео синтетические (демо). Субтитры включаются и выключаются кнопкой CC под видео.", "All data in the video is synthetic (demo). Turn subtitles on or off with the CC button under the video."],
+"Videoni yuklab olish": ["Скачать видео", "Download video"],
+"Yordam": ["Помощь", "Help"],
+"video qo‘llanma": ["видеоруководство", "video guide"]
 });

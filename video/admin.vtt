@@ -1,0 +1,82 @@
+WEBVTT
+
+00:00:03.800 --> 00:00:09.134
+Platformada to‘rt rol bor va har bir rolning menyusi alohida tuzilgan.
+
+00:00:09.134 --> 00:00:14.086
+Talaba faqat o‘z ma’lumotini, o‘qituvchi o‘z guruhlarini ko‘radi.
+
+00:00:14.086 --> 00:00:20.106
+Rahbariyat umumlashgan natijalarni, kamida o‘n kishilik guruh kesimida ko‘radi.
+
+00:00:20.106 --> 00:00:22.620
+Administrator tizimni boshqaradi.
+
+00:00:23.520 --> 00:00:25.177
+Tizimga kirish oddiy.
+
+00:00:25.177 --> 00:00:30.465
+Talaba HEMIS dagi Talaba ID si, xodim esa Xodim ID si bilan kiradi.
+
+00:00:30.465 --> 00:00:38.356
+Ro‘yxatdan o‘tishda ism, guruh va kafedra ro‘yxatdan avtomatik olinadi va administrator tasdiqlaydi.
+
+00:00:38.356 --> 00:00:42.460
+Interfeys uch tilda ishlaydi va telefonda ham qulay.
+
+00:00:43.360 --> 00:00:53.168
+Administrator foydalanuvchilarni tasdiqlaydi, rollar va guruhlarni biriktiradi, ma’lumotlarni import qiladi va sozlamalarni boshqaradi.
+
+00:00:53.168 --> 00:00:56.437
+Harakatlar jurnali har bir amalni qayd etadi.
+
+00:00:56.437 --> 00:01:01.740
+Statistika bo‘limi barcha testlar va o‘qituvchilar faolligini ko‘rsatadi.
+
+00:01:02.640 --> 00:01:09.995
+Talabalar ro‘yxati HEMIS faylidan yoki Google jadvaldan olinadi, faqat zarur maydonlar saqlanadi.
+
+00:01:09.995 --> 00:01:14.089
+Xodimlar ro‘yxati HEMIS lavozimlar faylidan yuklanadi.
+
+00:01:14.089 --> 00:01:19.700
+Dars jadvali Excel dan yuklanadi va talaba kabinetida avtomatik ko‘rinadi.
+
+00:01:20.600 --> 00:01:30.461
+Murojaatlar bo‘limida rahbariyat va administrator barcha murojaatlarni holat va toifa bo‘yicha ko‘radi, javob yozadi va holatini o‘zgartiradi.
+
+00:01:30.461 --> 00:01:35.670
+Statistika o‘rtacha hal qilish vaqtini va talabalar qoniqishini ko‘rsatadi.
+
+00:01:36.700 --> 00:01:44.642
+Rahbariyat umumiy panelda universitet bo‘yicha indeks, darajalar taqsimoti va tamoyillar profilini ko‘radi.
+
+00:01:44.642 --> 00:01:49.540
+Kesimlar bo‘limida fakultet, yo‘nalish va guruhlar solishtiriladi.
+
+00:01:49.540 --> 00:01:53.400
+Hisobotlar PDF, Excel va CSV ko‘rinishida yuklanadi.
+
+00:01:54.300 --> 00:02:07.487
+Ilmiy-tadqiqot bo‘limi dissertatsiya tajribasi uchun ishlatiladi: tajriba va nazorat guruhlarini solishtirish, xolislik auditi, ishonchlilik koeffitsientlari va foydalanish qulayligi bahosi.
+
+00:02:07.487 --> 00:02:13.040
+Algoritm va metodika sahifalari har bir hisoblash bosqichini shaffof ko‘rsatadi.
+
+00:02:14.000 --> 00:02:25.201
+Platformaning o‘zi raqamli etika talablariga javob beradi: ongli rozilik, psevdonimlashtirish, kichik guruhlarni yashirish, harakatlar jurnali va inson nazorati.
+
+00:02:25.201 --> 00:02:31.880
+Haqiqiy talabalar ro‘yxati ochiq saytga joylanmaydi, parollar faqat xesh ko‘rinishida saqlanadi.
+
+00:02:32.870 --> 00:02:35.759
+Platformani uch usulda ishlatish mumkin.
+
+00:02:35.759 --> 00:02:40.166
+Sayt versiyasi o‘rnatishsiz ishlaydi va namoyish uchun qulay.
+
+00:02:40.166 --> 00:02:43.849
+Kompyuter versiyasi bitta fayl bilan ishga tushadi.
+
+00:02:43.849 --> 00:02:55.190
+Haqiqiy foydalanish uchun server versiyasi tavsiya etiladi: unda barcha foydalanuvchilar bitta umumiy bazada ishlaydi va shaxsiy ma’lumotlar yopiq saqlanadi.
