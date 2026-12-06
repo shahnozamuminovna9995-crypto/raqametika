@@ -166,5 +166,6 @@ PAGES.print = async c => {
   ${x.ready ? `<div class="card mt"><h3>${t("Tajriba-sinov")}</h3><table class="t"><tr><th>${t("Guruh")}</th><th class="num">n</th><th class="num">${t("Boshida")}</th><th class="num">${t("Oxirida")}</th><th class="num">${t("Farq")}</th></tr>${x.rows.map(r => `<tr><td>${r.cohort === "tajriba" ? t("Tajriba guruhi") : t("Nazorat guruhi")}</td><td class="num">${r.n}</td><td class="num">${fx(r.pre, 3)}</td><td class="num">${fx(r.post, 3)}</td><td class="num">${fx(r.diff, 3)}</td></tr>`).join("")}</table><p class="muted">${t("Yakuniy REI farqi")}: t = ${fx(x.post_compare.t)}, p ${fpe(x.post_compare.p)}, d = ${fx(x.post_compare.d)}</p></div>` : ""}
   <div class="card mt"><h3>${t("Xolislik auditi (T7)")}</h3><ul>${b.dimensions.map(z => `<li><b>${esc(z.dimension)}:</b> ${z.anova ? `F = ${fx(z.anova.F)}, p ${fpe(z.anova.p)}, η² = ${fx(z.anova.eta2, 3)}. ` : ""}${esc(z.note)}</li>`).join("")}</ul></div>
   <p class="muted">${t("Hisobot faqat anonim agregatlarni o‘z ichiga oladi. Platforma tavsiya beradi, qarorlarni mas’ul xodimlar qabul qiladi (T6).")}</p>`;
-  $("#pp").onclick = () => window.print();
+  c.insertAdjacentHTML("beforeend", `<div id="ppqr" class="card mt"></div>`);
+  $("#pp").onclick = async () => { try { const q = await issueQR("report", ST.period); $("#ppqr").innerHTML = qrBlock(q); setTimeout(() => window.print(), 300); } catch (e) { toast(e.message, "bad"); } };
 };

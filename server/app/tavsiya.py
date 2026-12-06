@@ -108,9 +108,15 @@ def _q_pct(q, v):
     """Bitta javobning 0–100 bahosi: shkala (k variant) – v/(k−1); ha/yo‘q – «Ha» = 100."""
     if v is None:
         return None
-    if q["type"] == "scale":
+    if q["type"] in ("scale", "rating", "reaction"):
         k = len(q["options"] or [])
         return 100.0 * v / (k - 1) if k > 1 else None
+    if q["type"] == "quiz":
+        return 100.0 if v == (q.get("extra") or {}).get("correct") else 0.0
+    if q["type"] == "matrix":
+        k = len(q["options"] or [])
+        vals = [x for x in v if x is not None] if isinstance(v, list) else []
+        return 100.0 * sum(vals) / len(vals) / (k - 1) if vals and k > 1 else None
     if q["type"] == "yesno":
         return 100.0 if v == 0 else 0.0
     return None

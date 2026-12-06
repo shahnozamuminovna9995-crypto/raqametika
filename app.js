@@ -72,7 +72,7 @@ function confirmBox(title, text, okLabel, onOk, danger = true) {
 }
 async function download(path, fname) {
   try {
-    const b = await api(path + (path.includes("?") ? "&" : "?") + "lang=" + LANG);
+    const b = await api(path + (path.includes("?") ? "&" : "?") + "lang=" + LANG + "&base=" + encodeURIComponent(location.origin + location.pathname));
     if (window.RE_SAVE) { await window.RE_SAVE(b, fname); return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -244,7 +244,7 @@ function shell() {
     + (COMMON().length ? `<div class="nav-h">${t("Yordam")}</div><nav class="nav">${COMMON().map(link).join("")}</nav>` : "");
   document.body.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand"><div class="logo">RE</div><div><b>RaqamEtika</b><small>${t("Raqamli etika tahliliy platformasi")}</small></div></div>${nav}
    <div class="foot">v${esc(ST.meta.version)} · ${esc(ST.meta.institution || "")}</div></aside><div class="side-bg" id="sbg"></div>
-   <div class="main"><div class="top"><button class="icon-btn burger" id="brg" aria-label="${t("Menyu")}">☰</button><h1 id="ttl"></h1><span id="per"></span>
+   <div class="main">${actBar()}<div class="top"><button class="icon-btn burger" id="brg" aria-label="${t("Menyu")}">☰</button><h1 id="ttl"></h1><span id="per"></span>
    <div class="who">${langSwitch()}${themeBtn()}<div class="avatar">${esc((ST.me.full_name || ST.me.login)[0].toUpperCase())}</div><div class="uname"><div style="font-weight:600">${esc(ST.me.full_name || ST.me.login)}</div><span class="role-tag">${ROLE()[ST.me.role]}</span></div>
    <button class="btn ghost small" id="pwb" title="${t("Parolni o‘zgartirish")}">${t("Parol")}</button><button class="btn ghost small" id="out">${t("Chiqish")}</button></div></div>
    <div class="content" id="c"></div></div></div>`;
@@ -253,6 +253,23 @@ function shell() {
   $("#brg").onclick = () => document.body.classList.toggle("nav-open");
   $("#sbg").onclick = () => document.body.classList.remove("nav-open");
   bindTools(() => { shell(); route(); });
+  document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => actAs(b.dataset.act));
+}
+function actBar() {
+  if (!ST.me.can_act) return "";
+  const R = [["talaba", "🎓", t("Talaba")], ["oqituvchi", "👩‍🏫", t("O‘qituvchi")], ["rahbariyat", "🏛", t("Rahbariyat")]];
+  const chips = R.map(([k, ic, l]) => `<button class="act-chip ${ST.me.role === k ? "on" : ""}" data-act="${k}">${ic} ${l}</button>`).join("");
+  if (ST.me.acting) return `<div class="actbar on"><span>🔁 ${t("Rol rejimi")}: <b>${ROLE()[ST.me.role]}</b> · ${t("super admin")}: ${esc(ST.me.acting.name)}</span>
+    <span class="spacer"></span>${chips}<button class="act-chip back" data-act="admin">⟵ ${t("Super admin")}</button></div>`;
+  return `<div class="actbar"><span>🔁 ${t("Rolga o‘tish")}:</span>${chips}<span class="muted act-hint">${t("Har bir rolda to‘liq ishlang: test topshirish, so‘rovnomadan o‘tish, so‘rovnoma yuborish.")}</span></div>`;
+}
+async function actAs(r) {
+  try {
+    await api("/api/auth/act-as", { method: "POST", body: { role: r } });
+    ST.me = await api("/api/me"); shell();
+    if (location.hash && location.hash !== "#/") location.hash = "#/"; else route();
+    toast(r === "admin" ? t("Super admin rejimiga qaytdingiz") : t("Rol rejimi: {0}", ROLE()[r]), "ok");
+  } catch (e) { toast(e.message, "bad"); }
 }
 function pwModal() {
   modal(`<h3>${t("Parolni o‘zgartirish")}</h3><div class="field"><label>${t("Joriy parol")}</label><input type="password" id="o1"></div><div class="field"><label>${t("Yangi parol (kamida 8 belgi, harf va raqam)")}</label><input type="password" id="o2"></div><div class="err" id="oe"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="os">${t("Saqlash")}</button></div>`, bg => {
@@ -280,11 +297,51 @@ async function route() {
   const c = $("#c"); c.innerHTML = `<div class="muted">${t("Yuklanmoqda…")}</div>`;
   try { await PAGES[k](c); } catch (e) { c.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; console.error(e); }
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => { if (/^#\/tekshir/.test(location.hash)) return renderVerify(); if (document.querySelector(".verify-page")) return boot(); route(); });
+
+/* ------------------------------------------------------------ QR tekshiruv (login talab qilinmaydi) */
+function qrSvg(m, size = 150) {
+  const n = m.length + 8; let d = "";
+  m.forEach((row, y) => row.forEach((v, x) => { if (v) d += `M${x + 4} ${y + 4}h1v1h-1z`; }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" width="${size}" height="${size}" shape-rendering="crispEdges" role="img" aria-label="QR"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+const VBASE = () => location.origin + location.pathname;
+async function issueQR(kind, ref) {
+  return api("/api/verify/issue", { method: "POST", body: { kind, ref: String(ref), base: VBASE() } });
+}
+function qrBlock(q, note) {
+  return `<div class="qr-block"><div class="qr-img">${qrSvg(q.matrix, 150)}</div><div class="qr-tx"><b>${t("Hujjatni tekshirish (QR)")}</b>
+    <div>${t("Tekshirish kodi")}: <b class="mono">${esc(q.code)}</b></div><div>${t("Chiqarilgan sana")}: <b>${fdate(q.created_at)}</b></div>${q.issuer ? `<div>${t("Chiqargan")}: ${esc(q.issuer)}</div>` : ""}
+    <div class="muted">${note || t("Telefon kamerasi bilan skanerlang: ochilgan sahifada shu hujjatning platformadagi asl ma’lumotlari va sanasi ko‘rinadi. Raqamlar mos kelmasa, hujjat soxta.")}</div>
+    <div class="muted mono" style="font-size:10px;word-break:break-all">SHA-256: ${esc(q.hash)}</div></div></div>`;
+}
+async function renderVerify() {
+  const p = new URLSearchParams(location.hash.split("?")[1] || ""), k = p.get("k") || "", d = p.get("d");
+  let rec = null, emb = null;
+  try { rec = await api(`/api/verify/${encodeURIComponent(k)}`); } catch { rec = null; }
+  if (d) { try { emb = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(d.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((d.length + 3) % 4)), c => c.charCodeAt(0)))); } catch { emb = null; } }
+  const match = rec && emb ? rec.hash.startsWith(emb.h) : null;
+  const sum = rec ? rec.payload.summary : emb ? emb.s : [];
+  const status = rec ? (rec.intact && match !== false ? ["ok", "✓", t("Hujjat haqiqiy: platformadagi asl yozuv topildi")] : ["bad", "✕", t("Diqqat: QR dagi ma’lumot platformadagi yozuvga mos emas – hujjat o‘zgartirilgan bo‘lishi mumkin")])
+    : emb ? ["warn", "ⓘ", t("Bu qurilmada asl yozuv topilmadi. Quyida QR kod ichidagi ma’lumotlar ko‘rsatilmoqda – hujjatdagi raqamlar bilan solishtiring.")] : ["bad", "✕", t("Hujjat topilmadi: QR kod noto‘g‘ri yoki soxta")];
+  const P = rec ? rec.payload : null;
+  document.body.innerHTML = `<div class="verify-page"><div class="vp-card"><div class="vp-brand"><div class="logo">RE</div><div><b>RaqamEtika</b><small>${esc(ST.meta ? ST.meta.institution || "" : "")} · ${t("Hujjatni tekshirish")}</small></div><span class="spacer"></span>${langSwitch()}</div>
+    <div class="vp-status ${status[0]}"><span>${status[1]}</span><div>${status[2]}</div></div>
+    <h2>${esc(rec ? rec.title : emb ? emb.t : "—")}</h2>
+    <div class="vp-meta"><div><span>${t("Tekshirish kodi")}</span><b class="mono">${esc(k || "—")}</b></div><div><span>${t("Chiqarilgan sana")}</span><b>${rec ? fdate(rec.created_at) : emb ? esc(emb.a.replace("T", " ")) + " UTC" : "—"}</b></div>
+      <div><span>${t("Chiqargan")}</span><b>${esc(rec ? rec.issuer || "—" : emb ? emb.i || "—" : "—")}</b></div><div><span>${t("Hujjat turi")}</span><b>${esc(rec ? rec.kind_name : emb ? emb.k : "—")}</b></div></div>
+    ${sum.length ? `<table class="t vp-sum">${sum.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b == null ? "—" : String(b))}</td></tr>`).join("")}</table>` : ""}
+    ${P && P.head ? `<h3>${t("Hujjatdagi ma’lumotlar")} (${P.rows.length})</h3><div class="tbl-wrap"><table class="t"><tr>${P.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>${P.rows.map(r => `<tr>${r.map(v => `<td>${esc(String(v))}</td>`).join("")}</tr>`).join("")}</table></div>` : ""}
+    ${rec ? `<p class="muted mono" style="font-size:11px;word-break:break-all">SHA-256: ${esc(rec.hash)}</p>` : ""}
+    <div class="row mt"><a class="btn ghost" href="#/" id="vpback">${ST.me ? t("Platformaga qaytish") : t("Tizimga kirish")}</a></div></div></div>`;
+  $("#vpback").onclick = e => { e.preventDefault(); location.hash = "#/"; };
+  bindTools(renderVerify);
+}
 
 async function boot() {
   try { ST.meta = await api("/api/meta"); } catch (e) { document.body.innerHTML = `<div class="warnbox" style="margin:40px">${esc(e.message)}</div>`; return; }
   try { ST.me = await api("/api/me"); } catch { ST.me = null; }
+  if (/^#\/tekshir/.test(location.hash)) return renderVerify();
   if (!ST.me) return renderLogin();
   shell(); route();
 }

@@ -1,7 +1,15 @@
 /* So‘rovnomalar (konstruktor, yuborish, natija, SWOT), murojaatlar, talaba kabineti, dars jadvali, test izohlari */
 "use strict";
 const svParam = k => new URLSearchParams(location.hash.split("?")[1] || "").get(k);
-const SVT = () => ({ single: t("Bitta javob"), multi: t("Bir nechta javob"), scale: t("Shkala (1–5)"), yesno: t("Ha / Yo‘q"), text: t("Ochiq javob (matn)") });
+const SVT = () => ({ single: t("Bitta javob"), multi: t("Belgilash (bir nechta javob)"), scale: t("Shkala (1–5)"), yesno: t("Ha / Yo‘q"), text: t("Yozma javob (izoh)"),
+  rating: t("Reyting (1–5 yulduz)"), reaction: t("Reaksiya (emoji)"), vote: t("Ovoz berish"), quiz: t("Test (to‘g‘ri javobli)"), matrix: t("Jadvalli savol"),
+  file: t("Fayl (Word, PDF, rasm)"), number: t("Son") });
+const SVT_HINT = () => ({ single: t("Respondent bitta variantni tanlaydi. Masalan: ta’lim shakli."), multi: t("Bir nechta variantni belgilash mumkin. Masalan: qaysi xizmatlardan foydalanasiz?"),
+  scale: t("Fikrga qo‘shilish darajasi (1 – mutlaqo qo‘shilmayman … 5 – to‘liq qo‘shilaman). Indeksga kiradi."), yesno: t("Ikki javobli savol. «Ha» ulushi indeksga kiradi."),
+  text: t("Erkin fikr, izoh yoki taklif. Natijada ko‘p takrorlangan so‘zlar ko‘rsatiladi."), rating: t("1 dan 5 gacha yulduz bilan baholash. Indeksga kiradi."),
+  reaction: t("Kayfiyat yoki taassurotni emoji bilan bildirish (😡 … 😍). Indeksga kiradi."), vote: t("Variantlar orasidan ovoz berish; natijada g‘olib aniqlanadi, respondent umumiy natijani ko‘radi."),
+  quiz: t("Bilimni tekshirish: to‘g‘ri javobni belgilang. Respondent yuborgach o‘z natijasini ko‘radi."), matrix: t("Bir nechta qatorni bitta shkala bo‘yicha baholash (jadval ko‘rinishida)."),
+  file: t("Respondent Word, PDF yoki rasm (foto) yuklaydi – masalan, ish namunasi yoki hujjat."), number: t("Raqamli javob: yosh, soat, ball va h.k. O‘rtacha, mediana hisoblanadi.") });
 const SWT = () => ({ "": "—", ichki: t("Ichki omil (S/W)"), tashqi: t("Tashqi omil (O/T)"), S: t("Kuchli tomon (S)"), W: t("Zaif tomon (W)"), O: t("Imkoniyat (O)"), T: t("Xavf (T)") });
 const SVS = () => ({ draft: t("qoralama"), open: t("yuborilgan"), closed: t("yopilgan") });
 const svPct = v => v == null ? "—" : fmtNum(v, 1) + "%";
@@ -19,23 +27,33 @@ PAGES.sorovnoma = async c => {
   const [list, ov] = await Promise.all([api("/api/surveys"), ["rahbariyat", "admin"].includes(ST.me.role) ? api("/api/surveys-overview") : null]);
   const meta = await api("/api/surveys/meta");
   const tot = ov ? ov.surveys.reduce((a, s) => a + s.responses, 0) : 0;
-  c.innerHTML = `<div class="sub mb">${ST.me.role === "oqituvchi" ? t("Siz o‘z guruhlaringiz talabalariga so‘rovnoma yubora olasiz. Natijalarni rahbariyat va administrator ham ko‘radi.") : t("So‘rovnoma tuzing yoki tayyor savollar ro‘yxatini yuklang, so‘ng uni alohida talaba, o‘qituvchi, guruh, yo‘nalish, kurs, kafedra yoki dekanatga yuboring. Natijalar shu yerda darhol ko‘rinadi.")}</div>
+  c.innerHTML = `<div class="sub mb">${ST.me.role === "oqituvchi" ? t("Siz o‘z guruhlaringiz talabalariga so‘rovnoma yubora olasiz. Natijalarni siz, rahbariyat va super admin ko‘radi.") : ST.me.role === "admin" ? t("Super admin barcha so‘rovnomalarni ko‘radi. Siz yaratgan so‘rovnoma natijalari faqat super adminga ko‘rinadi.") : t("Rahbariyat yaratgan so‘rovnoma natijalarini rahbariyat va super admin ko‘radi; o‘qituvchilar so‘rovnomalari ham shu yerda.")}</div>
     ${ov ? `<div class="grid g3 mb">${kpi(t("So‘rovnomalar"), ov.surveys.length, t("yuborilgan va yopilgan"))}${kpi(t("Javoblar"), fmtNum(tot, 0), t("barcha so‘rovnomalar bo‘yicha"))}${kpi(t("O‘rtacha indeks"), svPct(ov.surveys.filter(s => s.index != null).length ? ov.surveys.filter(s => s.index != null).reduce((a, s) => a + s.index, 0) / ov.surveys.filter(s => s.index != null).length : null), t("0–100, shkala savollari bo‘yicha"))}</div>` : ""}
     <div class="row mb"><span class="spacer"></span><button class="btn" id="svnew">+ ${t("Yangi so‘rovnoma")}</button></div>
-    <div class="card"><div class="tbl-wrap"><table class="t"><tr><th>${t("So‘rovnoma")}</th><th>${t("Muallif")}</th><th>${t("Holat")}</th><th class="num">${t("Savollar")}</th><th class="num">${t("Javoblar")}</th>${ov ? `<th class="num">${t("Qamrov")}</th><th class="num">${t("Indeks")}</th>` : ""}<th></th></tr>
-    ${list.map(s => { const o = ov && ov.surveys.find(x => x.id === s.id); return `<tr><td><a href="#/sorovnoma?s=${s.id}"><b>${esc(s.title)}</b></a>${s.anonymous ? ` <span class="chip">${t("anonim")}</span>` : ""}${s.deleted_at ? ` <span class="chip">${t("o‘chirilgan")}</span>` : ""}<div class="muted">${fdate(s.created_at)}</div></td><td>${esc(s.created_by_name || "")}</td>
-      <td><span class="lvl ${s.status === "open" ? "yuqori" : s.status === "closed" ? "na" : "orta"}">${SVS()[s.status]}</span></td><td class="num">${s.questions}</td><td class="num">${s.responses}</td>
-      ${ov ? `<td class="num">${o && o.rate != null ? svPct(o.rate) : "—"}</td><td class="num">${o ? svPct(o.index) : "—"}</td>` : ""}
-      <td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn ghost small" href="#/sorovnoma?s=${s.id}">${t("Ochish")}</a><a class="btn ghost small" href="#/sorovnoma?s=${s.id}&tab=r">${t("Natijalar")}</a></div></td></tr>`; }).join("") || `<tr><td colspan="8" class="muted">${t("Hali so‘rovnoma yo‘q")}</td></tr>`}</table></div></div>`;
+    <div class="card"><h3>${ov ? t("Statistik jadval: barcha so‘rovnomalar") : t("Mening so‘rovnomalarim")}</h3><div class="tbl-wrap"><table class="t sv-ovt"><tr><th>${t("So‘rovnoma va maqsadi")}</th><th>${t("Muallif")}</th><th>${t("Holat")}</th><th class="num">${t("Savollar")}</th><th class="num">${t("Ishtirokchilar")}</th>${ov ? `<th class="num">${t("Qamrov")}</th><th class="num">${t("Natija (indeks)")}</th><th class="num">${t("Foydalilik")}</th><th>${t("Asosiy xulosa va tavsiya")}</th>` : ""}<th></th></tr>
+    ${list.map(s => { const o = ov && ov.surveys.find(x => x.id === s.id); return `<tr><td style="min-width:220px"><a href="#/sorovnoma?s=${s.id}"><b>${esc(s.title)}</b></a>${s.anonymous ? ` <span class="chip">${t("anonim")}</span>` : ""}${s.deleted_at ? ` <span class="chip">${t("o‘chirilgan")}</span>` : ""}${s.goal ? `<div class="muted">🎯 ${esc(s.goal)}</div>` : ""}<div class="muted">${fdate(s.created_at)}</div></td><td>${esc(s.created_by_name || "")}<div class="muted">${ROLE()[s.creator_role] || ""}</div></td>
+      <td><span class="lvl ${s.status === "open" ? "yuqori" : s.status === "closed" ? "na" : "orta"}">${SVS()[s.status]}</span></td><td class="num">${s.questions}</td><td class="num">${s.responses}${o && o.audience ? `<div class="muted">/ ${o.audience}</div>` : ""}</td>
+      ${ov ? `<td class="num">${o && o.rate != null ? svPct(o.rate) : "—"}</td><td class="num">${o && o.index != null ? svLvl(o.level) + "<br>" + svPct(o.index) : "—"}</td><td class="num">${o && o.usefulness != null ? svPct(o.usefulness) : "—"}</td><td style="min-width:240px;font-size:12.5px">${o && o.conclusion ? esc(t(o.conclusion)) : "—"}${o && o.recommendation ? `<div class="muted">➜ ${esc(t(o.recommendation))}</div>` : ""}</td>` : ""}
+      <td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn ghost small" href="#/sorovnoma?s=${s.id}&tab=r">${t("Natijalar")}</a><a class="btn ghost small" href="#/sorovnoma?s=${s.id}&tab=h">📄 ${t("Hisobot")}</a></div></td></tr>`; }).join("") || `<tr><td colspan="10" class="muted">${t("Hali so‘rovnoma yo‘q")}</td></tr>`}</table></div></div>`;
   $("#svnew").onclick = () => modal(`<h3>${t("Yangi so‘rovnoma")}</h3>
+    <div class="sv-tips"><b>💡 ${t("Sifatli so‘rovnoma uchun")}</b><ol>
+      <li>${t("Maqsadni aniq yozing: natija qanday qarorga xizmat qiladi.")}</li>
+      <li>${t("Auditoriyani tanlang: kimlar javob beradi (guruh, kurs, rol).")}</li>
+      <li>${t("10–15 ta savol yetarli: respondent 5–7 daqiqada to‘ldiradi.")}</li>
+      <li>${t("Shaxsiy yoki nozik mavzularda anonim rejimni tanlang.")}</li>
+      <li>${t("Turli savol turlarini aralashtiring: shkala, test, ovoz berish, yozma izoh.")}</li></ol></div>
     <div class="field"><label>${t("Nomi")}</label><input id="sn_t" maxlength="200"></div>
+    <div class="field"><label>${t("Maqsadi (natija qanday qarorga xizmat qiladi)")} <span class="err">*</span></label><textarea id="sn_g" rows="2" maxlength="1000" placeholder="${t("Masalan: 1-kurs talabalarining raqamli etika bo‘yicha bilimini aniqlash va kurator soatlari mavzusini tanlash")}"></textarea></div>
     <div class="field"><label>${t("Izoh (respondentga ko‘rinadi)")}</label><textarea id="sn_d" rows="2" maxlength="2000"></textarea></div>
     <div class="field"><label>${t("Boshlash")}</label><select id="sn_tpl"><option value="">${t("Bo‘sh shakl (savollarni o‘zim qo‘shaman yoki fayldan yuklayman)")}</option>${meta.templates.map(x => `<option value="${x.key}">${t("Shablon")}: ${esc(x.title)} (${x.questions})</option>`).join("")}</select></div>
     <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="sn_a"> ${t("Anonim so‘rovnoma (ism saqlanmaydi, faqat guruh/fakultet kesimi)")}</label>
+    <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="sn_dm" checked> ${t("Jins va yoshni so‘rash (ro‘yxatda bo‘lmasa) – kesimlar uchun")}</label>
     <div class="err" id="sn_e"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="sn_ok">${t("Yaratish")}</button></div>`, bg => {
     bg.querySelector("#sn_tpl").onchange = e => { const x = meta.templates.find(y => y.key === e.target.value); if (x && !bg.querySelector("#sn_t").value) { bg.querySelector("#sn_t").value = x.title; bg.querySelector("#sn_d").value = x.description; } };
     bg.querySelector("#sn_ok").onclick = async () => {
-      try { const r = await api("/api/surveys", { method: "POST", body: { title: bg.querySelector("#sn_t").value.trim(), description: bg.querySelector("#sn_d").value.trim() || null, anonymous: bg.querySelector("#sn_a").checked, template: bg.querySelector("#sn_tpl").value || null } }); bg.remove(); location.hash = `#/sorovnoma?s=${r.id}`; }
+      const goal = bg.querySelector("#sn_g").value.trim();
+      if (goal.length < 10) { bg.querySelector("#sn_e").textContent = t("So‘rovnoma maqsadini aniq yozing (kamida 10 belgi)."); return; }
+      try { const r = await api("/api/surveys", { method: "POST", body: { title: bg.querySelector("#sn_t").value.trim(), goal, description: bg.querySelector("#sn_d").value.trim() || null, anonymous: bg.querySelector("#sn_a").checked, ask_demo: bg.querySelector("#sn_dm").checked, template: bg.querySelector("#sn_tpl").value || null } }); bg.remove(); location.hash = `#/sorovnoma?s=${r.id}`; }
       catch (e) { bg.querySelector("#sn_e").textContent = e.message; }
     };
   });
@@ -46,37 +64,74 @@ async function svEditor(c, id, tab) {
   const locked = s.responses > 0;
   c.innerHTML = `<div class="row mb"><a class="btn ghost small" href="#/sorovnoma">← ${t("So‘rovnomalar")}</a><span class="spacer"></span>
       <button class="btn ghost small" id="svcp">${t("Nusxa olish")}</button><button class="btn ghost small" id="svdel">${t("O‘chirish")}</button></div>
-    <div class="card"><div class="row"><div><h3 style="margin:0">${esc(s.title)}</h3><div class="muted">${esc(s.description || "")}</div></div><span class="spacer"></span>
+    <div class="card"><div class="row"><div><h3 style="margin:0">${esc(s.title)}</h3><div class="muted">${esc(s.description || "")}</div>
+      <div class="sv-goal">🎯 <b>${t("Maqsad")}:</b> <span id="svgoal">${esc(s.goal || t("kiritilmagan"))}</span> <button class="btn ghost small" id="svgoe">✎</button></div>
+      <div class="muted">${t("Muallif")}: ${esc(s.created_by_name || "")} · ${ROLE()[s.creator_role] || ""} · ${t("Natijalarni ko‘radi")}: ${s.creator_role === "admin" ? t("faqat super admin") : s.creator_role === "rahbariyat" ? t("rahbariyat va super admin") : t("muallif, rahbariyat va super admin")}</div></div><span class="spacer"></span>
       ${s.anonymous ? `<span class="chip">${t("anonim")}</span>` : `<span class="chip">${t("ismli (F.I.Sh., guruh avtomatik)")}</span>`}
       <span class="lvl ${s.status === "open" ? "yuqori" : s.status === "closed" ? "na" : "orta"}">${SVS()[s.status]}</span></div>
       <div class="grid g3 mt">${kpi(t("Savollar"), s.questions)}${kpi(t("Auditoriya"), s.audience, t("tanlangan foydalanuvchilar"))}${kpi(t("Javoblar"), s.responses, s.audience ? svPct(100 * s.responses / s.audience) : "")}</div></div>
-    <div class="tabs mt" role="tablist">${[["q", t("Savollar")], ["s", t("Yuborish")], ["r", t("Natijalar")], ["w", "SWOT"]].map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="tabs mt" role="tablist">${[["q", t("Savollar")], ["s", t("Yuborish")], ["r", t("Natijalar")], ["h", "📄 " + t("Hisobot (PDF)")], ["w", "SWOT"]].map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="svbody"></div>`;
   c.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { location.hash = `#/sorovnoma?s=${id}&tab=${b.dataset.tab}`; });
   $("#svcp").onclick = async () => { const r = await api(`/api/surveys/${id}/copy`, { method: "POST" }); toast(t("Nusxa yaratildi")); location.hash = `#/sorovnoma?s=${r.id}`; };
   $("#svdel").onclick = () => confirmBox(t("So‘rovnomani o‘chirish"), t("So‘rovnoma yopiladi va ro‘yxatdan olinadi. Natijalar administrator uchun saqlanadi."), t("O‘chirish"), async () => { await api(`/api/surveys/${id}`, { method: "DELETE" }); location.hash = "#/sorovnoma"; });
+  $("#svgoe").onclick = () => modal(`<h3>${t("So‘rovnoma maqsadi")}</h3><div class="field"><textarea id="g_t" rows="3" maxlength="1000">${esc(s.goal || "")}</textarea></div>
+    <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="g_dm" ${s.ask_demo ? "checked" : ""}> ${t("Jins va yoshni so‘rash (ro‘yxatda bo‘lmasa) – kesimlar uchun")}</label>
+    <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="g_sv" ${s.show_votes ? "checked" : ""}> ${t("Ovoz berish natijasini respondentga ko‘rsatish")}</label>
+    <div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="g_ok">${t("Saqlash")}</button></div>`, bg => {
+    bg.querySelector("#g_ok").onclick = async () => { await api(`/api/surveys/${id}`, { method: "PATCH", body: { goal: bg.querySelector("#g_t").value.trim(), ask_demo: bg.querySelector("#g_dm").checked, show_votes: bg.querySelector("#g_sv").checked } }); bg.remove(); svEditor(c, id, tab); };
+  });
   const body = $("#svbody");
+  if (tab === "h") return svReport(body, s);
   if (tab === "q") return svQuestions(body, s, locked);
   if (tab === "s") return svSend(body, s, meta);
   return svResults(body, s, tab === "w");
 }
 
 function svQForm(q) {
-  q = q || { type: "scale", options: [], required: 1, swot: "", section: "" };
+  q = q || { type: "scale", options: [], required: 1, swot: "", section: "", extra: {} };
+  const ex = q.extra || {};
   return `<div class="field"><label>${t("Savol matni")}</label><textarea id="q_t" rows="2" maxlength="1000">${esc(q.text || "")}</textarea></div>
     <div class="grid g2" style="gap:10px"><div class="field"><label>${t("Turi")}</label><select id="q_y">${Object.entries(SVT()).map(([k, v]) => `<option value="${k}" ${q.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     <div class="field"><label>${t("SWOT tahlilida")}</label><select id="q_w">${Object.entries(SWT()).map(([k, v]) => `<option value="${k}" ${(q.swot || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
-    <div class="field" id="q_ow"><label>${t("Variantlar (har biri yangi qatorda)")}</label><textarea id="q_o" rows="4">${esc((q.options || []).join("\n"))}</textarea></div>
+    <div class="sv-hint" id="q_h"></div>
+    <div class="field" id="q_ow"><label id="q_ol">${t("Variantlar (har biri yangi qatorda)")}</label><textarea id="q_o" rows="4">${esc((q.options || []).join("\n"))}</textarea></div>
+    <div class="field" id="q_cw"><label>${t("To‘g‘ri javob (variant raqami)")}</label><input type="number" id="q_c" min="1" max="20" value="${ex.correct != null ? ex.correct + 1 : ""}"></div>
+    <div class="field" id="q_rw"><label>${t("Jadval qatorlari (har biri yangi qatorda)")}</label><textarea id="q_rows" rows="4">${esc((ex.rows || []).join("\n"))}</textarea></div>
+    <div class="field" id="q_aw"><label>${t("Qabul qilinadigan fayl")}</label><select id="q_a">${[["any", t("Har qanday (Word, PDF, rasm)")], ["doc", t("Word hujjat")], ["pdf", "PDF"], ["image", t("Rasm (foto)")]].map(([k, l]) => `<option value="${k}" ${ex.accept === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="grid g2" style="gap:10px" id="q_nw"><div class="field"><label>${t("Eng kichik qiymat")}</label><input type="number" id="q_mn" value="${ex.min ?? ""}"></div><div class="field"><label>${t("Eng katta qiymat")}</label><input type="number" id="q_mx" value="${ex.max ?? ""}"></div></div>
+    <div class="field"><label>${t("Rasm (ixtiyoriy, 1,5 MB gacha) – rasmli so‘rovnoma uchun")}</label><input type="file" id="q_i" accept="image/*">
+      <div id="q_ip" class="sv-imgp">${ex.image ? `<img src="${ex.image}" alt=""><button type="button" class="btn ghost small" id="q_ix">✕ ${t("Rasmni olib tashlash")}</button>` : ""}</div></div>
     <div class="grid g2" style="gap:10px"><div class="field"><label>${t("Bo‘lim (ixtiyoriy)")}</label><input id="q_s" maxlength="120" value="${esc(q.section || "")}"></div>
     <label class="row" style="gap:8px;margin-top:22px"><input type="checkbox" id="q_r" ${q.required ? "checked" : ""}> ${t("Majburiy savol")}</label></div>`;
 }
 function svQRead(bg) {
-  return { text: bg.querySelector("#q_t").value.trim(), type: bg.querySelector("#q_y").value, swot: bg.querySelector("#q_w").value || null,
+  const ty = bg.querySelector("#q_y").value, img = bg.querySelector("#q_ip img");
+  const extra = { image: img ? img.getAttribute("src") : undefined };
+  if (ty === "quiz") extra.correct = (+bg.querySelector("#q_c").value || 0) - 1;
+  if (ty === "matrix") extra.rows = bg.querySelector("#q_rows").value.split("\n").map(x => x.trim()).filter(Boolean);
+  if (ty === "file") extra.accept = bg.querySelector("#q_a").value;
+  if (ty === "number") { extra.min = bg.querySelector("#q_mn").value; extra.max = bg.querySelector("#q_mx").value; }
+  return { text: bg.querySelector("#q_t").value.trim(), type: ty, swot: bg.querySelector("#q_w").value || null, extra,
     options: bg.querySelector("#q_o").value.split("\n").map(x => x.trim()).filter(Boolean), section: bg.querySelector("#q_s").value.trim() || null, required: bg.querySelector("#q_r").checked };
 }
 function svQBind(bg) {
-  const f = () => { const ty = bg.querySelector("#q_y").value; bg.querySelector("#q_ow").hidden = !["single", "multi", "scale"].includes(ty); };
+  const f = () => {
+    const ty = bg.querySelector("#q_y").value;
+    bg.querySelector("#q_ow").hidden = !["single", "multi", "scale", "vote", "quiz", "matrix"].includes(ty);
+    bg.querySelector("#q_ol").textContent = ty === "matrix" ? t("Ustunlar – baholash shkalasi (bo‘sh qoldirilsa 5 balli)") : ty === "scale" ? t("Shkala variantlari (bo‘sh qoldirilsa 5 balli)") : t("Variantlar (har biri yangi qatorda)");
+    bg.querySelector("#q_cw").hidden = ty !== "quiz"; bg.querySelector("#q_rw").hidden = ty !== "matrix";
+    bg.querySelector("#q_aw").hidden = ty !== "file"; bg.querySelector("#q_nw").hidden = ty !== "number";
+    bg.querySelector("#q_h").textContent = SVT_HINT()[ty] || "";
+  };
   bg.querySelector("#q_y").onchange = f; f();
+  const bindX = () => { const x = bg.querySelector("#q_ix"); if (x) x.onclick = () => { bg.querySelector("#q_ip").innerHTML = ""; }; };
+  bindX();
+  bg.querySelector("#q_i").onchange = e => {
+    const fl = e.target.files[0]; if (!fl) return;
+    if (fl.size > 1.5 * 1024 * 1024) { toast(t("Rasm hajmi 1,5 MB dan oshmasligi kerak"), "bad"); e.target.value = ""; return; }
+    const rd = new FileReader(); rd.onload = () => { bg.querySelector("#q_ip").innerHTML = `<img src="${rd.result}" alt=""><button type="button" class="btn ghost small" id="q_ix">✕ ${t("Rasmni olib tashlash")}</button>`; bindX(); }; rd.readAsDataURL(fl);
+  };
 }
 
 function svQuestions(body, s, locked) {
@@ -85,6 +140,7 @@ function svQuestions(body, s, locked) {
   body.innerHTML = `${locked ? `<div class="warnbox mb">${t("Javoblar kelgan, shuning uchun savollarni o‘zgartirib bo‘lmaydi. O‘zgartirish uchun nusxa oling.")}</div>` : `<div class="grid g2">
       <div class="card"><h3>${t("Tayyor savollar ro‘yxatini yuklash")}</h3>
         <p class="sub">${t("Excel/CSV: Savol | Turi | Variantlar (| bilan ajratilgan) | Majburiy | SWOT | Bo‘lim. Word/TXT: «1. Savol [shkala] [ichki]» va variantlar «a) …» ko‘rinishida.")}</p>
+        <p class="sub">${t("Turlar: [bitta] [ko‘p] [shkala] [ha/yo‘q] [matn] [reyting] [reaksiya] [ovoz] [test] [jadval] [fayl] [son]. Test savolida to‘g‘ri variant oxiriga [+] qo‘yiladi; jadval qatorlari «qator: …» deb yoziladi.")}</p>
         <div class="row" style="gap:8px"><button class="btn ghost small" data-smp="txt">⇩ ${t("Namuna (Word/TXT)")}</button><button class="btn ghost small" data-smp="csv">⇩ ${t("Namuna (Excel/CSV)")}</button></div>
         <div class="field mt"><label for="svf">${t("Fayl")}</label><input type="file" id="svf" accept=".xlsx,.xlsm,.csv,.docx,.txt"></div>
         <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="svrep"> ${t("Mavjud savollarni almashtirish")}</label>
@@ -92,7 +148,10 @@ function svQuestions(body, s, locked) {
       <div class="card"><h3>${t("Savol qo‘shish")}</h3>${svQForm()}<div class="err" id="q_e"></div><button class="btn" id="q_add">${t("Qo‘shish")}</button></div></div>`}
     <div class="card mt"><h3>${t("Savollar")} (${items.length})</h3>
     ${items.map((q, i) => { const h = q.section && q.section !== sec ? `<div class="sv-sec">${esc(q.section)}</div>` : ""; sec = q.section; return `${h}<div class="sv-q"><div class="row" style="align-items:flex-start"><b>${i + 1}.</b><div style="flex:1"><div>${esc(q.text)}${q.required ? ' <span class="err">*</span>' : ""}</div>
-      <div class="muted">${SVT()[q.type]}${q.swot ? " · SWOT: " + SWT()[q.swot] : ""}</div>${q.options.length ? `<div class="mt" style="margin-top:6px">${q.options.map(o => `<span class="chip">${esc(o)}</span>`).join("")}</div>` : ""}</div>
+      <div class="muted">${SVT()[q.type] || q.type}${q.swot ? " · SWOT: " + SWT()[q.swot] : ""}${q.type === "file" ? " · " + esc(q.extra.accept || "any") : ""}</div>
+      ${q.extra && q.extra.image ? `<img class="sv-thumb" src="${q.extra.image}" alt="">` : ""}
+      ${q.type === "matrix" ? `<div class="muted" style="margin-top:4px">${t("Qatorlar")}: ${(q.extra.rows || []).map(esc).join(" · ")}</div>` : ""}
+      ${q.options.length ? `<div class="mt" style="margin-top:6px">${q.options.map((o, k) => `<span class="chip ${q.type === "quiz" && q.extra.correct === k ? "ok" : ""}">${q.type === "quiz" && q.extra.correct === k ? "✓ " : ""}${esc(o)}</span>`).join("")}</div>` : ""}</div>
       ${locked ? "" : `<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn ghost small" data-up="${i}" ${i ? "" : "disabled"} aria-label="${t("Yuqoriga")}">↑</button><button class="btn ghost small" data-dn="${i}" ${i < items.length - 1 ? "" : "disabled"} aria-label="${t("Pastga")}">↓</button><button class="btn ghost small" data-ed="${q.id}">${t("Tahrirlash")}</button><button class="btn ghost small" data-dq="${q.id}" aria-label="${t("O‘chirish")}">✕</button></div>`}</div></div>`; }).join("") || `<p class="muted">${t("Hali savol yo‘q")}</p>`}</div>`;
   const re = () => svEditor($("#c"), s.id, "q");
   if (locked) return;
@@ -177,14 +236,13 @@ async function svResults(body, s, swotOnly) {
     $("#swx").onclick = () => download(`/api/surveys/${s.id}/export?by=${by}`, `sorovnoma_${s.id}.xlsx`);
     return;
   }
-  const BYL = { faculty: t("Fakultet"), direction: t("Yo‘nalish"), course: t("Kurs"), group: t("Guruh"), role: t("Rol"), kafedra: t("Kafedra") };
+  const BYL = { faculty: t("Fakultet"), direction: t("Yo‘nalish"), course: t("Kurs"), group: t("Guruh"), gender: t("Jins"), age: t("Yosh"), role: t("Rol"), kafedra: t("Kafedra") };
   body.innerHTML = `<div class="grid g3">${kpi(t("Javoblar"), a.n, t("auditoriya: {0}", d.audience))}${kpi(t("Qamrov"), d.audience ? svPct(100 * d.done / d.audience) : "—", t("{0} ta topshirdi", d.done))}${kpi(t("Umumiy indeks"), svPct(a.index), a.index != null ? LVN()[a.level] : t("shkala savollari yo‘q"), t("Shkala va Ha/Yo‘q savollari bahosi 0–100 ga keltirilib o‘rtacha olinadi: ≥75 yuqori, 50–75 o‘rta, <50 past."))}</div>
-    <div class="row mt"><button class="btn ghost small" id="rx">⇩ ${t("Natijani Excel’da yuklab olish")}</button><button class="btn ghost small" id="rpr">⎙ ${t("Chop etish / PDF")}</button><span class="spacer"></span>
+    <div class="row mt"><button class="btn ghost small" id="rx">⇩ ${t("Natijani Excel’da yuklab olish")}</button><a class="btn small" href="#/sorovnoma?s=${s.id}&tab=h">📄 ${t("To‘liq hisobot (PDF, QR bilan)")}</a><span class="spacer"></span>
       <label class="btn ghost small" style="cursor:pointer">⇪ ${t("Tashqi natijalarni yuklash (Google Forms va h.k.)")}<input type="file" id="rimp" accept=".xlsx,.csv" hidden></label></div>
     <div class="card mt"><h3>${t("Savollar bo‘yicha natija")}</h3>
       ${a.questions.map((q, i) => `<div class="sv-q"><div class="row"><b>${i + 1}. ${esc(q.text)}</b><span class="spacer"></span>${q.score != null ? `${svLvl(q.level)} <b>${svPct(q.score)}</b>` : ""}</div>
-        <div class="muted">${SVT()[q.type]} · ${t("javoblar")}: ${q.n}${q.mean != null ? ` · ${t("o‘rtacha")}: ${fmtNum(q.mean, 2)} / ${q.options.length} · SD ${fmtNum(q.sd, 2)}` : ""}</div>
-        ${q.counts ? svBars(q.options, q.counts, q.pct) : `<div class="sv-texts">${(q.texts || []).slice(0, 50).map(x => `<div>«${esc(x)}»</div>`).join("") || `<span class="muted">${t("Javob yo‘q")}</span>`}${(q.texts || []).length > 50 ? `<div class="muted">… ${t("to‘liq ro‘yxat Excel faylida")}</div>` : ""}</div>`}</div>`).join("")}</div>
+        ${svQRes(q, s.id)}</div>`).join("")}</div>
     <div class="card mt"><div class="row"><h3 style="margin:0">${t("Kesim bo‘yicha")}</h3><span class="spacer"></span><select id="rby">${Object.entries(BYL).map(([k, l]) => `<option value="${k}" ${k === by ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="tbl-wrap mt"><table class="t"><tr><th>${BYL[by]}</th><th class="num">${t("Javoblar")}</th><th class="num">${t("Indeks")}</th><th>${t("Daraja")}</th></tr>
       ${(a.breakdown || []).map(b => `<tr><td>${esc(String(b.name))}</td><td class="num">${b.n}</td>${b.hidden ? `<td colspan="2" class="muted">${t("yashirilgan: n < {0} (anonimlik)", d.min_n)}</td>` : `<td class="num">${svPct(b.index)}</td><td>${svLvl(b.level)}</td>`}</tr>`).join("") || `<tr><td colspan="4" class="muted">${t("Hali javob yo‘q")}</td></tr>`}</table></div></div>
@@ -194,7 +252,6 @@ async function svResults(body, s, swotOnly) {
       ${d.people.map((p, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(p.name || "—")}</b></td><td>${ROLE()[p.role] || ""}</td><td>${esc(p.group || "")}</td><td>${esc(p.direction || "")}</td><td class="num">${p.course ?? ""}</td><td>${esc(p.faculty || "")}</td><td class="num">${svPct(p.score)}</td><td>${esc(p.at)}</td></tr>`).join("")}</table></div></div>` : s.anonymous ? `<div class="okbox mt">${t("Anonim so‘rovnoma: respondentlar ismi saqlanmaydi, natija faqat umumlashgan holda ko‘rsatiladi.")}</div>` : ""}
     ${a.n ? `<div class="card mt"><h3>${t("SWOT tahlil")}</h3>${swHtml}</div>` : ""}`;
   $("#rx").onclick = () => download(`/api/surveys/${s.id}/export?by=${by}`, `sorovnoma_${s.id}.xlsx`);
-  $("#rpr").onclick = () => window.print();
   $("#rby").onchange = e => { location.hash = `#/sorovnoma?s=${s.id}&tab=r&by=${e.target.value}`; };
   if ($("#rq")) $("#rq").oninput = e => { const q = e.target.value.toLowerCase(); document.querySelectorAll("#rpt tr").forEach((r, i) => { if (i) r.hidden = q && !r.textContent.toLowerCase().includes(q); }); };
   $("#rimp").onchange = async e => {
@@ -216,32 +273,76 @@ PAGES.sorovlar = async c => {
       ${!s.done && s.open ? `<a class="btn mt" href="#/sorovlar?s=${s.id}">${t("So‘rovnomadan o‘tish")}</a>` : ""}${s.done && !s.anonymous ? `<a class="btn ghost mt" href="#/sorovlar?fb=${s.id}">💡 ${t("Natija va tavsiyalarim")}</a>` : ""}</div>`).join("") || `<div class="card muted">${t("Hozircha sizga so‘rovnoma yuborilmagan")}</div>`}</div>`;
 };
 
+const SV_ACCEPT = { any: ".doc,.docx,.pdf,image/*", doc: ".doc,.docx", pdf: ".pdf", image: "image/*" };
+function svInput(q) {
+  const nm = `q${q.id}`, ex = q.extra || {};
+  const radios = (cls, lab) => `<div class="${cls} mt">${q.options.map((o, k) => `<label class="sv-ch"><input type="radio" name="${nm}" value="${k}"> <span>${lab(o, k)}</span></label>`).join("")}</div>`;
+  switch (q.type) {
+    case "text": return `<textarea name="${nm}" rows="3" maxlength="2000" class="mt" style="width:100%" placeholder="${t("Fikringizni yozing…")}"></textarea>`;
+    case "number": return `<input type="number" name="${nm}" class="mt" style="max-width:220px" ${ex.min != null ? `min="${ex.min}"` : ""} ${ex.max != null ? `max="${ex.max}"` : ""} step="any">`;
+    case "multi": return `<div class="sv-opts mt">${q.options.map((o, k) => `<label class="sv-ch"><input type="checkbox" name="${nm}" value="${k}"> <span>${esc(o)}</span></label>`).join("")}</div>`;
+    case "scale": return radios("sv-scale", (o, k) => `<b>${k + 1}</b> ${esc(o)}`);
+    case "rating": return `<div class="sv-stars mt" role="radiogroup">${[5, 4, 3, 2, 1].map(k => `<input type="radio" name="${nm}" id="${nm}_${k}" value="${k - 1}"><label for="${nm}_${k}" title="${k}">★</label>`).join("")}</div>`;
+    case "reaction": return `<div class="sv-react mt">${q.options.map((o, k) => { const [e, ...w] = o.split(" "); return `<label class="sv-rc"><input type="radio" name="${nm}" value="${k}"><span class="e">${e}</span><span class="w">${esc(w.join(" "))}</span></label>`; }).join("")}</div>`;
+    case "vote": return radios("sv-opts sv-vote", o => `🗳 ${esc(o)}`);
+    case "quiz": return radios("sv-opts", (o, k) => `<b>${"ABCDEFGHIJ"[k]})</b> ${esc(o)}`);
+    case "matrix": return `<div class="tbl-wrap mt"><table class="t sv-mx"><tr><th></th>${q.options.map(o => `<th>${esc(o)}</th>`).join("")}</tr>${(ex.rows || []).map((r, ri) => `<tr><td>${esc(r)}</td>${q.options.map((o, k) => `<td><input type="radio" name="${nm}_${ri}" value="${k}" aria-label="${esc(r)}: ${esc(o)}"></td>`).join("")}</tr>`).join("")}</table></div>`;
+    case "file": return `<div class="mt"><input type="file" data-file="${q.id}" accept="${SV_ACCEPT[ex.accept || "any"]}"><div class="muted" data-fst="${q.id}">${t("Word, PDF yoki rasm, 5 MB gacha")}</div></div>`;
+    default: return radios("sv-opts", o => esc(o));
+  }
+}
+function svRead(q, f) {
+  const els = [...f.querySelectorAll(`[name="q${q.id}"]`)];
+  if (q.type === "text") { const v = els[0].value.trim(); return v || undefined; }
+  if (q.type === "number") { const v = els[0].value; return v === "" ? undefined : +v; }
+  if (q.type === "multi") { const v = els.filter(x => x.checked).map(x => +x.value); return v.length ? v : undefined; }
+  if (q.type === "matrix") { const v = (q.extra.rows || []).map((r, ri) => { const x = f.querySelector(`[name="q${q.id}_${ri}"]:checked`); return x ? +x.value : null; }); return v.some(x => x !== null) ? v : undefined; }
+  if (q.type === "file") { const x = f.querySelector(`[data-file="${q.id}"]`); return x.dataset.fid ? +x.dataset.fid : undefined; }
+  const x = els.find(y => y.checked); return x ? +x.value : undefined;
+}
 async function svFill(c, id) {
   const s = await api(`/api/my/surveys/${id}`);
   let sec = null;
+  const needDemo = s.ask_demo && (!s.demo.gender || !s.demo.age);
   c.innerHTML = `<div class="row mb"><a class="btn ghost small" href="#/sorovlar">← ${t("So‘rovnomalar")}</a></div>
-    <div class="card"><h3>${esc(s.title)}</h3><p class="sub">${esc(s.description || "")}</p>
-      <div class="sv-me">${s.anonymous ? `<span>🔒 ${t("Anonim: javobingiz ismingiz bilan saqlanmaydi, faqat guruh/fakultet kesimida hisoblanadi.")}</span>` : `<span>👤 <b>${esc(s.me.name || "")}</b></span>${s.me.group ? `<span>${t("Guruh")}: <b>${esc(s.me.group)}</b></span>` : ""}${s.me.course ? `<span>${t("Kurs")}: <b>${s.me.course}</b></span>` : ""}${s.me.direction ? `<span>${t("Yo‘nalish")}: <b>${esc(s.me.direction)}</b></span>` : ""}${s.me.faculty ? `<span>${t("Fakultet")}: <b>${esc(s.me.faculty)}</b></span>` : ""}${s.me.kafedra ? `<span>${t("Kafedra")}: <b>${esc(s.me.kafedra)}</b></span>` : ""}`}</div></div>
-    ${s.done ? `<div class="okbox mt">${t("Siz bu so‘rovnomadan o‘tgansiz. Rahmat!")}</div>` : !s.open ? `<div class="warnbox mt">${t("So‘rovnoma yopiq")}</div>` : `<form id="svform">${s.items.map((q, i) => { const h = q.section && q.section !== sec ? `<h3 class="mt">${esc(q.section)}</h3>` : ""; sec = q.section; return `${h}<div class="card mt sv-fq" data-q="${q.id}"><div><b>${i + 1}. ${esc(q.text)}</b>${q.required ? ' <span class="err">*</span>' : ""}</div>
-      ${q.type === "text" ? `<textarea name="q${q.id}" rows="3" maxlength="2000" class="mt" style="width:100%"></textarea>`
-        : `<div class="${q.type === "scale" ? "sv-scale" : "sv-opts"} mt">${q.options.map((o, k) => `<label class="sv-ch"><input type="${q.type === "multi" ? "checkbox" : "radio"}" name="q${q.id}" value="${k}"> <span>${q.type === "scale" ? `<b>${k + 1}</b> ` : ""}${esc(o)}</span></label>`).join("")}</div>`}</div>`; }).join("")}
+    <div class="card sv-head"><h3>${esc(s.title)}</h3>${s.goal ? `<div class="sv-goal">🎯 ${esc(s.goal)}</div>` : ""}<p class="sub">${esc(s.description || "")}</p>
+      <div class="sv-me">${s.anonymous ? `<span>🔒 ${t("Anonim: javobingiz ismingiz bilan saqlanmaydi, faqat guruh/fakultet kesimida hisoblanadi.")}</span>` : `<span>👤 <b>${esc(s.me.name || "")}</b></span>${s.me.group ? `<span>${t("Guruh")}: <b>${esc(s.me.group)}</b></span>` : ""}${s.me.course ? `<span>${t("Kurs")}: <b>${s.me.course}</b></span>` : ""}${s.me.direction ? `<span>${t("Yo‘nalish")}: <b>${esc(s.me.direction)}</b></span>` : ""}${s.me.faculty ? `<span>${t("Fakultet")}: <b>${esc(s.me.faculty)}</b></span>` : ""}${s.me.kafedra ? `<span>${t("Kafedra")}: <b>${esc(s.me.kafedra)}</b></span>` : ""}`}</div>
+      ${!s.done && s.open ? `<div class="sv-prog"><i id="svpb"></i></div><div class="muted" id="svpt"></div>` : ""}</div>
+    ${s.done ? `<div class="okbox mt">${t("Siz bu so‘rovnomadan o‘tgansiz. Rahmat!")}</div>` : !s.open ? `<div class="warnbox mt">${t("So‘rovnoma yopiq")}</div>` : `<form id="svform">
+      ${needDemo ? `<div class="card mt sv-fq"><b>${t("Siz haqingizda (kesimlar uchun)")}</b><div class="grid g2 mt" style="gap:10px">
+        <div class="field"><label>${t("Jinsingiz")}</label><div class="row">${[["erkak", t("O‘g‘il (erkak)")], ["ayol", t("Qiz (ayol)")]].map(([k, l]) => `<label class="sv-ch"><input type="radio" name="dm_g" value="${k}" ${s.demo.gender === k ? "checked" : ""}> <span>${l}</span></label>`).join("")}</div></div>
+        <div class="field"><label>${t("Yoshingiz")}</label><input type="number" id="dm_a" min="14" max="90" value="${s.demo.age || ""}" style="max-width:120px"></div></div></div>` : ""}
+      ${s.items.map((q, i) => { const h = q.section && q.section !== sec ? `<h3 class="mt">${esc(q.section)}</h3>` : ""; sec = q.section; return `${h}<div class="card mt sv-fq" data-q="${q.id}"><div><b>${i + 1}. ${esc(q.text)}</b>${q.required ? ' <span class="err">*</span>' : ""} <span class="chip">${SVT()[q.type] || ""}</span></div>
+        ${q.extra && q.extra.image ? `<img class="ft-img" src="${q.extra.image}" alt="${t("Savol rasmi")}">` : ""}${svInput(q)}</div>`; }).join("")}
       <div class="err mt" id="sve"></div><button class="btn mt" type="submit">${t("Yuborish")}</button></form>`}`;
   const f = $("#svform"); if (!f) return;
+  const prog = () => { const n = s.items.filter(q => svRead(q, f) !== undefined).length; $("#svpb").style.width = (100 * n / Math.max(1, s.items.length)) + "%"; $("#svpt").textContent = t("{0} / {1} ta savolga javob berildi", n, s.items.length); };
+  f.addEventListener("change", prog); f.addEventListener("input", prog); prog();
+  f.querySelectorAll("[data-file]").forEach(inp => inp.onchange = () => {
+    const fl = inp.files[0], st = f.querySelector(`[data-fst="${inp.dataset.file}"]`); delete inp.dataset.fid;
+    if (!fl) return;
+    if (fl.size > 5 * 1024 * 1024) { st.textContent = t("Fayl hajmi 5 MB dan oshmasligi kerak"); inp.value = ""; return; }
+    st.textContent = t("Yuklanmoqda…");
+    const rd = new FileReader();
+    rd.onload = async () => { try { const r = await api(`/api/my/surveys/${id}/file?q=${inp.dataset.file}`, { method: "POST", body: { file: rd.result, fname: fl.name } }); inp.dataset.fid = r.id; st.textContent = "✓ " + fl.name; prog(); } catch (e) { st.textContent = e.message; inp.value = ""; } };
+    rd.readAsDataURL(fl);
+  });
   f.onsubmit = async e => {
     e.preventDefault();
     const ans = {};
-    s.items.forEach(q => {
-      const els = [...f.querySelectorAll(`[name="q${q.id}"]`)];
-      if (q.type === "text") { const v = els[0].value.trim(); if (v) ans[q.id] = v; }
-      else if (q.type === "multi") { const v = els.filter(x => x.checked).map(x => +x.value); if (v.length) ans[q.id] = v; }
-      else { const x = els.find(y => y.checked); if (x) ans[q.id] = +x.value; }
-    });
-    const miss = s.items.find(q => q.required && ans[q.id] === undefined);
+    s.items.forEach(q => { const v = svRead(q, f); if (v !== undefined) ans[q.id] = v; });
+    const miss = s.items.find(q => q.required && (ans[q.id] === undefined || (q.type === "matrix" && ans[q.id].includes(null))));
     f.querySelectorAll(".sv-fq").forEach(x => x.classList.toggle("sv-miss", !!miss && +x.dataset.q === miss.id));
     if (miss) { $("#sve").textContent = t("Majburiy savolga javob bering: «{0}»", miss.text.slice(0, 60)); f.querySelector(`[data-q="${miss.id}"]`).scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    const body = { answers: ans };
+    if (needDemo) {
+      const g = f.querySelector('[name="dm_g"]:checked'), a = +$("#dm_a").value;
+      if (!g || !a) { $("#sve").textContent = t("Jinsingiz va yoshingizni belgilang"); return; }
+      body.gender = g.value; body.age = a;
+    }
     try {
-      const r = await api(`/api/my/surveys/${id}`, { method: "POST", body: { answers: ans } }); toast(t("Javobingiz qabul qilindi. Rahmat!"));
-      if (r && r.feedback && r.feedback.blocks && r.feedback.blocks.length) svFeedback(c, s, r.feedback); else location.hash = "#/sorovlar";
+      const r = await api(`/api/my/surveys/${id}`, { method: "POST", body }); toast(t("Javobingiz qabul qilindi. Rahmat!"));
+      if (r && ((r.feedback && r.feedback.blocks && r.feedback.blocks.length) || r.quiz || r.votes)) svFeedback(c, s, r.feedback || { blocks: [] }, r); else location.hash = "#/sorovlar";
     }
     catch (er) { $("#sve").textContent = er.message; }
   };
@@ -259,15 +360,70 @@ function tvBlock(b) {
     ${b.low && b.low.length ? `<details class="mt"><summary>${t("Past baholangan bandlar ({0})", b.low.length)}</summary><ul>${b.low.map(x => `<li>${esc(t(x))}</li>`).join("")}</ul></details>` : ""}
     ${prob ? `<h4>${t("Muammolar va ularni hal qilish yo‘li")}</h4><ul class="tv-prob">${prob}</ul>` : ""}</div>`;
 }
-function svFeedback(c, s, fb) {
+function svFeedback(c, s, fb, r) {
   window.scrollTo(0, 0);
+  r = r || {};
   const weak = fb.blocks.filter(b => b.level !== "yuqori").length;
-  c.innerHTML = `<div class="row mb"><a class="btn ghost small" href="#/sorovlar">← ${t("So‘rovnomalar")}</a><span class="spacer"></span><button class="btn ghost small" onclick="window.print()">⎙ ${t("Chop etish")}</button></div>
+  const extra = `${r.quiz ? `<div class="card mt tv-b tv-${r.quiz.score >= 75 ? "yuqori" : r.quiz.score >= 50 ? "orta" : "past"}"><div class="row"><h3 style="margin:0">✅ ${t("Test savollari natijasi")}</h3><span class="spacer"></span><span class="lvl ${r.quiz.score >= 75 ? "yuqori" : r.quiz.score >= 50 ? "orta" : "past"}">${fmtNum(r.quiz.score, 0)}%</span></div>
+      <ol class="tv-steps">${r.quiz.items.map(x => `<li>${esc(x.text)} – ${x.ok ? `<b class="ok">✓ ${t("to‘g‘ri")}</b>` : `<b class="err">✕</b> ${t("Sizning javobingiz")}: ${esc(x.your || "—")}; ${t("To‘g‘ri javob")}: <b>${esc(x.correct)}</b>`}</li>`).join("")}</ol></div>` : ""}
+    ${r.votes ? r.votes.map(v => `<div class="card mt"><h3>🗳 ${esc(v.text)}</h3><p class="muted">${t("Ovoz berganlar")}: ${v.n}</p>${svBars(v.options, v.counts, v.pct)}</div>`).join("") : ""}`;
+  c.innerHTML = `<div class="row mb"><a class="btn ghost small" href="#/sorovlar">← ${t("So‘rovnomalar")}</a><span class="spacer"></span><button class="btn ghost small" id="fbpr">⎙ ${t("Chop etish")}</button></div>
     <div class="card home-hero tv-hero"><div><div class="hh-eb">${esc(s.title)}</div><h2 style="margin:4px 0">${t("Sizning natijangiz va shaxsiy tavsiyalar")}</h2>
-      <p class="sub" style="margin:0">${weak ? t("{0} ta yo‘nalishda o‘sish imkoniyati bor. Eng muhimidan boshlab tartiblandi.", weak) : t("Barcha yo‘nalishlarda natijangiz yuqori. Shu darajani saqlang!")}</p></div>
+      <p class="sub" style="margin:0">${!fb.blocks.length ? t("Javobingiz qabul qilindi. Quyida natijalar.") : weak ? t("{0} ta yo‘nalishda o‘sish imkoniyati bor. Eng muhimidan boshlab tartiblandi.", weak) : t("Barcha yo‘nalishlarda natijangiz yuqori. Shu darajani saqlang!")}</p></div>
       ${fb.index != null ? `<div class="tv-idx"><div class="big">${fmtNum(fb.index, 0)}%</div><span class="lvl ${fb.level}">${TV_LVL()[fb.level]}</span></div>` : ""}</div>
-    <div class="grid g2 mt">${fb.blocks.map(tvBlock).join("")}</div>
+    ${extra}${fb.blocks.length ? `<div class="grid g2 mt">${fb.blocks.map(tvBlock).join("")}</div>` : ""}
     <p class="muted mt">${t("Tavsiyalar faqat sizga ko‘rsatiladi. Natijalar dissertatsiyadagi 0–49 / 50–74 / 75–100 shkalasi bo‘yicha baholanadi.")}</p>`;
+  $("#fbpr").onclick = () => window.print();
+}
+
+/* ------------------------------------------------------------ savol natijasi (barcha turlar) */
+function svQRes(q, sid) {
+  const meta = `<div class="muted">${SVT()[q.type] || q.type} · ${t("javoblar")}: ${q.n}${q.mean != null && q.type !== "number" ? ` · ${t("o‘rtacha")}: ${fmtNum(q.mean, 2)} / ${q.options.length} · SD ${fmtNum(q.sd, 2)}` : ""}</div>`;
+  let body = "";
+  if (q.type === "matrix") body = `<div class="tbl-wrap"><table class="t sv-mxr"><tr><th>${t("Qator")}</th><th class="num">n</th><th class="num">${t("O‘rtacha")}</th><th>${t("Baho")}</th><th></th></tr>${(q.rows || []).map(r => `<tr><td>${esc(r.text)}</td><td class="num">${r.n}</td><td class="num">${r.mean != null ? fmtNum(r.mean, 2) : "—"}</td><td><div class="tv-bar" style="margin:0;min-width:120px"><i style="width:${r.score || 0}%;background:var(--s1)"></i></div></td><td>${r.score != null ? svLvl(r.level) + " " + svPct(r.score) : ""}</td></tr>`).join("")}</table></div>`;
+  else if (q.type === "number") body = q.mean != null ? `<div class="mini-kpis">${[[t("O‘rtacha"), q.mean], [t("Mediana"), q.median], [t("Eng kichik"), q.min], [t("Eng katta"), q.max]].map(([l, v]) => `<div><b>${fmtNum(v, 2)}</b><span>${l}</span></div>`).join("")}</div>` : `<span class="muted">${t("Javob yo‘q")}</span>`;
+  else if (q.type === "file") body = `<div class="sv-files">${(q.files || []).map((fid, i) => `<button class="btn ghost small" data-sf="${fid}">📎 ${t("Fayl")} ${i + 1}</button>`).join("") || `<span class="muted">${t("Fayl yuklanmagan")}</span>`}</div>`;
+  else if (q.counts) {
+    const opts = q.type === "quiz" ? q.options.map((o, k) => (q.extra && q.extra.correct === k ? "✓ " : "") + o) : q.options;
+    body = svBars(opts, q.counts, q.pct) + (q.type === "vote" && q.winner ? `<div class="sv-win">🏆 ${t("G‘olib")}: <b>${q.winner.map(esc).join(", ")}</b></div>` : "") + (q.type === "quiz" && q.score != null ? `<div class="sv-win">✅ ${t("To‘g‘ri javob berganlar")}: <b>${svPct(q.score)}</b></div>` : "");
+  } else body = `<div class="sv-texts">${(q.texts || []).slice(0, 50).map(x => `<div>«${esc(x)}»</div>`).join("") || `<span class="muted">${t("Javob yo‘q")}</span>`}${(q.texts || []).length > 50 ? `<div class="muted">… ${t("to‘liq ro‘yxat Excel faylida")}</div>` : ""}</div>`;
+  return meta + (q.image ? `<img class="sv-thumb" src="${q.image}" alt="">` : "") + body;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-sf]"); if (!b) return;
+  const sid = svParam("s"); if (!sid) return;
+  try { const f = await api(`/api/surveys/${sid}/files/${b.dataset.sf}`); const bin = Uint8Array.from(atob(f.data), ch => ch.charCodeAt(0)); const blob = new Blob([bin], { type: f.mime });
+    if (window.RE_SAVE) return window.RE_SAVE(blob, f.fname || "fayl");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = f.fname || "fayl"; document.body.appendChild(a); a.click(); a.remove(); } catch (er) { toast(er.message, "bad"); }
+});
+
+/* ------------------------------------------------------------ to‘liq hisobot (PDF uchun) */
+async function svReport(body, s) {
+  const r = await api(`/api/surveys/${s.id}/report`), a = r.analysis, S = r.survey;
+  const pctOr = v => v == null ? "—" : fmtNum(v, 1) + "%";
+  const tile = (l, v, sub, cls) => `<div class="rp-kpi ${cls || ""}"><b>${v}</b><span>${l}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+  const dimHtml = d => { const mx = Math.max(1, ...d.rows.map(x => x.n)); return `<div class="rp-dim"><h4>${esc(t(d.title))}${d.gap != null ? ` <span class="muted">· ${t("farq")} ${fmtNum(d.gap, 1)}</span>` : ""}</h4>
+    <table class="t">${d.rows.map(x => `<tr><td>${esc(x.label)}</td><td style="width:40%"><div class="tv-bar" style="margin:0"><i style="width:${100 * x.n / mx}%;background:var(--s1)"></i></div></td><td class="num">${x.n}</td><td class="num">${x.hidden ? `<span class="muted">n&lt;${r.min_n}</span>` : pctOr(x.index)}</td></tr>`).join("")}</table></div>`; };
+  body.innerHTML = `<div class="row no-print mb"><button class="btn" id="rppdf">⇩ ${t("PDF yuklab olish (QR bilan)")}</button><button class="btn ghost" id="rpx">⇩ ${t("Excel (QR bilan)")}</button><span class="muted">${t("PDF: ochilgan oynada «PDF sifatida saqlash»ni tanlang.")}</span></div>
+  <div class="report" id="rp">
+    <div class="rp-hero"><div class="rp-eb">${esc(r.institution || "")} · ${t("So‘rovnoma tahliliy hisoboti")}</div><h2>${esc(S.title)}</h2>
+      <div class="rp-goal">🎯 <b>${t("Maqsad")}:</b> ${esc(S.goal || "—")}</div>
+      <div class="rp-meta"><span>${t("Muallif")}: <b>${esc(S.created_by_name || "—")}</b> (${ROLE()[S.creator_role] || ""})</span><span>${t("Tuzilgan")}: <b>${esc(S.created_at || "")}</b></span><span>${S.anonymous ? "🔒 " + t("anonim") : "👤 " + t("ismli")}</span><span>${t("Holat")}: <b>${SVS()[S.status]}</b></span><span>${t("Hisobot sanasi")}: <b>${fdate(new Date().toISOString())}</b></span></div></div>
+    <div class="rp-kpis">${tile(t("Javoblar"), r.n)}${tile(t("Auditoriya"), r.audience)}${tile(t("Qamrov"), pctOr(r.coverage), `${r.done} / ${r.audience}`, "c2")}${tile(t("Umumiy indeks"), pctOr(a.index), a.index != null ? LVN()[a.level] : "", "c3")}${tile(t("Foydalilik"), pctOr(r.usefulness), r.useful_level && LVN()[r.useful_level] || "", "c4")}${tile(t("To‘liqlik"), pctOr(r.completeness), "", "c5")}</div>
+    <div class="rp-sec"><h3>📌 ${t("Asosiy xulosalar")}</h3><ul class="rp-list">${r.conclusions.map(x => `<li>${esc(t(x))}</li>`).join("")}</ul></div>
+    <div class="rp-sec"><h3>👥 ${t("Ishtirokchilar tarkibi")}</h3>${r.dims.length ? `<div class="rp-dims">${r.dims.map(dimHtml).join("")}</div>` : `<p class="muted">${t("Hali javob yo‘q")}</p>`}</div>
+    ${r.best.length ? `<div class="rp-sec rp-two"><div><h3>💪 ${t("Kuchli jihatlar")}</h3><ol>${r.best.map(x => `<li>${esc(x.text)} – <b>${pctOr(x.score)}</b></li>`).join("")}</ol></div><div><h3>⚠️ ${t("E’tibor talab qiladi")}</h3><ol>${r.worst.map(x => `<li>${esc(x.text)} – <b>${pctOr(x.score)}</b></li>`).join("")}</ol></div></div>` : ""}
+    <div class="rp-sec"><h3>📊 ${t("Savollar bo‘yicha natijalar")}</h3>${a.questions.map((q, i) => `<div class="rp-q"><div class="row"><b>${i + 1}. ${esc(q.text)}</b><span class="spacer"></span>${q.score != null ? `${svLvl(q.level)} <b>${svPct(q.score)}</b>` : ""}</div>${svQRes(q, s.id)}</div>`).join("")}</div>
+    ${r.words.length ? `<div class="rp-sec"><h3>💬 ${t("Yozma javoblarda ko‘p takrorlangan so‘zlar")}</h3><div class="rp-words">${r.words.map(w => `<span style="font-size:${12 + Math.min(14, w.n * 2)}px">${esc(w.word)} <small>${w.n}</small></span>`).join("")}</div></div>` : ""}
+    <div class="rp-sec"><h3>🛠 ${t("Tavsiyalar (chora-tadbirlar)")}</h3><div class="tbl-wrap"><table class="t"><tr><th>${t("Yo‘nalish")}</th><th>${t("Ko‘rsatkich")}</th><th class="num">${t("Baho")}</th><th>${t("Mas’ul")}</th><th>${t("Chora")}</th></tr>${r.recommendations.map(x => `<tr><td><b>${esc(t(x.area))}</b></td><td>${esc(x.item)}</td><td class="num">${pctOr(x.score)}</td><td>${esc(t(x.who))}</td><td>${esc(t(x.action))}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">—</td></tr>`}</table></div>
+      <p class="muted">${esc(t(r.formula))}. ${t("Shkala: 0–49 past, 50–74 o‘rta, 75–100 yuqori.")}</p></div>
+    ${r.people.length ? `<div class="rp-sec"><h3>🧾 ${t("Ishtirokchilar ro‘yxati")} (${r.people.length})</h3><div class="tbl-wrap"><table class="t"><tr><th>№</th><th>${t("F.I.Sh.")}</th><th>${t("Guruh")}</th><th class="num">${t("Kurs")}</th><th>${t("Jins")}</th><th class="num">${t("Yosh")}</th><th class="num">${t("Shaxsiy indeks")}</th><th>${t("Vaqt")}</th></tr>${r.people.map((p, i) => `<tr><td class="num">${i + 1}</td><td>${esc(p.name || "—")}</td><td>${esc(p.group || "")}</td><td class="num">${p.course ?? ""}</td><td>${p.gender === "ayol" ? t("Qiz (ayol)") : p.gender === "erkak" ? t("O‘g‘il (erkak)") : ""}</td><td class="num">${p.age ?? ""}</td><td class="num">${svPct(p.score)}</td><td>${esc(p.at || "")}</td></tr>`).join("")}</table></div></div>` : ""}
+    <div id="rpqr" class="rp-sec"><div class="qr-block muted">▦ ${t("QR kod PDF yuklab olinganda shu yerga qo‘shiladi: u hujjat haqiqiyligini va sanasini tasdiqlaydi.")}</div></div>
+  </div>`;
+  $("#rppdf").onclick = async () => {
+    try { const q = await issueQR("survey", s.id); $("#rpqr").innerHTML = qrBlock(q); setTimeout(() => window.print(), 300); } catch (e) { toast(e.message, "bad"); }
+  };
+  $("#rpx").onclick = () => download(`/api/surveys/${s.id}/export`, `sorovnoma_${s.id}_hisobot.xlsx`);
 }
 
 /* ------------------------------------------------------------ murojaatlar */

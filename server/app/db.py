@@ -136,6 +136,17 @@ CREATE TABLE IF NOT EXISTS roster(
   student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
   full_name TEXT NOT NULL, course INTEGER, edu_form TEXT, edu_lang TEXT, imported_at TEXT NOT NULL);
 
+-- So‘rovnomadagi fayl javoblari (Word, PDF, rasm), 5 MB gacha
+CREATE TABLE IF NOT EXISTS survey_files(
+  id INTEGER PRIMARY KEY, survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+  question_id INTEGER NOT NULL, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  data TEXT NOT NULL, mime TEXT NOT NULL, fname TEXT, size INTEGER, at TEXT NOT NULL);
+
+-- Yuklab olingan hujjatlarni tekshirish (QR): hujjat chiqarilgan paytdagi ma’lumotlar nusxasi va xeshi
+CREATE TABLE IF NOT EXISTS doc_verify(
+  code TEXT PRIMARY KEY, kind TEXT NOT NULL, ref TEXT, title TEXT NOT NULL, issuer TEXT, issuer_role TEXT,
+  created_at TEXT NOT NULL, payload TEXT NOT NULL, hash TEXT NOT NULL);
+
 -- So‘rovnomalar: maqsadli auditoriya (targets JSON), anonim rejimda javob foydalanuvchiga bog‘lanmaydi
 CREATE TABLE IF NOT EXISTS surveys(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT, anonymous INTEGER NOT NULL DEFAULT 0,
@@ -262,6 +273,30 @@ def init(con: sqlite3.Connection):
                  ("qaydnoma", "INTEGER"), ("annulled", "INTEGER NOT NULL DEFAULT 0")):
         if c not in tcols:
             con.execute(f"ALTER TABLE test_attempts ADD COLUMN {c} {d}")
+    secols = [r[1] for r in con.execute("PRAGMA table_info(sessions)")]
+    if "origin" not in secols:  # super adminning «rolni sinab ko‘rish» rejimi: asl hisob
+        con.execute("ALTER TABLE sessions ADD COLUMN origin INTEGER")
+    ucols = [r[1] for r in con.execute("PRAGMA table_info(users)")]
+    if "sandbox_of" not in ucols:  # super adminning sinov hisoblari (talaba/o‘qituvchi/rahbariyat)
+        con.execute("ALTER TABLE users ADD COLUMN sandbox_of INTEGER")
+    # so‘rovnomalar: maqsad, muallif roli, demografiya; savolning qo‘shimcha sozlamalari (rasm, to‘g‘ri javob, jadval qatorlari)
+    scols = [r[1] for r in con.execute("PRAGMA table_info(surveys)")]
+    for c, d in (("goal", "TEXT"), ("creator_role", "TEXT"), ("ask_demo", "INTEGER NOT NULL DEFAULT 0"), ("show_votes", "INTEGER NOT NULL DEFAULT 1")):
+        if c not in scols:
+            con.execute(f"ALTER TABLE surveys ADD COLUMN {c} {d}")
+    if "creator_role" not in scols:
+        con.execute("UPDATE surveys SET creator_role=(SELECT role FROM users WHERE users.id=surveys.created_by) WHERE creator_role IS NULL")
+    sqcols = [r[1] for r in con.execute("PRAGMA table_info(survey_questions)")]
+    if "extra" not in sqcols:
+        con.execute("ALTER TABLE survey_questions ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'")
+    srcols = [r[1] for r in con.execute("PRAGMA table_info(survey_responses)")]
+    for c, d in (("gender", "TEXT"), ("age", "INTEGER")):
+        if c not in srcols:
+            con.execute(f"ALTER TABLE survey_responses ADD COLUMN {c} {d}")
+    rcols = [r[1] for r in con.execute("PRAGMA table_info(roster)")]
+    for c, d in (("gender", "TEXT"), ("birth_year", "INTEGER")):
+        if c not in rcols:
+            con.execute(f"ALTER TABLE roster ADD COLUMN {c} {d}")
     for k, v in DEFAULT_SETTINGS.items():
         con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
     # eski standart nom yangi nomga almashtiriladi (foydalanuvchi o'zi kiritgan nom saqlanadi)

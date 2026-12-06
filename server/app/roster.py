@@ -1,8 +1,8 @@
 """Talabalar ro‘yxatini HEMIS Excel eksportidan import qilish.
 
 Fayldan faqat quyidagilar olinadi: Talaba ID (psevdonimga aylantiriladi, ochiq saqlanmaydi), to‘liq ismi,
-kurs, fakultet, guruh, mutaxassislik, ta’lim shakli va tili. Qolgan ustunlar (pasport, tug‘ilgan sana,
-millat, manzil, GPA, kontrakt va h.k.) o‘qilmaydi va saqlanmaydi – ma’lumotlarni minimallashtirish (T3).
+kurs, fakultet, guruh, mutaxassislik, ta’lim shakli va tili, jinsi va tug‘ilgan yili (so‘rovnoma kesimlari uchun;
+to‘liq tug‘ilgan sana saqlanmaydi). Qolgan ustunlar (pasport, millat, manzil, GPA, kontrakt va h.k.) o‘qilmaydi va saqlanmaydi – ma’lumotlarni minimallashtirish (T3).
 """
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ FIELDS = {
     "spec": ("mutaxassislik", "yonalish", "specialty", "direction"),
     "form": ("talimshakli", "shakl"),
     "lang": ("talimtili", "til"),
+    "gender": ("jinsi", "jins", "gender", "пол"),
+    "birth": ("tugilgansana", "tugilganyili", "tugilgankun", "birthdate", "датарождения"),
     "region": ("viloyat", "region", "hudud"),  # faqat filtr uchun o‘qiladi, saqlanmaydi
 }
 
@@ -70,12 +72,16 @@ def import_rows(con, headers, rows, only: str = "", id_prefix: str = "") -> dict
                         (fid, get(r, "spec") or None, course, gid))
             groups.add(gid)
         sid = importer.ensure_student(con, sid_raw, gid)
+        gender = gender_of(get(r, "gender"))
+        by = re.search(r"(19|20)\d\d", get(r, "birth"))
+        by = int(by.group()) if by else None
         ex = con.execute("SELECT 1 FROM roster WHERE student_id=?", (sid,)).fetchone()
-        con.execute("""INSERT INTO roster(student_id,full_name,course,edu_form,edu_lang,imported_at) VALUES(?,?,?,?,?,?)
+        con.execute("""INSERT INTO roster(student_id,full_name,course,edu_form,edu_lang,gender,birth_year,imported_at) VALUES(?,?,?,?,?,?,?,?)
                        ON CONFLICT(student_id) DO UPDATE SET full_name=excluded.full_name, course=COALESCE(excluded.course,course),
                        edu_form=COALESCE(excluded.edu_form,edu_form), edu_lang=COALESCE(excluded.edu_lang,edu_lang),
+                       gender=COALESCE(excluded.gender,gender), birth_year=COALESCE(excluded.birth_year,birth_year),
                        imported_at=excluded.imported_at""",
-                    (sid, name[:200], course, get(r, "form") or None, get(r, "lang") or None, now()))
+                    (sid, name[:200], course, get(r, "form") or None, get(r, "lang") or None, gender, by, now()))
         if ex:
             updated += 1
         else:
@@ -83,6 +89,17 @@ def import_rows(con, headers, rows, only: str = "", id_prefix: str = "") -> dict
     con.commit()
     return {"added": added, "updated": updated, "skipped": skipped, "filtered": filtered, "groups": len(groups),
             "used_columns": [headers[i] for k, i in sorted(m.items(), key=lambda x: x[1]) if k != "region"]}
+
+
+def gender_of(v: str):
+    s = _n(v)
+    if not s:
+        return None
+    if s.startswith(("ay", "q", "f", "ж", "аё", "қ")) or s in ("female", "w"):
+        return "ayol"
+    if s.startswith(("er", "o", "m", "м", "эр", "ў")) or s == "male":
+        return "erkak"
+    return None
 
 
 _CYR = str.maketrans("АВЕКМНОРСТХаеокмнорстхИДЛПУФБЗи", "ABEKMHOPCTXaeokmhopctxIDLPUFBZi")

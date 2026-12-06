@@ -459,3 +459,69 @@ table.t td.num,table.t th.num{white-space:nowrap}
 .tv-idx{text-align:center}.tv-idx .big{font-size:2.4em;font-weight:800;line-height:1}
 @media print{.side,.top,.btn{display:none!important}}
 .tv-hero .sub{color:rgba(255,255,255,.82)!important}
+
+/* --- rol rejimi (super admin) --- */
+.actbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 22px;background:linear-gradient(90deg,#eef2ff,#f5f3ff);border-bottom:1px solid var(--line);font-size:13px}
+.actbar.on{background:linear-gradient(90deg,#fef3c7,#fde68a);color:#78350f}
+.act-chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer;font-weight:600}
+.act-chip:hover{border-color:var(--pri2)}.act-chip.on{background:var(--pri2,#2563eb);color:#fff;border-color:transparent}
+.act-chip.back{background:#0b1f4b;color:#fff;border-color:transparent}
+.act-hint{font-size:12px}
+[data-theme=dark] .actbar{background:linear-gradient(90deg,#1e1b4b,#312e81)}[data-theme=dark] .actbar.on{background:linear-gradient(90deg,#78350f,#92400e);color:#fff}
+@media(max-width:760px){.act-hint{display:none}.actbar{padding:8px 12px}}
+
+/* --- so‘rovnoma: yangi savol turlari --- */
+.sv-tips{background:var(--surface2);border:1px dashed var(--line);border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:13px}.sv-tips ol{margin:6px 0 0;padding-left:18px}
+.sv-goal{margin:6px 0;padding:8px 12px;border-radius:10px;background:rgba(37,99,235,.07);font-size:13.5px}
+.sv-hint{font-size:12.5px;color:var(--ink2);margin:-4px 0 8px}
+.sv-imgp img,.sv-thumb{display:block;max-width:220px;max-height:140px;border-radius:8px;border:1px solid var(--line);margin:6px 0}
+.chip.ok{background:#dcfce7;color:#166534}
+.sv-stars{display:inline-flex;flex-direction:row-reverse;gap:4px}
+.sv-stars input{position:absolute;opacity:0;pointer-events:none}
+.sv-stars label{font-size:34px;line-height:1;color:#cbd5e1;cursor:pointer;transition:transform .1s}
+.sv-stars label:hover,.sv-stars label:hover~label,.sv-stars input:checked~label{color:#f59e0b}
+.sv-stars label:hover{transform:scale(1.12)}
+.sv-react{display:flex;flex-wrap:wrap;gap:8px}
+.sv-rc{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--line);border-radius:14px;padding:8px 12px;cursor:pointer;min-width:74px;background:var(--surface)}
+.sv-rc input{position:absolute;opacity:0;pointer-events:none}.sv-rc .e{font-size:30px}.sv-rc .w{font-size:11.5px;color:var(--ink2)}
+.sv-rc:has(input:checked){border-color:var(--pri2,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.18);background:rgba(37,99,235,.06)}
+.sv-mx td,.sv-mx th{text-align:center}.sv-mx td:first-child{text-align:left}
+.sv-prog{height:8px;border-radius:4px;background:var(--line);margin-top:10px;overflow:hidden}.sv-prog i{display:block;height:100%;width:0;background:var(--pri2,#2563eb);transition:width .3s}
+.sv-win{margin-top:8px;font-size:13.5px}.sv-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sv-ovt td{vertical-align:top}
+
+/* --- QR blok --- */
+.qr-block{display:flex;gap:16px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface);break-inside:avoid}
+.qr-block .qr-img svg{display:block;border-radius:6px}.qr-tx{display:flex;flex-direction:column;gap:3px;font-size:13px}.mono{font-family:ui-monospace,Consolas,monospace}
+
+/* --- so‘rovnoma hisoboti (PDF) --- */
+.report{display:flex;flex-direction:column;gap:14px}
+.rp-hero{border-radius:18px;padding:22px 24px;color:#fff;background:linear-gradient(120deg,#0b1f4b,#1d4ed8 70%,#3b82f6)}
+.rp-hero h2{margin:6px 0 8px;font-size:24px}.rp-eb{text-transform:uppercase;letter-spacing:.08em;font-size:11.5px;opacity:.8}
+.rp-goal{background:rgba(255,255,255,.12);border-radius:10px;padding:8px 12px;font-size:14px}
+.rp-meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12.5px;opacity:.92}
+.rp-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.rp-kpi{border-radius:14px;padding:12px;background:#dbeafe;color:#0b1f4b;display:flex;flex-direction:column;gap:2px}
+.rp-kpi b{font-size:22px}.rp-kpi span{font-size:12px;font-weight:600}.rp-kpi small{font-size:11px;opacity:.75}
+.rp-kpi.c2{background:#dcfce7}.rp-kpi.c3{background:#fef3c7}.rp-kpi.c4{background:#fce7f3}.rp-kpi.c5{background:#ede9fe}
+.rp-sec{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 18px;break-inside:avoid-page}
+.rp-sec h3{margin:0 0 10px}.rp-list li{margin:5px 0;line-height:1.45}
+.rp-dims{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.rp-dim h4{margin:0 0 6px}
+.rp-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rp-q{padding:10px 0;border-bottom:1px solid var(--line);break-inside:avoid}.rp-q:last-child{border-bottom:0}
+.rp-words{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}.rp-words small{color:var(--ink2)}
+[data-theme=dark] .rp-kpi{color:#0b1f4b}
+@media(max-width:900px){.rp-kpis{grid-template-columns:repeat(3,1fr)}.rp-two{grid-template-columns:1fr}}
+@media print{.actbar,.tabs,.no-print,#ftizoh{display:none!important}.rp-hero,.rp-kpi{-webkit-print-color-adjust:exact;print-color-adjust:exact}.rp-kpis{grid-template-columns:repeat(6,1fr)}.rp-sec{border-color:#ddd}@page{size:A4;margin:12mm}}
+
+/* --- tekshiruv sahifasi --- */
+.verify-page{min-height:100vh;display:grid;place-items:start center;padding:28px 14px;background:linear-gradient(160deg,#eef2ff,#f8fafc)}
+.vp-card{width:min(860px,100%);background:var(--surface,#fff);border-radius:20px;box-shadow:0 20px 50px rgba(11,31,75,.12);padding:22px 24px}
+.vp-brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}.vp-brand small{display:block;color:var(--ink2);font-size:12px}
+.vp-status{display:flex;gap:12px;align-items:center;border-radius:14px;padding:12px 14px;font-weight:600}
+.vp-status span{font-size:24px}.vp-status.ok{background:#dcfce7;color:#166534}.vp-status.bad{background:#fee2e2;color:#991b1b}.vp-status.warn{background:#fef3c7;color:#92400e}
+.vp-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.vp-meta div{background:var(--surface2,#f8fafc);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}.vp-meta span{font-size:11.5px;color:var(--ink2)}
+.vp-sum th{width:40%;text-align:left}
+[data-theme=dark] .verify-page{background:#0b0f19}
+.vp-brand .logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;font-weight:800}

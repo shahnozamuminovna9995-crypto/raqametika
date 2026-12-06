@@ -16,7 +16,14 @@ import statistics
 import zipfile
 from xml.etree import ElementTree as ET
 
-TYPES = ("single", "multi", "scale", "yesno", "text")
+TYPES = ("single", "multi", "scale", "yesno", "text", "rating", "reaction", "vote", "quiz", "matrix", "file", "number")
+SCORED = ("scale", "yesno", "rating", "reaction", "quiz", "matrix")  # indeksga kiradigan (0–100) turlar
+CHOICE = ("single", "yesno", "scale", "rating", "reaction", "vote", "quiz")  # bitta variant tanlanadigan turlar
+RATING5 = ["1", "2", "3", "4", "5"]
+REACTIONS = ["😡 Juda yomon", "🙁 Yomon", "😐 O‘rtacha", "🙂 Yaxshi", "😍 A’lo"]
+FILE_KINDS = {"any": "Har qanday (Word, PDF, rasm)", "doc": "Word hujjat", "pdf": "PDF", "image": "Rasm (foto)"}
+FILE_MIME = {"doc": ("application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+             "pdf": ("application/pdf",), "image": ("image/jpeg", "image/png", "image/webp", "image/gif")}
 SWOT = ("ichki", "tashqi", "S", "W", "O", "T")
 SCALE5 = ["Mutlaqo qo‘shilmayman", "Qo‘shilmayman", "Betaraf", "Qo‘shilaman", "To‘liq qo‘shilaman"]
 YESNO = ["Ha", "Yo‘q"]
@@ -25,16 +32,25 @@ TYPE_WORDS = {
     "multi": ("multi", "kop", "ko‘p", "ko'p", "bir nechta", "checkbox", "несколько"),
     "scale": ("scale", "shkala", "likert", "baho", "1-5", "шкала"),
     "yesno": ("yesno", "ha/yoq", "ha/yo‘q", "ha-yoq", "да/нет"),
-    "text": ("text", "matn", "ochiq", "erkin", "izoh", "текст"),
+    "text": ("text", "matn", "ochiq", "erkin", "izoh", "yozma", "текст"),
+    "rating": ("rating", "reyting", "yulduz", "рейтинг"),
+    "reaction": ("reaction", "reaksiya", "emoji", "смайл", "реакция"),
+    "vote": ("vote", "ovoz", "saylov", "голос"),
+    "quiz": ("quiz", "test", "тест", "викторина"),
+    "matrix": ("matrix", "jadval", "matritsa", "таблица", "матрица"),
+    "file": ("file", "fayl", "hujjat", "rasm", "foto", "файл"),
+    "number": ("number", "son", "raqam", "число"),
 }
 
 
 def norm_type(v: str, has_options: bool) -> str:
     s = str(v or "").strip().lower()
+    best, blen = None, 0
     for t, words in TYPE_WORDS.items():
-        if s and any(s == w or s.startswith(w) for w in words):
-            return t
-    return "single" if has_options else "scale"
+        for w in words:
+            if s and (s == w or s.startswith(w)) and len(w) > blen:
+                best, blen = t, len(w)
+    return best or ("single" if has_options else "scale")
 
 
 def norm_swot(v: str):
@@ -61,15 +77,52 @@ def clean_question(q: dict) -> dict:
         raise ValueError("Savol matni bo‘sh")
     opts = [str(o).strip() for o in (q.get("options") or []) if str(o).strip()]
     t = q.get("type") if q.get("type") in TYPES else norm_type(q.get("type"), bool(opts))
-    if t in ("single", "multi") and len(opts) < 2:
+    ex = q.get("extra") if isinstance(q.get("extra"), dict) else {}
+    extra = {}
+    if isinstance(ex.get("image"), str) and ex["image"].startswith("data:image/"):
+        if len(ex["image"]) > 2_000_000:
+            raise ValueError(f"«{text[:40]}»: rasm hajmi 1,5 MB dan oshmasligi kerak")
+        extra["image"] = ex["image"]
+    if t == "quiz":  # to‘g‘ri javob: extra.correct yoki variant oxirida [+] / (to‘g‘ri)
+        corr = ex.get("correct")
+        clean = []
+        for i, o in enumerate(opts):
+            m = re.search(r"\s*(\[\+\]|\(to.g.ri\)|\(\+\))\s*$", o, re.I)
+            if m:
+                corr = i if corr is None else corr
+                o = o[:m.start()].strip()
+            clean.append(o)
+        opts = clean
+        if not isinstance(corr, int) or not 0 <= corr < len(opts):
+            raise ValueError(f"«{text[:40]}»: test savolida to‘g‘ri javobni belgilang")
+        extra["correct"] = corr
+    if t == "matrix":
+        rows = [str(r).strip()[:200] for r in (ex.get("rows") or []) if str(r).strip()][:20]
+        if len(rows) < 2:
+            raise ValueError(f"«{text[:40]}»: jadvalli savolda kamida 2 ta qator kerak")
+        extra["rows"] = rows
+    if t == "file":
+        extra["accept"] = ex.get("accept") if ex.get("accept") in FILE_KINDS else "any"
+    if t == "number":
+        for k in ("min", "max"):
+            try:
+                if ex.get(k) not in (None, ""):
+                    extra[k] = float(ex[k])
+            except (TypeError, ValueError):
+                pass
+    if t in ("single", "multi", "vote", "quiz") and len(opts) < 2:
         raise ValueError(f"«{text[:40]}»: kamida 2 ta variant kerak")
-    if t == "scale":
+    if t in ("scale", "matrix"):
         opts = opts if len(opts) in (3, 4, 5, 7, 10) else SCALE5
+    if t == "rating":
+        opts = RATING5
+    if t == "reaction":
+        opts = REACTIONS
     if t == "yesno":
         opts = YESNO
-    if t == "text":
+    if t in ("text", "file", "number"):
         opts = []
-    return {"text": text[:1000], "type": t, "options": [o[:300] for o in opts[:20]],
+    return {"text": text[:1000], "type": t, "options": [o[:300] for o in opts[:20]], "extra": extra,
             "required": 1 if q.get("required", True) not in (0, False, "0", "yo‘q", "yoq", "no") else 0,
             "swot": norm_swot(q.get("swot")) if q.get("swot") not in SWOT else q.get("swot"),
             "section": (str(q.get("section") or "").strip()[:120] or None)}
@@ -92,6 +145,7 @@ def _decode(data: bytes) -> str:
 
 
 Q_START = re.compile(r"^\s*(\d{1,3})\s*[.)]\s*(.+)$")
+ROW = re.compile(r"^\s*(?:qator|row|строка)\s*:\s*(.+)$", re.I)
 OPT = re.compile(r"^\s*(?:[-–•*]|[a-zA-Zа-яА-Я]\s*[).]|\d{1,2}\s*\))\s*(.+)$")
 TAG = re.compile(r"\[([^\]]+)\]")
 SECTION = re.compile(r"^\s*(?:#+|bo‘lim:|bo'lim:|blok:|раздел:)\s*(.+)$", re.I)
@@ -105,7 +159,8 @@ def parse_text(lines: list[str]) -> tuple[list[dict], list[str]]:
            a) Variant
            b) Variant
         3. Fikringiz [matn]
-    Teglar: [bitta] [ko‘p] [shkala] [ha/yo‘q] [matn], SWOT: [ichki] [tashqi] [S] [W] [O] [T], [ixtiyoriy]."""
+    Teglar: [bitta] [ko‘p] [shkala] [ha/yo‘q] [matn] [reyting] [reaksiya] [ovoz] [test] [jadval] [fayl] [son].
+    Test savolida to‘g‘ri variant oxiriga [+] qo‘yiladi; jadvalli savol qatorlari «qator: …» ko‘rinishida. SWOT: [ichki] [tashqi] [S] [W] [O] [T], [ixtiyoriy]."""
     out, errs, cur, section = [], [], None, None
 
     def flush():
@@ -130,7 +185,7 @@ def parse_text(lines: list[str]) -> tuple[list[dict], list[str]]:
             body = m.group(2)
             tags = [x.strip() for x in TAG.findall(body)]
             text = TAG.sub("", body).strip()
-            cur = {"text": text, "options": [], "type": None, "swot": None, "required": True, "section": section}
+            cur = {"text": text, "options": [], "type": None, "swot": None, "required": True, "section": section, "extra": {"rows": []}}
             for tg in tags:
                 low = tg.lower()
                 if low in ("ixtiyoriy", "majburiy emas", "optional"):
@@ -139,6 +194,10 @@ def parse_text(lines: list[str]) -> tuple[list[dict], list[str]]:
                     cur["swot"] = norm_swot(tg)
                 else:
                     cur["type"] = norm_type(tg, False)
+            continue
+        m = ROW.match(line)
+        if cur is not None and m:
+            cur["extra"]["rows"].append(m.group(1).strip())
             continue
         m = OPT.match(line)
         if cur is not None and m:
@@ -397,8 +456,31 @@ def validate_answers(questions: list, answers: dict, final: bool = True) -> dict
     for q in questions:
         a = answers.get(str(q["id"]))
         opts = q["options"]
-        if q["type"] in ("single", "yesno", "scale"):
-            if isinstance(a, int) and 0 <= a < len(opts):
+        ex = q.get("extra") or {}
+        if q["type"] in CHOICE:
+            if isinstance(a, int) and not isinstance(a, bool) and 0 <= a < len(opts):
+                out[str(q["id"])] = a
+        elif q["type"] == "matrix":
+            rows = ex.get("rows") or []
+            if isinstance(a, list):
+                v = [x if isinstance(x, int) and 0 <= x < len(opts) else None for x in a[:len(rows)]]
+                v += [None] * (len(rows) - len(v))
+                if any(x is not None for x in v):
+                    if final and q["required"] and None in v:
+                        raise ValueError(f"Jadvalning barcha qatorlariga javob bering: «{q['text'][:60]}»")
+                    out[str(q["id"])] = v
+        elif q["type"] == "number":
+            try:
+                if a not in (None, ""):
+                    x = float(a)
+                    if ("min" in ex and x < ex["min"]) or ("max" in ex and x > ex["max"]):
+                        raise ValueError(f"«{q['text'][:60]}»: son {ex.get('min', '…')}–{ex.get('max', '…')} oralig‘ida bo‘lishi kerak")
+                    out[str(q["id"])] = int(x) if x.is_integer() else round(x, 4)
+            except (TypeError, ValueError) as e:
+                if "oralig" in str(e):
+                    raise
+        elif q["type"] == "file":
+            if isinstance(a, int) and not isinstance(a, bool) and a > 0:
                 out[str(q["id"])] = a
         elif q["type"] == "multi":
             if isinstance(a, list):
@@ -424,9 +506,16 @@ def q_score(q, values) -> float | None:
     """0–100 shkalada savol bahosi: shkala – (o‘rtacha−1)/(k−1); ha/yo‘q – «Ha» ulushi."""
     if not values:
         return None
-    if q["type"] == "scale":
+    if q["type"] in ("scale", "rating", "reaction"):
         k = len(q["options"])
         return round((statistics.mean(values) / (k - 1)) * 100, 1) if k > 1 else None
+    if q["type"] == "quiz":
+        c = (q.get("extra") or {}).get("correct")
+        return round(100 * sum(1 for v in values if v == c) / len(values), 1)
+    if q["type"] == "matrix":
+        k = len(q["options"])
+        flat = [x for v in values for x in v if x is not None]
+        return round((statistics.mean(flat) / (k - 1)) * 100, 1) if flat and k > 1 else None
     if q["type"] == "yesno":
         return round(100 * sum(1 for v in values if v == 0) / len(values), 1)
     return None
@@ -440,13 +529,18 @@ def analyze(questions: list, responses: list, min_n: int = 5, by: str | None = N
         vals = [r["answers"][key] for r in responses if key in r["answers"]]
         item = {"id": q["id"], "text": q["text"], "type": q["type"], "options": q["options"], "swot": q["swot"],
                 "section": q["section"], "n": len(vals)}
-        if q["type"] in ("single", "yesno", "scale"):
+        item["extra"] = {k: v for k, v in (q.get("extra") or {}).items() if k != "image"}
+        if q["type"] in CHOICE:
             cnt = [0] * len(q["options"])
             for v in vals:
-                cnt[v] += 1
+                if 0 <= v < len(cnt):
+                    cnt[v] += 1
             item["counts"] = cnt
             item["pct"] = [round(100 * c / len(vals), 1) if vals else 0 for c in cnt]
-            if q["type"] == "scale" and vals:
+            if q["type"] == "vote" and vals:
+                top = max(cnt)
+                item["winner"] = [q["options"][i] for i, c in enumerate(cnt) if c == top]
+            if q["type"] in ("scale", "rating", "reaction") and vals:
                 item["mean"] = round(statistics.mean(v + 1 for v in vals), 2)
                 item["sd"] = round(statistics.pstdev(v + 1 for v in vals), 2)
             item["score"] = q_score(q, vals)
@@ -458,6 +552,27 @@ def analyze(questions: list, responses: list, min_n: int = 5, by: str | None = N
                     cnt[x] += 1
             item["counts"] = cnt
             item["pct"] = [round(100 * c / len(vals), 1) if vals else 0 for c in cnt]
+        elif q["type"] == "matrix":
+            rows = (q.get("extra") or {}).get("rows") or []
+            k = len(q["options"])
+            item["rows"] = []
+            for ri, rn in enumerate(rows):
+                rv = [v[ri] for v in vals if ri < len(v) and v[ri] is not None]
+                cnt = [0] * k
+                for x in rv:
+                    cnt[x] += 1
+                sc = round(statistics.mean(rv) / (k - 1) * 100, 1) if rv and k > 1 else None
+                item["rows"].append({"text": rn, "n": len(rv), "counts": cnt, "pct": [round(100 * c / len(rv), 1) if rv else 0 for c in cnt],
+                                     "mean": round(statistics.mean(x + 1 for x in rv), 2) if rv else None, "score": sc, "level": level(sc)})
+            item["score"] = q_score(q, vals)
+            item["level"] = level(item["score"])
+        elif q["type"] == "number":
+            nums = [float(v) for v in vals]
+            if nums:
+                item.update(mean=round(statistics.mean(nums), 2), median=round(statistics.median(nums), 2), min=min(nums), max=max(nums),
+                            sd=round(statistics.pstdev(nums), 2))
+        elif q["type"] == "file":
+            item["files"] = vals[:500]
         else:
             item["texts"] = vals[:500]
         res.append(item)

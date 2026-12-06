@@ -26,6 +26,8 @@ try:  # rahbariyat hisoblari faqat o‘rnatilgan nusxada (ochiq repoda yo‘q)
 except ImportError:
     RH = None
 from . import tavsiya as TV
+from . import hujjat as HJ
+from . import sorov_hisobot as SH
 from . import fantest as FT, roster as RS, sorovnoma as SV, jadval as JD, xodimlar as XD, i18n as L, rei as R, reports as REP, security as SEC, stats as S
 from fastapi.exceptions import HTTPException as _HE
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -218,8 +220,13 @@ def logout(request: Request, response: Response, con=Depends(get_con)):
 
 
 @app.get("/api/me", tags=["Autentifikatsiya"])
-def me(u=Depends(current_user), con=Depends(get_con)):
+def me(request: Request, u=Depends(current_user), con=Depends(get_con)):
     out = {"id": u["id"], "login": u["login"], "role": u["role"], "full_name": u["full_name"]}
+    org = SEC.session_origin(con, request.cookies.get(COOKIE))
+    if org:
+        out["acting"] = {"name": org["full_name"] or org["login"], "role": u["role"]}
+    if u["role"] == "admin" or org:
+        out["can_act"] = ["talaba", "oqituvchi", "rahbariyat"]
     if u["role"] == "talaba":
         out["consent"] = A.consent_map(con).get(u["student_id"], False) if u["student_id"] else False
         out["linked"] = bool(u["student_id"])
@@ -227,6 +234,57 @@ def me(u=Depends(current_user), con=Depends(get_con)):
         out["groups"] = [dict(r) for r in con.execute(
             "SELECT g.id,g.name FROM teacher_groups t JOIN groups_ g ON g.id=t.group_id WHERE t.user_id=? ORDER BY g.name", (u["id"],))]
     return out
+
+
+SANDBOX = {"talaba": "Talaba rejimi", "oqituvchi": "O‘qituvchi rejimi", "rahbariyat": "Rahbariyat rejimi"}
+
+
+def _sandbox(con, admin, r: str):
+    """Super adminning doimiy rol hisobi (har rol uchun bittadan). Talaba va o‘qituvchi «SUPER ADMIN» guruhiga biriktiriladi,
+    shunda super admin test topshirish, so‘rovnomadan o‘tish va so‘rovnoma yuborishni har bir rol ko‘zi bilan bajaradi."""
+    u = con.execute("SELECT * FROM users WHERE sandbox_of=? AND role=?", (admin["id"], r)).fetchone()
+    gname = "SUPER ADMIN (rol rejimi)"
+    g = con.execute("SELECT id FROM groups_ WHERE name=?", (gname,)).fetchone()
+    gid = g["id"] if g else con.execute("INSERT INTO groups_(name,direction,course) VALUES(?,?,?)", (gname, "Rol rejimi", 1)).lastrowid
+    if not u:
+        name = f"{SANDBOX[r]} ({admin['full_name'] or admin['login']})"
+        sid = importer.ensure_student(con, f"sinov-{admin['id']}", gid) if r == "talaba" else None
+        if sid:
+            con.execute("INSERT OR IGNORE INTO roster(student_id,full_name,course,imported_at) VALUES(?,?,?,?)", (sid, name, 1, db.now()))
+        uid = con.execute("""INSERT INTO users(login,password_hash,role,full_name,student_id,active,created_at,sandbox_of)
+                             VALUES(?,?,?,?,?,1,?,?)""", (f"sinov_{r}_{admin['id']}", SEC.hash_password(secrets.token_urlsafe(24)), r, name,
+                                                         sid, db.now(), admin["id"])).lastrowid
+        u = con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if r == "oqituvchi":
+        con.execute("INSERT OR IGNORE INTO teacher_groups(user_id,group_id) VALUES(?,?)", (u["id"], gid))
+    con.commit()
+    return u
+
+
+class ActIn(BaseModel):
+    role: str
+
+
+@app.post("/api/auth/act-as", tags=["Autentifikatsiya"])
+def act_as(b: ActIn, request: Request, response: Response, u=Depends(current_user), con=Depends(get_con)):
+    """Super admin bir bosishda talaba, o‘qituvchi yoki rahbariyat rolida ishlaydi; «admin» – super admin rejimiga qaytish."""
+    tok = request.cookies.get(COOKIE)
+    org = SEC.session_origin(con, tok) or (u if u["role"] == "admin" else None)
+    if not org:
+        raise HTTPException(403, "Bu imkoniyat faqat super administrator uchun")
+    if b.role == "admin":
+        target, origin = org, None
+    elif b.role in SANDBOX:
+        for r_ in SANDBOX:  # uchala rol hisobi birga tayyorlanadi: o‘qituvchi rejimida yuborilgan so‘rovnoma talaba rejimiga darhol keladi
+            _sandbox(con, org, r_)
+        target, origin = _sandbox(con, org, b.role), org["id"]
+    else:
+        raise HTTPException(400, "Noto‘g‘ri rol")
+    SEC.end_session(con, tok)
+    new = SEC.new_session(con, target["id"], origin)
+    response.set_cookie(COOKIE, new, httponly=True, samesite="strict", max_age=config.SESSION_HOURS * 3600)
+    SEC.audit(con, org, "rol_rejimi", {"rol": b.role}, ip(request))
+    return {"ok": True, "role": target["role"]}
 
 
 class PwIn(BaseModel):
@@ -622,6 +680,12 @@ def _report_blocks(con, u, p):
             ("Kurs", A.aggregate(recs, "course", "course", mn))]
 
 
+def _stamp(con, u, request, data: bytes, kind, ref, title, summary, head=None, rows=None) -> bytes:
+    """Excel hujjatiga QR tekshiruv varag‘ini qo‘shadi (asl ma’lumotlar nusxasi doc_verify jadvalida saqlanadi)."""
+    rec = HJ.issue(con, u, kind, ref, title, summary, head, rows)
+    return HJ.stamp_xlsx(data, rec, request.query_params.get("base") or "")
+
+
 @app.get("/api/reports/{fmt}", tags=["Hisobotlar"])
 def report(fmt: str, request: Request, period_id: Optional[int] = None,
            u=Depends(role("oqituvchi", "rahbariyat", "admin")), con=Depends(get_con), lang: str = Depends(get_lang)):
@@ -665,8 +729,10 @@ def report(fmt: str, request: Request, period_id: Optional[int] = None,
     inds = L.indicators(lang)
     sheets.append((RT["s_ind"], [RT["ind_cols"]] +
                    [[i["code"], f"I{i['k']}", i["source"], i["vmin"], i["vmax"], RT["yes"] if i["reverse"] else RT["no"], i["title"], i["purpose"]] for i in inds]))
-    return Response(REP.to_xlsx(meta_, sheets),
-                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    data = _stamp(con, u, request, REP.to_xlsx(meta_, sheets), "report", p["id"], f"{RT['title']} – {p['name']}",
+                  [["Muassasa", db.get_setting(con, "institution")], ["O‘lchov davri", p["name"]], ["Ma’lumot turi", "sintetik (demo)" if demo_ else "haqiqiy"],
+                   ["Qatorlar", len(rows) - 1]], rows[0] if rows else None, rows[1:] if rows else None)
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename={fname}.xlsx"})
 
 
@@ -1655,8 +1721,13 @@ def tests_export(bid: int, request: Request, fmt: str = "xlsx", u=Depends(role(*
              T["by"]: u["full_name"] or u["login"], "_info_last": True}
     if is_demo(con):
         meta_["_warn"] = RTXT[lang]["warn"]
-    return Response(REP.to_xlsx(meta_, [(T["s1"], rows), (T["s2"], groups), (T["s3"], items)]),
-                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    st = d["students"]
+    sc = [r["score"] for r in st if r["score"] is not None]
+    data = _stamp(con, u, request, REP.to_xlsx(meta_, [(T["s1"], rows), (T["s2"], groups), (T["s3"], items)]), "test_results", bid, exam,
+                  [["Test", b["title"]], ["Fan", b["subject"] or "—"], ["Talabalar", len(st)],
+                   ["O‘rtacha natija, %", round(sum(sc) / len(sc), 1) if sc else "—"], ["O‘tganlar", sum(1 for r in st if r["passed"])]],
+                  rows[0], rows[1:])
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename={fname}.xlsx"})
 
 
@@ -1979,9 +2050,18 @@ def tests_qaydnoma(bid: int, request: Request, group: str = "", fmt: str = "json
     if fmt != "xlsx":
         raise HTTPException(404, "Format: csv yoki xlsx")
     SEC.audit(con, u, "qaydnoma_yuklandi", {"test": q["bank"]["title"], "guruh": group or "*"}, ip(request))
-    return Response(_qaydnoma_xlsx(q, QD_TXT[lang], FT_TXT[lang]),
-                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    data = _stamp(con, u, request, _qaydnoma_xlsx(q, QD_TXT[lang], FT_TXT[lang]), "qaydnoma", f"{bid}:{group}", *_qd_snapshot(q))
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename=qaydnoma_{bid}.xlsx"})
+
+
+def _qd_snapshot(q):
+    b, st = q["bank"], q["students"]
+    title = f"Qaydnoma: {b['title']}" + (f" – {q['group']}" if q["group"] else "")
+    summary = [["Test", b["title"]], ["Fan", b.get("subject") or "—"], ["Guruh", q["group"] or "barcha"], ["Talabalar", len(st)],
+               ["O‘tganlar", sum(1 for r in st if r.get("passed"))], ["Kelmaganlar", len(q.get("absent") or [])]]
+    rows = [[i, r["name"], r.get("group") or "", r.get("ball"), r.get("score"), r.get("mark"), (r.get("finished") or "")[:16]] for i, r in enumerate(st, 1)]
+    return title, summary, ["№", "F.I.Sh.", "Guruh", "Ball", "Foiz", "Baho", "Sana"], rows
 
 
 def _qaydnoma_xlsx(q, T, F) -> bytes:
@@ -2154,7 +2234,10 @@ def admin_test_stats(request: Request, fmt: str = "json", u=Depends(admin_dep), 
                                           b["students"], b["avg"], b["pass"]] for b in d["banks"]]),
               (T["s4"], [T["mcols"]] + [[m["month"], m["attempts"], m["avg"]] for m in d["months"]])]
     meta_ = {"_title": T["title"], "_info_last": True, T["k"]["banks"]: d["total"]["banks"]}
-    return Response(REP.to_xlsx(meta_, sheets), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    data = _stamp(con, u, request, REP.to_xlsx(meta_, sheets), "test_stats", None, T["title"],
+                  [[ST_TXT["uz"]["k"][k], v if v is not None else "—"] for k, v in d["total"].items()],
+                  T["bcols"], [r[0:] for r in sheets[2][1][1:]])
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": "attachment; filename=statistika.xlsx"})
 
 
@@ -2267,11 +2350,27 @@ def roster_list(group: str = "", q: str = "", u=Depends(role("rahbariyat", "admi
 SURVEY_EDITORS = ("rahbariyat", "admin", "oqituvchi")
 
 
+def _creator_role(s):
+    return s["creator_role"] or "admin"
+
+
+def _survey_visible(u, s) -> bool:
+    """Kim ko‘radi: o‘qituvchi yaratgan – o‘qituvchi o‘zi, rahbariyat va super admin; rahbariyat yaratgan – rahbariyat va
+    super admin; super admin (admin) yaratgan – faqat super admin."""
+    if u["role"] == "admin":
+        return True
+    if u["role"] == "rahbariyat":
+        return _creator_role(s) in ("rahbariyat", "oqituvchi")
+    if u["role"] == "oqituvchi":
+        return s["created_by"] == u["id"]
+    return False
+
+
 def _survey(con, sid, u=None):
     s = con.execute("SELECT * FROM surveys WHERE id=?", (sid,)).fetchone()
     if not s or (s["deleted_at"] and (not u or u["role"] != "admin")):
         raise HTTPException(404, "So‘rovnoma topilmadi")
-    if u and u["role"] == "oqituvchi" and s["created_by"] != u["id"]:
+    if u and not _survey_visible(u, s):
         raise HTTPException(404, "So‘rovnoma topilmadi")
     return s
 
@@ -2281,6 +2380,7 @@ def _sq(con, sid):
     for r in con.execute("SELECT * FROM survey_questions WHERE survey_id=? ORDER BY pos, id", (sid,)):
         d = dict(r)
         d["options"] = json.loads(d["options"] or "[]")
+        d["extra"] = json.loads(d.get("extra") or "{}")
         out.append(d)
     return out
 
@@ -2344,28 +2444,24 @@ def surveys_meta(u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
 
 @app.get("/api/surveys", tags=["So‘rovnomalar"])
 def surveys_list(u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
-    q = "SELECT * FROM surveys WHERE 1=1"
-    args = []
-    if u["role"] == "oqituvchi":
-        q += " AND created_by=? AND deleted_at IS NULL"
-        args.append(u["id"])
-    elif u["role"] != "admin":
-        q += " AND deleted_at IS NULL"
-    return [_survey_row(con, s) for s in con.execute(q + " ORDER BY id DESC", args)]
+    q = "SELECT * FROM surveys" + ("" if u["role"] == "admin" else " WHERE deleted_at IS NULL")
+    return [_survey_row(con, s) for s in con.execute(q + " ORDER BY id DESC") if _survey_visible(u, s)]
 
 
 class SurveyIn(BaseModel):
     title: str = Field(min_length=3, max_length=200)
     description: Optional[str] = Field(default=None, max_length=2000)
+    goal: Optional[str] = Field(default=None, max_length=1000)
     anonymous: bool = False
+    ask_demo: bool = False
     template: Optional[str] = None
 
 
 @app.post("/api/surveys", tags=["So‘rovnomalar"])
 def survey_create(b: SurveyIn, request: Request, u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
-    cur = con.execute("""INSERT INTO surveys(title,description,anonymous,created_by,created_by_name,created_at)
-                         VALUES(?,?,?,?,?,?)""", (b.title.strip(), (b.description or "").strip() or None, int(b.anonymous),
-                                                 u["id"], u["full_name"] or u["login"], db.now()))
+    cur = con.execute("""INSERT INTO surveys(title,description,goal,anonymous,ask_demo,created_by,created_by_name,creator_role,created_at)
+                         VALUES(?,?,?,?,?,?,?,?,?)""", (b.title.strip(), (b.description or "").strip() or None, (b.goal or "").strip() or None,
+                                                       int(b.anonymous), int(b.ask_demo), u["id"], u["full_name"] or u["login"], u["role"], db.now()))
     sid = cur.lastrowid
     tpl = SV.TEMPLATES.get(b.template or "")
     if tpl:
@@ -2379,9 +2475,9 @@ def survey_create(b: SurveyIn, request: Request, u=Depends(role(*SURVEY_EDITORS)
 def _add_q(con, sid, q, pos=None):
     if pos is None:
         pos = con.execute("SELECT COALESCE(MAX(pos),-1)+1 p FROM survey_questions WHERE survey_id=?", (sid,)).fetchone()["p"]
-    return con.execute("""INSERT INTO survey_questions(survey_id,pos,type,text,options,required,swot,section)
-                          VALUES(?,?,?,?,?,?,?,?)""", (sid, pos, q["type"], q["text"], SV.dumps(q["options"]),
-                                                     q["required"], q["swot"], q["section"])).lastrowid
+    return con.execute("""INSERT INTO survey_questions(survey_id,pos,type,text,options,required,swot,section,extra)
+                          VALUES(?,?,?,?,?,?,?,?,?)""", (sid, pos, q["type"], q["text"], SV.dumps(q["options"]),
+                                                       q["required"], q["swot"], q["section"], SV.dumps(q.get("extra") or {}))).lastrowid
 
 
 @app.get("/api/surveys/{sid}", tags=["So‘rovnomalar"])
@@ -2395,6 +2491,9 @@ def survey_get(sid: int, u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con))
 class SurveyPatch(BaseModel):
     title: Optional[str] = Field(default=None, max_length=200)
     description: Optional[str] = Field(default=None, max_length=2000)
+    goal: Optional[str] = Field(default=None, max_length=1000)
+    ask_demo: Optional[bool] = None
+    show_votes: Optional[bool] = None
     anonymous: Optional[bool] = None
     status: Optional[str] = None
     opens_at: Optional[str] = None
@@ -2421,6 +2520,11 @@ def survey_patch(sid: int, b: SurveyPatch, request: Request, u=Depends(role(*SUR
         sets["title"] = b.title.strip()
     if b.description is not None:
         sets["description"] = b.description.strip() or None
+    if b.goal is not None:
+        sets["goal"] = b.goal.strip() or None
+    for k in ("ask_demo", "show_votes"):
+        if getattr(b, k) is not None:
+            sets[k] = int(getattr(b, k))
     if b.anonymous is not None:
         if con.execute("SELECT 1 FROM survey_responses WHERE survey_id=?", (sid,)).fetchone() and bool(b.anonymous) != bool(s["anonymous"]):
             raise HTTPException(400, "Javoblar kelgandan keyin anonimlik rejimini o‘zgartirib bo‘lmaydi")
@@ -2466,6 +2570,7 @@ class SQIn(BaseModel):
     required: bool = True
     swot: Optional[str] = None
     section: Optional[str] = Field(default=None, max_length=120)
+    extra: Optional[dict] = None
 
 
 def _no_answers_yet(con, sid):
@@ -2494,8 +2599,8 @@ def survey_edit_q(sid: int, qid: int, b: SQIn, u=Depends(role(*SURVEY_EDITORS)),
         q = SV.clean_question(b.model_dump() if hasattr(b, "model_dump") else b.dict())
     except ValueError as e:
         raise HTTPException(400, str(e))
-    con.execute("UPDATE survey_questions SET type=?, text=?, options=?, required=?, swot=?, section=? WHERE id=? AND survey_id=?",
-                (q["type"], q["text"], SV.dumps(q["options"]), q["required"], q["swot"], q["section"], qid, sid))
+    con.execute("UPDATE survey_questions SET type=?, text=?, options=?, required=?, swot=?, section=?, extra=? WHERE id=? AND survey_id=?",
+                (q["type"], q["text"], SV.dumps(q["options"]), q["required"], q["swot"], q["section"], SV.dumps(q.get("extra") or {}), qid, sid))
     con.commit()
     return {"ok": True}
 
@@ -2548,9 +2653,9 @@ async def survey_import_q(sid: int, request: Request, file: UploadFile = File(..
 @app.post("/api/surveys/{sid}/copy", tags=["So‘rovnomalar"])
 def survey_copy(sid: int, request: Request, u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
     s = _survey(con, sid, u)
-    cur = con.execute("""INSERT INTO surveys(title,description,anonymous,targets,created_by,created_by_name,created_at)
-                         VALUES(?,?,?,?,?,?,?)""", (s["title"] + " (nusxa)", s["description"], s["anonymous"], s["targets"],
-                                                   u["id"], u["full_name"] or u["login"], db.now()))
+    cur = con.execute("""INSERT INTO surveys(title,description,goal,anonymous,ask_demo,targets,created_by,created_by_name,creator_role,created_at)
+                         VALUES(?,?,?,?,?,?,?,?,?,?)""", (s["title"] + " (nusxa)", s["description"], s["goal"], s["anonymous"], s["ask_demo"],
+                                                         s["targets"], u["id"], u["full_name"] or u["login"], u["role"], db.now()))
     for q in _sq(con, sid):
         _add_q(con, cur.lastrowid, q, q["pos"])
     con.commit()
@@ -2562,11 +2667,19 @@ def _responses(con, sid):
     for r in con.execute("SELECT * FROM survey_responses WHERE survey_id=? ORDER BY id", (sid,)):
         out.append({"name": r["name"], "role": r["role"], "group": r["group_name"], "faculty": r["faculty"],
                     "direction": r["direction"], "course": r["course"], "kafedra": r["kafedra"],
+                    "gender": r["gender"], "age": r["age"], "age_band": _age_band(r["age"]),
                     "answers": json.loads(r["answers"]), "at": _local(r["at"]), "source": r["source"]})
     return out
 
 
-BY = {"group": "group", "faculty": "faculty", "direction": "direction", "course": "course", "role": "role", "kafedra": "kafedra"}
+BY = {"group": "group", "faculty": "faculty", "direction": "direction", "course": "course", "role": "role", "kafedra": "kafedra",
+      "gender": "gender", "age": "age_band"}
+
+
+def _age_band(a):
+    if not a:
+        return None
+    return "17–19" if a < 20 else "20–22" if a < 23 else "23–25" if a < 26 else "26–30" if a < 31 else "31+"
 
 
 @app.get("/api/surveys/{sid}/results", tags=["So‘rovnomalar"])
@@ -2598,7 +2711,7 @@ def survey_results(sid: int, by: str = "faculty", u=Depends(role(*SURVEY_EDITORS
 
 
 def _resp_score(qs, ans):
-    sc = [SV.q_score(q, [ans[str(q["id"])]]) for q in qs if str(q["id"]) in ans and q["type"] in ("scale", "yesno")]
+    sc = [SV.q_score(q, [ans[str(q["id"])]]) for q in qs if str(q["id"]) in ans and q["type"] in SV.SCORED]
     sc = [x for x in sc if x is not None]
     return round(sum(sc) / len(sc), 1) if sc else None
 
@@ -2606,10 +2719,11 @@ def _resp_score(qs, ans):
 @app.get("/api/surveys/{sid}/export", tags=["So‘rovnomalar"])
 def survey_export(sid: int, request: Request, by: str = "faculty", u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
     s = _survey(con, sid, u)
-    qs = _sq(con, sid)
-    rs = _responses(con, sid)
-    an = SV.analyze(qs, rs, max(5, A.min_n(con)) if s["anonymous"] else 1, BY.get(by, "faculty"))
-    data = SV.to_xlsx(dict(s), qs, rs, an, SV.swot(an), bool(s["anonymous"]))
+    rp = _survey_report(con, s)
+    qs, rs = rp.pop("questions"), rp.pop("responses")
+    data = SH.to_xlsx(rp, qs, rs, SV.swot(rp["analysis"]), bool(s["anonymous"]), db.get_setting(con, "institution") or "")
+    head, rows = SH.table(rp)
+    data = _stamp(con, u, request, data, "survey", sid, f"So‘rovnoma natijalari: {s['title']}", SH.summary(rp), head, rows)
     SEC.audit(con, u, "sorovnoma_natijasi_yuklab_olindi", {"id": sid}, ip(request))
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename=sorovnoma_{sid}.xlsx"})
@@ -2668,15 +2782,73 @@ def my_survey(sid: int, u=Depends(current_user), con=Depends(get_con)):
     s = _my_survey(con, sid, u)
     p = SV.profile(con, u)
     fac = con.execute("SELECT name FROM faculties WHERE id=?", (p["faculty_id"],)).fetchone() if p["faculty_id"] else None
-    return {"id": s["id"], "title": s["title"], "description": s["description"], "anonymous": bool(s["anonymous"]),
+    dm = _demo_of(con, u)
+    return {"id": s["id"], "title": s["title"], "description": s["description"], "goal": s["goal"], "anonymous": bool(s["anonymous"]),
+            "ask_demo": bool(s["ask_demo"]), "demo": dm,
             "open": _survey_open(s), "done": bool(con.execute("SELECT 1 FROM survey_done WHERE survey_id=? AND user_id=?", (sid, u["id"])).fetchone()),
-            "items": [{k: q[k] for k in ("id", "type", "text", "options", "required", "section")} for q in _sq(con, sid)],
+            "items": [{**{k: q[k] for k in ("id", "type", "text", "options", "required", "section")},
+                       "extra": {k: v for k, v in q["extra"].items() if k != "correct"}} for q in _sq(con, sid)],
             "me": {"name": u["full_name"], "group": p["group"], "direction": p["direction"], "course": p["course"],
                    "faculty": fac["name"] if fac else None, "kafedra": p["kafedra"]}}
 
 
+def _demo_of(con, u):
+    """Jins va yosh: talaba ro‘yxatidan (HEMIS), bo‘lmasa respondent o‘zi kiritadi."""
+    if not u["student_id"]:
+        return {"gender": None, "age": None}
+    r = con.execute("SELECT gender, birth_year FROM roster WHERE student_id=?", (u["student_id"],)).fetchone()
+    if not r:
+        return {"gender": None, "age": None}
+    return {"gender": r["gender"], "age": (_dt.now(_tz.utc).year - r["birth_year"]) if r["birth_year"] else None}
+
+
 class SAnsIn(BaseModel):
     answers: dict
+    gender: Optional[str] = None
+    age: Optional[int] = Field(default=None, ge=10, le=100)
+
+
+class SFileIn(BaseModel):
+    file: str = Field(max_length=7_200_000)
+    fname: Optional[str] = Field(default=None, max_length=200)
+
+
+@app.post("/api/my/surveys/{sid}/file", tags=["So‘rovnomalar"])
+def my_survey_file(sid: int, q: int, b: SFileIn, u=Depends(current_user), con=Depends(get_con)):
+    """Fayl javobi (Word, PDF yoki rasm, 5 MB gacha). Qaytgan raqam javobga yoziladi."""
+    s = _my_survey(con, sid, u)
+    if not _survey_open(s):
+        raise HTTPException(400, "So‘rovnoma yopiq")
+    qq = next((x for x in _sq(con, sid) if x["id"] == q and x["type"] == "file"), None)
+    if not qq:
+        raise HTTPException(404, "Savol topilmadi")
+    m = re.match(r"^data:([\w/.+-]+);base64,(.+)$", b.file, re.S)
+    if not m:
+        raise HTTPException(400, "Fayl o‘qilmadi")
+    mime, data = m.group(1).lower(), m.group(2)
+    kind = qq["extra"].get("accept", "any")
+    allowed = SV.FILE_MIME.get(kind) or sum(SV.FILE_MIME.values(), ())
+    if mime not in allowed:
+        raise HTTPException(400, "Bu savolga faqat quyidagi fayl turi qabul qilinadi: " + SV.FILE_KINDS.get(kind, ""))
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except Exception:
+        raise HTTPException(400, "Fayl buzilgan")
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(400, "Fayl hajmi 5 MB dan oshmasligi kerak")
+    cur = con.execute("INSERT INTO survey_files(survey_id,question_id,user_id,data,mime,fname,size,at) VALUES(?,?,?,?,?,?,?,?)",
+                      (sid, q, u["id"], data, mime, (b.fname or "fayl")[:200], len(raw), db.now()))
+    con.commit()
+    return {"id": cur.lastrowid, "fname": b.fname, "size": len(raw)}
+
+
+@app.get("/api/surveys/{sid}/files/{fid}", tags=["So‘rovnomalar"])
+def survey_file_get(sid: int, fid: int, u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
+    _survey(con, sid, u)
+    f = con.execute("SELECT * FROM survey_files WHERE id=? AND survey_id=?", (fid, sid)).fetchone()
+    if not f:
+        raise HTTPException(404, "Fayl topilmadi")
+    return {"mime": f["mime"], "fname": f["fname"], "data": f["data"]}
 
 
 @app.post("/api/my/surveys/{sid}", tags=["So‘rovnomalar"])
@@ -2688,26 +2860,49 @@ def my_survey_submit(sid: int, b: SAnsIn, request: Request, u=Depends(current_us
         raise HTTPException(400, "So‘rovnoma yopiq")
     if con.execute("SELECT 1 FROM survey_done WHERE survey_id=? AND user_id=?", (sid, u["id"])).fetchone():
         raise HTTPException(400, "Siz bu so‘rovnomadan o‘tgansiz")
+    qs = _sq(con, sid)
     try:
-        ans = SV.validate_answers(_sq(con, sid), {str(k): v for k, v in b.answers.items()})
+        ans = SV.validate_answers(qs, {str(k): v for k, v in b.answers.items()})
     except ValueError as e:
         raise HTTPException(400, str(e))
+    for q in qs:  # fayl javobi shu foydalanuvchi shu savolga yuklagan fayl bo‘lishi shart
+        fid = ans.get(str(q["id"])) if q["type"] == "file" else None
+        if fid and not con.execute("SELECT 1 FROM survey_files WHERE id=? AND survey_id=? AND question_id=? AND user_id=?",
+                                   (fid, sid, q["id"], u["id"])).fetchone():
+            raise HTTPException(400, f"«{q['text'][:50]}»: faylni qayta yuklang")
+    dm = _demo_of(con, u)
+    gender = dm["gender"] or (b.gender if b.gender in ("erkak", "ayol") else None)
+    age = dm["age"] or b.age
+    if s["ask_demo"] and (not gender or not age):
+        raise HTTPException(400, "Jinsingiz va yoshingizni belgilang")
     p = SV.profile(con, u)
     fac = con.execute("SELECT name FROM faculties WHERE id=?", (p["faculty_id"],)).fetchone() if p["faculty_id"] else None
     anon = bool(s["anonymous"])
     con.execute("INSERT INTO survey_done(survey_id,user_id,at) VALUES(?,?,?)", (sid, u["id"], db.now()))
-    con.execute("""INSERT INTO survey_responses(survey_id,user_id,name,role,group_name,faculty,direction,course,kafedra,answers,at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+    con.execute("""INSERT INTO survey_responses(survey_id,user_id,name,role,group_name,faculty,direction,course,kafedra,gender,age,answers,at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (sid, None if anon else u["id"], None if anon else (u["full_name"] or u["login"]), u["role"], p["group"],
-                 fac["name"] if fac else None, p["direction"], p["course"], p["kafedra"], SV.dumps(ans),
+                 fac["name"] if fac else None, p["direction"], p["course"], p["kafedra"], gender, age, SV.dumps(ans),
                  db.now()[:10] + "T00:00:00+00:00" if anon else db.now()))
+    if anon:  # anonim so‘rovnomada fayl ham shaxsga bog‘lanmaydi
+        con.execute("UPDATE survey_files SET user_id=NULL WHERE survey_id=? AND user_id=?", (sid, u["id"]))
     con.commit()
     SEC.audit(con, u, "sorovnomadan_otdi", {"id": sid}, ip(request))
     try:
-        fb = TV.survey_feedback(_sq(con, sid), ans)
+        fb = TV.survey_feedback(qs, ans)
     except Exception:  # tavsiya – qo‘shimcha xizmat, javob saqlanishiga to‘sqinlik qilmaydi
         fb = None
-    return {"ok": True, "feedback": fb}
+    extra = {}
+    quiz = [q for q in qs if q["type"] == "quiz"]
+    if quiz:
+        ok = [{"text": q["text"], "your": q["options"][ans[str(q["id"])]] if str(q["id"]) in ans else None,
+               "correct": q["options"][q["extra"]["correct"]], "ok": ans.get(str(q["id"])) == q["extra"]["correct"]} for q in quiz]
+        extra["quiz"] = {"items": ok, "score": round(100 * sum(x["ok"] for x in ok) / len(ok), 1)}
+    votes = [q for q in qs if q["type"] == "vote"]
+    if votes and s["show_votes"]:
+        an = SV.analyze(votes, _responses(con, sid), 1)
+        extra["votes"] = [{"text": q["text"], "options": q["options"], "counts": q["counts"], "pct": q["pct"], "n": q["n"]} for q in an["questions"]]
+    return {"ok": True, "feedback": fb, **extra}
 
 
 @app.get("/api/my/surveys/{sid}/feedback", tags=["So‘rovnomalar"])
@@ -2731,16 +2926,109 @@ def survey_sample(kind: str, u=Depends(role(*SURVEY_EDITORS))):
 
 @app.get("/api/surveys-overview", tags=["So‘rovnomalar"])
 def surveys_overview(u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
-    """Rahbariyat va admin uchun umumiy statistika: barcha so‘rovnomalar, qamrov va indekslar."""
+    """Statistik jadval: har bir so‘rovnoma maqsadi, muallifi, ishtirokchilar, natija, foydalilik, asosiy xulosa va tavsiya.
+    Super admin barcha so‘rovnomalarni, rahbariyat – o‘qituvchi va rahbariyat yaratganlarini ko‘radi."""
     rows = []
     for s in con.execute("SELECT * FROM surveys WHERE deleted_at IS NULL AND status<>'draft' ORDER BY id DESC"):
-        qs = _sq(con, s["id"])
-        an = SV.analyze(qs, _responses(con, s["id"]))
-        aud = len(SV.audience(con, json.loads(s["targets"] or "{}")))
-        rows.append({"id": s["id"], "title": s["title"], "author": s["created_by_name"], "status": s["status"],
-                     "responses": an["n"], "audience": aud, "rate": round(100 * an["n"] / aud, 1) if aud else None,
-                     "index": an["index"], "level": an["level"]})
+        if not _survey_visible(u, s):
+            continue
+        rp = _survey_report(con, s)
+        rows.append({"id": s["id"], "title": s["title"], "goal": s["goal"], "author": s["created_by_name"], "creator_role": _creator_role(s),
+                     "status": s["status"], "anonymous": bool(s["anonymous"]), "created_at": _local(s["created_at"]),
+                     "responses": rp["n"], "audience": rp["audience"], "rate": rp["coverage"],
+                     "index": rp["analysis"]["index"], "level": rp["analysis"]["level"], "usefulness": rp["usefulness"],
+                     "useful_level": rp["useful_level"], "conclusion": (rp["conclusions"] or [""])[1 if len(rp["conclusions"]) > 1 else 0],
+                     "recommendation": rp["recommendations"][0]["action"] if rp["recommendations"] else None,
+                     "types": sorted({q["type"] for q in rp["analysis"]["questions"]})})
     return {"surveys": rows}
+
+
+def _survey_report(con, s):
+    qs = _sq(con, s["id"])
+    rs = _responses(con, s["id"])
+    mn = max(5, A.min_n(con)) if s["anonymous"] else 1
+    aud = SV.audience(con, json.loads(s["targets"] or "{}"))
+    done = {r["user_id"] for r in con.execute("SELECT user_id FROM survey_done WHERE survey_id=?", (s["id"],))}
+    sd = dict(s)
+    sd["created_at"] = _local(s["created_at"])
+    sd["creator_role"] = _creator_role(s)
+    rp = SH.build(sd, qs, rs, len(aud), len(done & {x[0]["id"] for x in aud}) if aud else len(rs), mn)
+    rp["questions"], rp["responses"] = qs, rs
+    return rp
+
+
+@app.get("/api/surveys/{sid}/report", tags=["So‘rovnomalar"])
+def survey_report(sid: int, u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
+    """To‘liq tahliliy hisobot (PDF uchun): maqsad, ishtirokchilar, kesimlar, natijalar, xulosalar, foydalilik, tavsiyalar."""
+    s = _survey(con, sid, u)
+    rp = _survey_report(con, s)
+    qs, rs = rp.pop("questions"), rp.pop("responses")
+    imgs = {q["id"]: q["extra"].get("image") for q in qs if q["extra"].get("image")}
+    for q in rp["analysis"]["questions"]:
+        if q["id"] in imgs:
+            q["image"] = imgs[q["id"]]
+    rp["people"] = [] if s["anonymous"] else [{"name": r["name"], "group": r["group"], "course": r["course"], "gender": r["gender"],
+                                                "age": r["age"], "at": r["at"], "score": _resp_score(qs, r["answers"])} for r in rs]
+    rp["targets"] = json.loads(s["targets"] or "{}")
+    rp["institution"] = db.get_setting(con, "institution")
+    return rp
+
+
+class IssueIn(BaseModel):
+    kind: str
+    ref: str = ""
+    base: str = ""
+
+
+@app.post("/api/verify/issue", tags=["Hujjat tekshiruvi"])
+def verify_issue(b: IssueIn, request: Request, u=Depends(current_user), con=Depends(get_con)):
+    """Chop etiladigan (PDF) hujjat uchun QR: ma’lumotlar server tomonida qayta hisoblanadi va nusxasi saqlanadi."""
+    if b.kind == "survey":
+        if u["role"] not in SURVEY_EDITORS:
+            raise HTTPException(403, "Ruxsat yo‘q")
+        s = _survey(con, int(b.ref or 0), u)
+        rp = _survey_report(con, s)
+        head, rows = SH.table(rp)
+        rec = HJ.issue(con, u, "survey", s["id"], f"So‘rovnoma natijalari: {s['title']}", SH.summary(rp), head, rows)
+    elif b.kind == "qaydnoma":
+        if u["role"] not in TEST_EDITORS:
+            raise HTTPException(403, "Ruxsat yo‘q")
+        bid, _, grp = (b.ref or "").partition(":")
+        q = _qaydnoma(con, u, int(bid or 0), grp)
+        rec = HJ.issue(con, u, "qaydnoma", b.ref, *_qd_snapshot(q))
+    elif b.kind == "attempt":
+        a = con.execute("SELECT * FROM test_attempts WHERE id=?", (int(b.ref or 0),)).fetchone()
+        if not a or not a["finished_at"] or (u["role"] == "talaba" and a["user_id"] != u["id"]) or u["role"] not in ("talaba", *TEST_EDITORS):
+            raise HTTPException(404, "Natija topilmadi")
+        bk = con.execute("SELECT * FROM test_banks WHERE id=?", (a["bank_id"],)).fetchone()
+        st = con.execute("SELECT full_name, login FROM users WHERE id=?", (a["user_id"],)).fetchone()
+        rec = HJ.issue(con, u, "attempt", a["id"], f"Test natijasi: {bk['title']}",
+                       [["Talaba", st["full_name"] or st["login"]], ["Test", bk["title"]], ["Fan", bk["subject"] or "—"],
+                        ["Natija, %", a["score"]], ["To‘g‘ri javoblar", f"{a['correct']}/{a['total']}"], ["Baho", FT.mark(a["score"])],
+                        ["Qaydnoma", a["qaydnoma"] or "—"], ["Topshirilgan", _local(a["finished_at"])]])
+    elif b.kind == "report":
+        if u["role"] not in ("oqituvchi", "rahbariyat", "admin"):
+            raise HTTPException(403, "Ruxsat yo‘q")
+        p = latest_period(con, int(b.ref) if (b.ref or "").isdigit() else None)
+        rows = REP.overview_rows(_report_blocks(con, u, p), "uz")
+        rec = HJ.issue(con, u, "report", p["id"], f"Tahliliy hisobot – {p['name']}",
+                       [["Muassasa", db.get_setting(con, "institution")], ["O‘lchov davri", p["name"]],
+                        ["Ma’lumot turi", "sintetik (demo)" if is_demo(con) else "haqiqiy"]], rows[0] if rows else None, rows[1:] if rows else None)
+    else:
+        raise HTTPException(400, "Noma’lum hujjat turi")
+    SEC.audit(con, u, "hujjat_qr_berildi", {"tur": b.kind, "kod": rec["code"]}, ip(request))
+    return HJ.qr_info(rec, b.base)
+
+
+@app.get("/api/verify/{code}", tags=["Hujjat tekshiruvi"])
+def verify_get(code: str, con=Depends(get_con)):
+    """Ochiq (login talab qilinmaydi): QR kod bo‘yicha hujjatning asl ma’lumotlari va sanasi."""
+    r = HJ.get(con, code)
+    if not r:
+        raise HTTPException(404, "Hujjat topilmadi")
+    r["kind_name"] = HJ.KINDS.get(r["kind"], r["kind"])
+    r.pop("ref", None)
+    return r
 
 
 # ------------------------------------------------------------------ murojaatlar
@@ -2864,7 +3152,11 @@ def appeals_export(request: Request, u=Depends(role("rahbariyat", "admin")), con
     bio = io.BytesIO()
     wb.save(bio)
     SEC.audit(con, u, "murojaatlar_yuklab_olindi", None, ip(request))
-    return Response(bio.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    st = {r["status"]: r["c"] for r in con.execute("SELECT status, COUNT(*) c FROM appeals GROUP BY status")}
+    data = _stamp(con, u, request, bio.getvalue(), "appeals", None, "Murojaatlar hisoboti",
+                  [["Jami", sum(st.values())], ["Yangi", st.get("yangi", 0)], ["Ko‘rib chiqilmoqda", st.get("korilmoqda", 0)],
+                   ["Hal qilindi", st.get("hal_qilindi", 0)], ["Rad etildi", st.get("rad_etildi", 0)]])
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": "attachment; filename=murojaatlar.xlsx"})
 
 

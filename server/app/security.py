@@ -53,11 +53,13 @@ def pseudonym(con, external_id: str) -> str:
     return "T-" + d[:10].upper()
 
 
-def new_session(con, user_id: int) -> str:
+def new_session(con, user_id: int, origin: int | None = None) -> str:
+    """origin – super admin boshqa rolni sinab ko‘rayotgan bo‘lsa, uning asl hisobi (qaytish uchun)."""
     tok = secrets.token_urlsafe(32)
     exp = (datetime.now(timezone.utc) + timedelta(hours=config.SESSION_HOURS)).replace(microsecond=0).isoformat()
     con.execute("DELETE FROM sessions WHERE expires_at < ?", (now(),))
-    con.execute("INSERT INTO sessions VALUES(?,?,?)", (hashlib.sha256(tok.encode()).hexdigest(), user_id, exp))
+    con.execute("INSERT INTO sessions(token,user_id,expires_at,origin) VALUES(?,?,?,?)",
+                (hashlib.sha256(tok.encode()).hexdigest(), user_id, exp, origin))
     con.commit()
     return tok
 
@@ -69,6 +71,16 @@ def session_user(con, tok: str | None):
     r = con.execute("""SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id
                        WHERE s.token=? AND s.expires_at>? AND u.active=1""", (h, now())).fetchone()
     return r
+
+
+def session_origin(con, tok: str | None):
+    """Sinov rejimidagi sessiya uchun asl super admin hisobi (faol va hali ham admin bo‘lsa)."""
+    if not tok:
+        return None
+    r = con.execute("SELECT origin FROM sessions WHERE token=? AND expires_at>?", (hashlib.sha256(tok.encode()).hexdigest(), now())).fetchone()
+    if not r or not r["origin"]:
+        return None
+    return con.execute("SELECT * FROM users WHERE id=? AND role='admin' AND active=1", (r["origin"],)).fetchone()
 
 
 def end_session(con, tok: str | None):

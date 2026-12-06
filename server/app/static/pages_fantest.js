@@ -268,7 +268,10 @@ async function ftQaydnoma(c, bid, editor) {
     if (editor) { try { await api(`/api/tests/banks/${bid}`, { method: "PATCH", body: { examiner: b.examiner, teacher_name: b.teacher_name } }); } catch (e) { toast(e.message, "bad"); } }
   };
   $("#qde").onchange = names; $("#qdt").onchange = names;
-  $("#qdp").onclick = () => window.print();
+  $("#qdp").onclick = async () => {
+    try { const q = await issueQR("qaydnoma", `${bid}:${g}`); let el = $("#qdqr"); if (!el) { el = document.createElement("div"); el.id = "qdqr"; $(".qd").appendChild(el); } el.innerHTML = qrBlock(q); setTimeout(() => window.print(), 300); }
+    catch (e) { toast(e.message, "bad"); }
+  };
   $("#qdx").onclick = () => download(`/api/tests/banks/${bid}/qaydnoma?fmt=xlsx&group=${encodeURIComponent(g)}`, `qaydnoma_${(g || "barcha").replace(/[\\/:*?"<>|]/g, "_")}.xlsx`);
 }
 
@@ -432,7 +435,7 @@ async function ftAttempt(c, aid) {
 function ftReview(c, v) {
   const L = "ABCDEFGH";
   window.scrollTo(0, 0); document.querySelectorAll(".content,.main").forEach(e => { e.scrollTop = 0; });
-  c.innerHTML = `<div class="row mb"><a href="#/fantest" class="btn ghost small">← ${t("Testlar ro‘yxati")}</a><span class="spacer"></span><button class="btn ghost small" id="ftizoh">✎ ${t("Natijaga izoh / e’tiroz yozish")}</button></div>
+  c.innerHTML = `<div class="row mb no-print"><a href="#/fantest" class="btn ghost small">← ${t("Testlar ro‘yxati")}</a><span class="spacer"></span><button class="btn ghost small" id="ftpdf">⇩ ${t("Natijani PDF yuklab olish (QR bilan)")}</button><button class="btn ghost small" id="ftizoh">✎ ${t("Natijaga izoh / e’tiroz yozish")}</button></div>
     <div class="card"><div class="hero" style="gap:24px;flex-wrap:wrap"><div><div class="muted">${esc(v.bank.title)}</div><div class="big">${ftScore(v.score)}</div>
       <div>${t("To‘g‘ri javoblar")}: <b>${v.correct}/${v.total}</b> · ${t("Baho")}: ${ftMark(v.mark)}</div>
       <div class="explain ${v.passed ? "good" : "crit"} mt">${v.passed ? t("Tabriklaymiz! Siz testdan o‘tdingiz.") : t("Afsuski, o‘tish chegarasiga ({0}%) yetmadi.", v.bank.pass_pct)}</div></div></div></div>
@@ -448,6 +451,8 @@ function ftReview(c, v) {
         `<ol class="ft-opts">${q.options.map((o, k) => `<li class="${isC(k) ? "ok" : isA(k) ? "bad" : ""}"><span>${L[k]})</span> ${esc(o)}${isC(k) ? " ✓" : isA(k) ? " ✕" : ""}</li>`).join("")}</ol>`}
         <button class="btn ghost small" data-qiz="${i + 1}">✎ ${t("Shu savol bo‘yicha e’tiroz")}</button></div>`;
     }).join("")}` : `<p class="muted mt">${t("To‘g‘ri javoblar ko‘rsatilmaydi (o‘qituvchi sozlamasi).")}</p>`}`;
+  c.insertAdjacentHTML("beforeend", `<div id="ftqr"></div>`);
+  $("#ftpdf").onclick = async () => { try { const q = await issueQR("attempt", v.id); $("#ftqr").innerHTML = `<div class="card mt">${qrBlock(q)}</div>`; setTimeout(() => window.print(), 300); } catch (e) { toast(e.message, "bad"); } };
   if (window.testAppealModal) {
     $("#ftizoh").onclick = () => testAppealModal(v.id);
     c.querySelectorAll("[data-qiz]").forEach(b => b.onclick = () => testAppealModal(v.id, +b.dataset.qiz));
