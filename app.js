@@ -1,0 +1,220 @@
+/* RaqamEtika – veb-interfeys yadrosi: API, sessiya, menyu, marshrutlash, umumiy yordamchilar.
+   Sahifalar: pages_talaba.js, pages_oqituvchi.js, pages_rahbariyat.js, pages_admin.js, pages_umumiy.js */
+"use strict";
+const { esc } = Charts;
+const $ = s => document.querySelector(s);
+const ST = { me: null, meta: null, period: null };
+const PAGES = {};
+
+/* ---------------------------------------------------------------- darajalar va formatlash */
+const LVI = { yuqori: "▲", orta: "●", past: "▼", na: "–" };
+const LVN = () => ({ yuqori: t("Yuqori"), orta: t("O‘rta"), past: t("Past"), na: t("Yetarli emas") });
+/* II bob, 2.2.3-jadval: darajalar tavsifi */
+const LVD = () => ({
+  yuqori: t("Raqamli etika tamoyillarini yaxshi biladi va amalda qo‘llaydi"),
+  orta: t("Asosiy qoidalarni biladi, ammo ayrim kamchiliklarga ega"),
+  past: t("Raqamli etika bo‘yicha bilim va ko‘nikmalari yetarli emas"),
+  na: t("Hisoblash uchun ma’lumot yetarli emas"),
+});
+const ROLE = () => ({ talaba: t("Talaba"), oqituvchi: t("O‘qituvchi"), rahbariyat: t("Rahbariyat"), admin: t("Administrator") });
+const SIG = () => ({ yangi: t("Yangi"), korib_chiqilmoqda: t("Ko‘rib chiqilmoqda"), yopildi: t("Yopildi") });
+const lvl = v => v == null ? "na" : v >= .75 ? "yuqori" : v >= .5 ? "orta" : "past";
+const badge = v => { const l = typeof v === "string" ? v : lvl(v); return `<span class="lvl ${l}">${LVI[l]} ${LVN()[l]}</span>`; };
+const pshort = k => `I${k}. ${ST.meta.principles[k - 1].short}`;
+const pct = v => v == null ? "—" : Math.round(v * 100) + "%";
+const fx = (v, d = 2) => fmtNum(v, d);
+const fp = p => p == null ? "—" : p < .001 ? "< " + fmtNum(.001, 3) : fmtNum(p, 3);
+const fpe = p => p == null ? "= —" : p < .001 ? "< " + fmtNum(.001, 3) : "= " + fmtNum(p, 3);
+const info = s => `<span class="info" tabindex="0" data-tip="${esc(s)}">?</span>`;
+const kpi = (l, v, d, tip) => `<div class="card kpi"><div class="l">${l}${tip ? info(tip) : ""}</div><div class="v">${v}</div><div class="d">${d || ""}</div></div>`;
+const shortP = s => s.replace(/ o‘quv yili,?/, "");
+const fdate = s => s ? s.replace("T", " ").slice(0, 16) : "";
+const pnames = () => ST.meta.principles.map(p => p.code + ". " + p.short);
+
+/* ---------------------------------------------------------------- API */
+async function api(path, opts = {}) {
+  const o = { method: opts.method || "GET", headers: { "X-RE": "1", "X-Lang": LANG }, credentials: "same-origin" };
+  if (opts.body instanceof FormData) o.body = opts.body;
+  else if (opts.body !== undefined) { o.body = JSON.stringify(opts.body); o.headers["Content-Type"] = "application/json"; }
+  let r;
+  try { r = await fetch(path, o); } catch { throw new Error(t("Server bilan aloqa yo‘q. Dastur ishga tushirilganini tekshiring.")); }
+  if (r.status === 401 && !path.includes("/auth/")) { ST.me = null; renderLogin(); throw new Error(t("Sessiya tugadi, qayta kiring")); }
+  const ct = r.headers.get("content-type") || "";
+  const data = ct.includes("json") ? await r.json() : await r.blob();
+  if (!r.ok) {
+    const d = data && data.detail;
+    throw new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map(x => x.msg).join("; ") : r.statusText);
+  }
+  return data;
+}
+function toast(msg, kind) {
+  const el = document.createElement("div"); el.className = "toast" + (kind ? " " + kind : ""); el.setAttribute("role", "status");
+  el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 3600);
+}
+function modal(html, onMount) {
+  const bg = document.createElement("div"); bg.className = "modal-bg";
+  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+  bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
+  document.addEventListener("keydown", function k(e) { if (e.key === "Escape") { bg.remove(); document.removeEventListener("keydown", k); } });
+  document.body.appendChild(bg); onMount && onMount(bg);
+  const f = bg.querySelector("input,textarea,select"); f && f.focus();
+  return bg;
+}
+function confirmBox(title, text, okLabel, onOk, danger = true) {
+  modal(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="err" id="cbe"></div><div class="row"><span class="spacer"></span>
+    <button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn ${danger ? "danger" : ""}" id="cbok">${esc(okLabel)}</button></div>`, bg => {
+    bg.querySelector("#cbok").onclick = async () => { try { await onOk(); bg.remove(); } catch (e) { bg.querySelector("#cbe").textContent = e.message; } };
+  });
+}
+async function download(path, fname) {
+  try {
+    const b = await api(path + (path.includes("?") ? "&" : "?") + "lang=" + LANG);
+    if (window.RE_SAVE) { await window.RE_SAVE(b, fname); return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (e) { toast(e.message, "bad"); }
+}
+const synth = () => ST.meta && ST.meta.demo ? `<div class="synth"><span>⚠</span><div><b>${t("SINTETIK (DEMO) MA’LUMOTLAR.")}</b> ${t("Ushbu sahifadagi barcha raqamlar platforma imkoniyatlarini namoyish qilish uchun tasodifiy yaratilgan va tadqiqot natijasi emas. Haqiqiy ishga o‘tish uchun administrator demo ma’lumotlarni tozalab, o‘z ma’lumotlarini import qiladi.")}</div></div>` : "";
+
+/* ---------------------------------------------------------------- izohlar (baholash ↔ xabar) */
+function levelExplain(v, who) {
+  const l = lvl(v), cls = { yuqori: "good", orta: "warn", past: "crit", na: "" }[l];
+  const range = { yuqori: "REI ≥ " + fx(.75), orta: fx(.5) + " ≤ REI < " + fx(.75), past: "REI < " + fx(.5), na: "" }[l];
+  const msg = {
+    yuqori: who === "talaba" ? t("Natijangiz yuqori. Bilimlaringizni boshqalar bilan bo‘lishing va shu darajani saqlang.") : t("Yuqori daraja: qo‘llab-quvvatlovchi tadbirlar yetarli, ijobiy tajribani tarqatish tavsiya etiladi."),
+    orta: who === "talaba" ? t("Natijangiz o‘rta. Quyidagi eng past tamoyillar bo‘yicha tavsiyalarni bajaring – yuqori darajaga yetish mumkin.") : t("O‘rta daraja: eng past tamoyillar bo‘yicha maqsadli ta’limiy tadbirlar tavsiya etiladi."),
+    past: who === "talaba" ? t("Natijangiz past. Bu jazo yoki baho emas – tavsiyalar bo‘limidagi qisqa mashg‘ulotlardan boshlang.") : t("Past daraja: o‘quv tadbiri (trening, seminar) va kuratorlik yordami tavsiya etiladi. Qarorni mas’ul xodim qabul qiladi (T6)."),
+    na: t("Natija hisoblanmadi: kamida 3 ta tamoyil bo‘yicha ma’lumot kerak."),
+  }[l];
+  return `<div class="explain ${cls}"><h4>${badge(l)} ${range ? `<span class="muted" style="font-weight:600">${range}</span>` : ""}</h4><div>${LVD()[l]}.</div><div style="margin-top:6px">${msg}</div></div>`;
+}
+function principleNotes(I, cmp) {
+  const items = I.map((v, k) => [v, k]).filter(x => x[0] != null).sort((a, b) => a[0] - b[0]);
+  if (!items.length) return "";
+  const lo = items[0], hi = items[items.length - 1];
+  const li = [];
+  li.push(t("Eng kuchli tamoyil: <b>{0}</b> ({1}).", esc(pshort(hi[1] + 1)), fx(hi[0])));
+  li.push(t("Eng zaif tamoyil: <b>{0}</b> ({1}) – birinchi navbatda shu yo‘nalishda ishlash tavsiya etiladi.", esc(pshort(lo[1] + 1)), fx(lo[0])));
+  const below = items.filter(x => x[0] < ST.meta.signal_threshold);
+  if (below.length) li.push(t("Signal chegarasidan ({0}) past: {1}.", fx(ST.meta.signal_threshold), below.map(x => "I" + (x[1] + 1)).join(", ")));
+  if (cmp) {
+    const diffs = I.map((v, k) => v != null && cmp[k] != null ? v - cmp[k] : null);
+    const better = diffs.map((d, k) => [d, k]).filter(x => x[0] != null && x[0] > .05).map(x => "I" + (x[1] + 1));
+    const worse = diffs.map((d, k) => [d, k]).filter(x => x[0] != null && x[0] < -.05).map(x => "I" + (x[1] + 1));
+    if (better.length) li.push(t("Guruh o‘rtachasidan yuqori: {0}.", better.join(", ")));
+    if (worse.length) li.push(t("Guruh o‘rtachasidan past: {0}.", worse.join(", ")));
+  }
+  return `<ul>${li.map(x => `<li>${x}</li>`).join("")}</ul>`;
+}
+
+/* ---------------------------------------------------------------- mavzu va til */
+function setTheme(th) {
+  document.documentElement.dataset.theme = th; localStorage.setItem("re_theme", th); Charts.setTheme(th === "dark");
+}
+setTheme(localStorage.getItem("re_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+const langSwitch = () => `<div class="switch" role="group" aria-label="${t("Til")}">${Object.keys(LANGS).map(l => `<button data-lang="${l}" class="${l === LANG ? "on" : ""}" title="${LANGS[l]}">${l.toUpperCase()}</button>`).join("")}</div>`;
+const themeBtn = () => `<button class="icon-btn" id="thm" title="${t("Kunduzgi / tungi rejim")}" aria-label="${t("Kunduzgi / tungi rejim")}">${document.documentElement.dataset.theme === "dark" ? "☀" : "☾"}</button>`;
+function bindTools(rerender) {
+  document.querySelectorAll("[data-lang]").forEach(b => b.onclick = async () => {
+    setLang(b.dataset.lang); ST.meta = await api("/api/meta"); rerender();
+  });
+  const th = $("#thm"); if (th) th.onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"); rerender(); };
+}
+
+/* ---------------------------------------------------------------- kirish */
+function renderLogin() {
+  const m = ST.meta || {};
+  document.title = "RaqamEtika – " + t("raqamli etika tahliliy platformasi");
+  document.body.innerHTML = `<div class="login-wrap">
+   <div class="login-hero"><div>
+     <div class="brand" style="padding:0 0 30px"><div class="logo">RE</div><div><b>RaqamEtika</b><small>v${esc(m.version || "")}</small></div></div>
+     <h1>${t("Raqamli etika tahliliy platformasi")}</h1>
+     <p>${t("O‘quv jarayonida raqamli etika tamoyillariga amal qilinish darajasini Raqamli etika indeksi (REI) orqali o‘lchash, xavflarni erta aniqlash va ma’lumotlarga asoslangan pedagogik qarorlarni qo‘llab-quvvatlash.")}</p>
+     <div class="pills">${(m.principles || []).map(p => `<span class="pill">${esc(p.code)} · ${esc(p.short)}</span>`).join("")}</div>
+   </div><small>${t("Platformaning o‘zi raqamli etika talablariga javob beradi: ongli rozilik, psevdonimlashtirish, n ≥ {0} anonimlik chegarasi, inson nazorati, harakatlar jurnali (T1–T8).", m.min_group_n || 10)}</small></div>
+   <div class="login-form"><div class="login-tools">${langSwitch()}${themeBtn()}</div><form class="login-card" id="lf">
+     <h2>${t("Tizimga kirish")}</h2><div class="muted">${esc(m.institution || "")}</div>
+     <div class="field"><label for="lg">${t("Login")}</label><input id="lg" autocomplete="username" required></div>
+     <div class="field"><label for="pw">${t("Parol")}</label><input id="pw" type="password" autocomplete="current-password" required></div>
+     <div class="err" id="le" role="alert"></div>
+     <button class="btn block" type="submit">${t("Kirish")}</button>
+     ${m.demo ? `<div class="demo-accounts"><b>${t("Demo hisoblar (sintetik ma’lumotlar):")}</b><br>
+       ${[["admin", "Admin2026", "administrator"], ["rahbar", "Rahbar2026", "rahbariyat"], ["oqituvchi", "Oqituvchi2026", "o‘qituvchi"], ["talaba", "Talaba2026", "talaba"]]
+         .map(([l, p, r]) => `<a href="#" data-demo="${l}|${p}"><code>${l}</code> / <code>${p}</code></a> – ${t(r)}`).join("<br>")}</div>` : ""}
+   </form></div></div>`;
+  bindTools(renderLogin);
+  document.querySelectorAll("[data-demo]").forEach(a => a.onclick = e => { e.preventDefault(); const [l, p] = a.dataset.demo.split("|"); $("#lg").value = l; $("#pw").value = p; });
+  $("#lf").addEventListener("submit", async e => {
+    e.preventDefault();
+    try { await api("/api/auth/login", { method: "POST", body: { login: $("#lg").value.trim(), password: $("#pw").value } }); await boot(); }
+    catch (err) { $("#le").textContent = err.message; }
+  });
+}
+
+/* ---------------------------------------------------------------- menyu */
+const MENUS = () => {
+  const L = [["panel", "▦", t("Umumiy panel")], ["kesimlar", "☰", t("Kesimlar")], ["jarayon", "⇢", t("Algoritm va T1–T8")], ["tajriba", "⚗", t("Tajriba-sinov")],
+    ["xolislik", "⚖", t("Xolislik auditi")], ["sifat", "✓", t("Sifat va ishonchlilik")], ["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobotlar")]];
+  return {
+    talaba: [[t("Talaba"), [["natija", "◎", t("Mening natijam")], ["diagnostika", "✎", t("Diagnostika")], ["tavsiyalar", "★", t("Tavsiyalar")], ["rozilik", "⛨", t("Rozilik va ma’lumotlarim")]]]],
+    oqituvchi: [[t("O‘qituvchi"), [["guruhlar", "▦", t("Guruhlarim")], ["signallar", "⚑", t("Signallar")], ["jarayon", "⇢", t("Algoritm izi")], ["hisobot", "⇩", t("Hisobot")]]]],
+    rahbariyat: [[t("Rahbariyat"), L]],
+    admin: [[t("Boshqaruv"), [["admin", "⌂", t("Holat")], ["import", "⇪", t("Ma’lumot importi")], ["davrlar", "◷", t("O‘lchov davrlari")], ["foydalanuvchilar", "☺", t("Foydalanuvchilar")],
+      ["guruhlar-a", "▤", t("Guruhlar")], ["sozlamalar", "⚙", t("Sozlamalar va AHP")], ["apikalit", "⚿", t("API kalitlari")], ["jurnal", "≣", t("Harakatlar jurnali")]]], [t("Tahlil"), L]],
+  };
+};
+const COMMON = () => [["metodika", "∑", t("Metodika va arxitektura")], ["sus", "☆", t("Platformani baholash (SUS)")]];
+const titleOf = k => { for (const [, items] of MENUS()[ST.me.role]) for (const [kk, , tt] of items) if (kk === k) return tt; const c = COMMON().find(x => x[0] === k); return c ? c[2] : t("Hisobot"); };
+
+function shell() {
+  const m = MENUS()[ST.me.role];
+  const link = ([k, ic, tt]) => `<a href="#/${k}" data-k="${k}"><span class="ic" aria-hidden="true">${ic}</span>${esc(tt)}</a>`;
+  const nav = m.map(([h, items]) => `<div class="nav-h">${esc(h)}</div><nav class="nav">${items.map(link).join("")}</nav>`).join("")
+    + `<div class="nav-h">${t("Umumiy")}</div><nav class="nav">${COMMON().map(link).join("")}</nav>`;
+  document.body.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand"><div class="logo">RE</div><div><b>RaqamEtika</b><small>${t("Raqamli etika tahliliy platformasi")}</small></div></div>${nav}
+   <div class="foot">v${esc(ST.meta.version)} · ${esc(ST.meta.institution || "")}</div></aside><div class="side-bg" id="sbg"></div>
+   <div class="main"><div class="top"><button class="icon-btn burger" id="brg" aria-label="${t("Menyu")}">☰</button><h1 id="ttl"></h1><span id="per"></span>
+   <div class="who">${langSwitch()}${themeBtn()}<div class="avatar">${esc((ST.me.full_name || ST.me.login)[0].toUpperCase())}</div><div class="uname"><div style="font-weight:600">${esc(ST.me.full_name || ST.me.login)}</div><span class="role-tag">${ROLE()[ST.me.role]}</span></div>
+   <button class="btn ghost small" id="pwb" title="${t("Parolni o‘zgartirish")}">${t("Parol")}</button><button class="btn ghost small" id="out">${t("Chiqish")}</button></div></div>
+   <div class="content" id="c"></div></div></div>`;
+  $("#out").onclick = async () => { await api("/api/auth/logout", { method: "POST" }); ST.me = null; renderLogin(); };
+  $("#pwb").onclick = pwModal;
+  $("#brg").onclick = () => document.body.classList.toggle("nav-open");
+  $("#sbg").onclick = () => document.body.classList.remove("nav-open");
+  bindTools(() => { shell(); route(); });
+}
+function pwModal() {
+  modal(`<h3>${t("Parolni o‘zgartirish")}</h3><div class="field"><label>${t("Joriy parol")}</label><input type="password" id="o1"></div><div class="field"><label>${t("Yangi parol (kamida 8 belgi, harf va raqam)")}</label><input type="password" id="o2"></div><div class="err" id="oe"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="os">${t("Saqlash")}</button></div>`, bg => {
+    bg.querySelector("#os").onclick = async () => { try { await api("/api/me/password", { method: "POST", body: { old: bg.querySelector("#o1").value, new: bg.querySelector("#o2").value } }); bg.remove(); toast(t("Parol o‘zgartirildi")); } catch (e) { bg.querySelector("#oe").textContent = e.message; } };
+  });
+}
+function periodPicker(onChange) {
+  const ps = ST.meta.periods; if (!ps.length) { $("#per").innerHTML = ""; return; }
+  if (!ST.period || !ps.find(p => p.id === ST.period)) ST.period = ps[ps.length - 1].id;
+  $("#per").innerHTML = `<select id="psel" aria-label="${t("O‘lchov davri")}">${ps.map(p => `<option value="${p.id}" ${p.id === ST.period ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`;
+  $("#psel").onchange = e => { ST.period = +e.target.value; onChange(); };
+}
+
+async function route() {
+  if (!ST.me) return;
+  document.body.classList.remove("nav-open");
+  const menus = MENUS()[ST.me.role], def = menus[0][1][0][0];
+  let k = (location.hash.replace(/^#\//, "") || def).split("?")[0];
+  const allowed = menus.flatMap(([, i]) => i.map(x => x[0])).concat(COMMON().map(x => x[0]), ["rahbariyat", "admin"].includes(ST.me.role) ? ["print"] : []);
+  if (!allowed.includes(k)) k = def;
+  document.querySelectorAll(".nav a").forEach(a => { a.classList.toggle("on", a.dataset.k === k); a.toggleAttribute("aria-current", a.dataset.k === k); });
+  $("#ttl").textContent = titleOf(k);
+  document.title = titleOf(k) + " – RaqamEtika";
+  $("#per").innerHTML = "";
+  const c = $("#c"); c.innerHTML = `<div class="muted">${t("Yuklanmoqda…")}</div>`;
+  try { await PAGES[k](c); } catch (e) { c.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; console.error(e); }
+}
+window.addEventListener("hashchange", route);
+
+async function boot() {
+  try { ST.meta = await api("/api/meta"); } catch (e) { document.body.innerHTML = `<div class="warnbox" style="margin:40px">${esc(e.message)}</div>`; return; }
+  try { ST.me = await api("/api/me"); } catch { ST.me = null; }
+  if (!ST.me) return renderLogin();
+  shell(); route();
+}
+document.addEventListener("DOMContentLoaded", boot);
