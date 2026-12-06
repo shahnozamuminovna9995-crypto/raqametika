@@ -20,6 +20,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__, analytics as A, config, db, demo, importer, instruments as INS
+try:  # rahbariyat hisoblari faqat o‘rnatilgan nusxada (ochiq repoda yo‘q)
+    from . import rahbar_hisoblari as RH
+except ImportError:
+    RH = None
 from . import fantest as FT, roster as RS, sorovnoma as SV, jadval as JD, xodimlar as XD, i18n as L, rei as R, reports as REP, security as SEC, stats as S
 from fastapi.exceptions import HTTPException as _HE
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -69,6 +73,8 @@ def _startup():
         con.execute("INSERT INTO users(login,password_hash,role,full_name,created_at) VALUES(?,?,?,?,?)",
                     ("admin", SEC.hash_password(config.ADMIN_PASSWORD or "Admin2026"), "admin", "Tizim administratori", db.now()))
         con.commit()
+    if RH:
+        RH.ensure(con)
     con.close()
 
 
@@ -1040,6 +1046,8 @@ def demo_action(action: str, request: Request, u=Depends(admin_dep), con=Depends
         if con.execute("SELECT COUNT(*) FROM students").fetchone()[0]:
             raise HTTPException(400, "Bazada ma’lumot bor. Avval tozalang.")
         demo.load(con)
+        if RH:
+            RH.ensure(con)
     else:
         raise HTTPException(404, "Noma’lum amal")
     SEC.audit(con, u, f"demo_{action}", None, ip(request))
@@ -1128,6 +1136,13 @@ class BankIn(BaseModel):
     show_answers: bool = True
     active: bool = False
     group_ids: Optional[list[int]] = None
+    opens_at: Optional[str] = Field(default=None, max_length=30)   # mahalliy vaqt «2026-12-10T09:00»
+    closes_at: Optional[str] = Field(default=None, max_length=30)
+    access_code: Optional[str] = Field(default=None, max_length=20)
+    room: Optional[str] = Field(default=None, max_length=100)
+    mode: Optional[str] = Field(default=None, pattern=r"^(exam|practice)$")
+    mix: Optional[str] = Field(default=None, pattern=r"^(random|balanced)$")
+    max_leaves: Optional[int] = Field(default=None, ge=0, le=50)
 
 
 class BankPatch(BaseModel):
@@ -1144,17 +1159,88 @@ class BankPatch(BaseModel):
     active: Optional[bool] = None
     group_ids: Optional[list[int]] = None
     all_groups: bool = False
+    opens_at: Optional[str] = Field(default=None, max_length=30)   # mahalliy vaqt «2026-12-10T09:00»
+    closes_at: Optional[str] = Field(default=None, max_length=30)
+    access_code: Optional[str] = Field(default=None, max_length=20)
+    room: Optional[str] = Field(default=None, max_length=100)
+    mode: Optional[str] = Field(default=None, pattern=r"^(exam|practice)$")
+    mix: Optional[str] = Field(default=None, pattern=r"^(random|balanced)$")
+    max_leaves: Optional[int] = Field(default=None, ge=0, le=50)
 
 
 class QuestionIn(BaseModel):
     text: str = Field(min_length=2, max_length=4000)
-    options: list[str]
-    correct: int
+    options: list[str] = []
+    correct: int = 0
+    qtype: str = Field(default="single", pattern=r"^(single|multi|text)$")
+    corrects: Optional[list[int]] = None
+    answers: Optional[list[str]] = None
+    difficulty: Optional[int] = None
+    image: Optional[str] = None
 
 
 class AnswersIn(BaseModel):
-    answers: list[Optional[int]]
+    answers: list  # har bir savol uchun: variant raqami, variantlar ro‘yxati (bir nechta javob) yoki matn
     final: bool = False
+
+
+BANK_TEXT = ("examiner", "teacher_name", "subject", "access_code", "room")
+
+
+def _bank_extra(body, partial=False):
+    """Imtihon oynasi, kirish kodi, xona, rejim va halollik sozlamalari (mahalliy vaqt → UTC)."""
+    d = {}
+    for k in ("opens_at", "closes_at"):
+        v = getattr(body, k)
+        if v is not None or not partial:
+            d[k] = _utc_from_local(v) if v else None
+    for k in ("access_code", "room"):
+        v = getattr(body, k)
+        if v is not None or not partial:
+            d[k] = (v or "").strip() or None
+    if body.mode is not None or not partial:
+        d["mode"] = body.mode or "exam"
+    if body.mix is not None or not partial:
+        d["mix"] = None if (body.mix or "random") == "random" else body.mix
+    if body.max_leaves is not None or not partial:
+        d["max_leaves"] = body.max_leaves or None
+    if d.get("opens_at") and d.get("closes_at") and d["closes_at"] <= d["opens_at"]:
+        raise HTTPException(400, "Tugash vaqti boshlanish vaqtidan keyin bo‘lishi kerak")
+    return d
+
+
+def _q_insert(con, bid, q):
+    extra = q.get("corrects") if q.get("qtype") == "multi" else q.get("answers") if q.get("qtype") == "text" else None
+    return con.execute("INSERT INTO test_questions(bank_id,text,options,correct,qtype,answer_text,difficulty,image) VALUES(?,?,?,?,?,?,?,?)",
+                       (bid, q["text"], json.dumps(q["options"], ensure_ascii=False), q["correct"], q.get("qtype") or "single",
+                        json.dumps(extra, ensure_ascii=False) if extra is not None else None, q.get("difficulty"), q.get("image")))
+
+
+def _qkey(r):
+    """Savol kaliti (faqat serverda): turi, to‘g‘ri variant(lar) yoki qabul qilinadigan matnlar."""
+    t = (r["qtype"] if "qtype" in r.keys() else None) or "single"
+    extra = json.loads(r["answer_text"]) if "answer_text" in r.keys() and r["answer_text"] else None
+    k = {"qtype": t, "correct": r["correct"]}
+    if t == "multi":
+        k["corrects"] = extra or [r["correct"]]
+    if t == "text":
+        k["answers"] = extra or []
+    return k
+
+
+def _keys(con, qids):
+    return {r["id"]: _qkey(r) for r in con.execute(
+        f"SELECT * FROM test_questions WHERE id IN ({','.join('?' * len(qids)) or 'NULL'})", list(qids))}
+
+
+def _window(b):
+    """Imtihon oynasi holati: kutilmoqda / ochiq / yopilgan."""
+    now = _dt.now(_tz.utc)
+    if b["opens_at"] and now < _parse_ts(b["opens_at"]):
+        return "upcoming"
+    if b["closes_at"] and now > _parse_ts(b["closes_at"]):
+        return "closed"
+    return "open"
 
 
 def _bank(con, bid, u=None):
@@ -1173,7 +1259,18 @@ def _bank_json(con, b):
     d["questions"] = con.execute("SELECT COUNT(*) c FROM test_questions WHERE bank_id=?", (b["id"],)).fetchone()["c"]
     r = con.execute("SELECT COUNT(*) n, AVG(score) avg FROM test_attempts WHERE bank_id=? AND finished_at IS NOT NULL", (b["id"],)).fetchone()
     d["attempts"], d["avg"] = r["n"], r["avg"]
+    d["opens_local"], d["closes_local"] = _iso_local(b["opens_at"]), _iso_local(b["closes_at"])
+    d["window"] = _window(b)
+    d["mode"] = b["mode"] or "exam"
     return d
+
+
+def _iso_local(ts):
+    """UTC → «2026-12-10T09:00» (input[type=datetime-local] uchun)."""
+    try:
+        return (_parse_ts(ts) + _td(hours=config.TZ_HOURS)).strftime("%Y-%m-%dT%H:%M") if ts else None
+    except Exception:
+        return None
 
 
 def _student_group(con, u):
@@ -1191,10 +1288,7 @@ def _finish(con, a, answers=None):
     """Urinishni yakunlash va baholash (to‘g‘ri javoblar faqat serverda)."""
     items = json.loads(a["items"])
     ans = answers if answers is not None else json.loads(a["answers"])
-    qids = [it["q"] for it in items]
-    corr = {r["id"]: r["correct"] for r in con.execute(
-        f"SELECT id, correct FROM test_questions WHERE id IN ({','.join('?' * len(qids)) or 'NULL'})", qids)}
-    ok = FT.grade(items, ans, corr)
+    ok = FT.grade(items, ans, _keys(con, [it["q"] for it in items]))
     score = round(100 * ok / len(items), 1) if items else 0.0
     con.execute("UPDATE test_attempts SET answers=?, correct=?, score=?, finished_at=? WHERE id=?",
                 (json.dumps(ans), ok, score, db.now(), a["id"]))
@@ -1257,14 +1351,30 @@ def _local(ts):
         return ""
 
 
+def _device(ua):
+    """Brauzer qatoridan qisqa qurilma nomi (halollik nazorati uchun)."""
+    ua = ua or ""
+    os_ = next((n for k, n in (("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"),
+                                 ("Mac OS", "macOS"), ("Linux", "Linux")) if k in ua), "")
+    br = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("YaBrowser", "Yandex"), ("Chrome/", "Chrome"),
+                                ("Firefox/", "Firefox"), ("Safari/", "Safari")) if k in ua), "")
+    return " · ".join(x for x in (os_, br) if x)
+
+
 def _student_rows(rows, b):
     pass_pct, mb = b["pass_pct"], b["max_ball"] or 50
+    ip_users = {}
+    for r in rows:  # bitta IP manzildan bir nechta talaba topshirgan bo‘lsa – ogohlantirish
+        if r["ip"]:
+            ip_users[r["ip"]] = ip_users.get(r["ip"], 0) + 1
     return sorted(({"name": r["full_name"] or r["login"], "login": r["login"], "student_id": r["student_id"], "faculty": r["fname"], "direction": r["direction"],
                     "course": r["course"], "group": r["gname"], "score": r["score"], "correct": r["correct"], "total": r["total"],
                     "ball": round(r["score"] * mb / 100, 1), "ip": r["ip"] or "", "started": _local(r["started_at"]), "finished": _local(r["finished_at"]),
                     "minutes": _minutes(r["started_at"], r["finished_at"]),
                     "mark": FT.mark(r["score"]), "passed": r["score"] >= pass_pct, "attempts": r["n_attempts"],
-                    "started_at": r["started_at"], "finished_at": r["finished_at"]}
+                    "started_at": r["started_at"], "finished_at": r["finished_at"],
+                    "leaves": r["leaves"] or 0, "device": _device(r["ua"]), "auto_finished": "auto" in (r["events"] or ""),
+                    "shared_ip": bool(r["ip"]) and ip_users.get(r["ip"], 0) > 1}
                    for r in rows), key=lambda x: (x["group"] or "", x["name"]))
 
 
@@ -1286,6 +1396,8 @@ def tests_bank_add(body: BankIn, request: Request, u=Depends(role(*TEST_EDITORS)
                                            body.pass_pct, body.max_attempts, body.max_ball, (body.examiner or "").strip() or None,
                                            (body.teacher_name or "").strip() or None, u["full_name"] or u["login"], int(body.show_answers), int(body.active),
                                            json.dumps(body.group_ids) if body.group_ids else None, u["id"], db.now()))
+    ex = _bank_extra(body)
+    con.execute(f"UPDATE test_banks SET {', '.join(k + '=?' for k in ex)} WHERE id=?", (*ex.values(), cur.lastrowid))
     con.commit()
     SEC.audit(con, u, "test_yaratildi", {"test": body.title}, ip(request))
     return {"ok": True, "id": cur.lastrowid}
@@ -1294,7 +1406,9 @@ def tests_bank_add(body: BankIn, request: Request, u=Depends(role(*TEST_EDITORS)
 @app.patch("/api/tests/banks/{bid}", tags=["Fan testlari"])
 def tests_bank_patch(bid: int, body: BankPatch, request: Request, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
     b = _bank(con, bid, u)
-    upd = {k: v for k, v in body.model_dump().items() if v is not None and k not in ("group_ids", "all_groups")}
+    skip = ("group_ids", "all_groups", "opens_at", "closes_at", "access_code", "room", "mode", "mix", "max_leaves")
+    upd = {k: v for k, v in body.model_dump().items() if v is not None and k not in skip}
+    upd.update(_bank_extra(body, partial=True))
     for k in ("examiner", "teacher_name", "subject"):
         if k in upd:
             upd[k] = upd[k].strip() or None
@@ -1312,7 +1426,7 @@ def tests_bank_patch(bid: int, body: BankPatch, request: Request, u=Depends(role
     if upd:
         con.execute(f"UPDATE test_banks SET {', '.join(k + '=?' for k in upd)} WHERE id=?", (*upd.values(), bid))
         con.commit()
-    SEC.audit(con, u, "test_ozgartirildi", {"test": b["title"], **{k: v for k, v in upd.items() if k != "group_ids"}}, ip(request))
+    SEC.audit(con, u, "test_ozgartirildi", {"test": b["title"], **{k: v for k, v in upd.items() if k not in ("group_ids", "access_code")}}, ip(request))
     return {"ok": True}
 
 
@@ -1329,7 +1443,8 @@ def tests_bank_delete(bid: int, request: Request, u=Depends(role(*TEST_EDITORS))
 @app.get("/api/tests/banks/{bid}/questions", tags=["Fan testlari"])
 def tests_questions(bid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
     b = _bank(con, bid, u)
-    qs = [{"id": r["id"], "text": r["text"], "options": json.loads(r["options"]), "correct": r["correct"]}
+    qs = [{"id": r["id"], "text": r["text"], "options": json.loads(r["options"]), "correct": r["correct"], "image": r["image"],
+           "difficulty": r["difficulty"], **_qkey(r)}
           for r in con.execute("SELECT * FROM test_questions WHERE bank_id=? ORDER BY id", (bid,))]
     return {"bank": _bank_json(con, b), "questions": qs}
 
@@ -1338,11 +1453,10 @@ def tests_questions(bid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(get_co
 def tests_question_add(bid: int, body: QuestionIn, request: Request, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
     _bank(con, bid, u)
     try:
-        q = FT.clean_question(body.text, body.options, body.correct)
+        q = FT.clean_question(body.text, body.options, body.correct, body.qtype, body.corrects, body.answers, body.difficulty, body.image)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    cur = con.execute("INSERT INTO test_questions(bank_id,text,options,correct) VALUES(?,?,?,?)",
-                      (bid, q["text"], json.dumps(q["options"], ensure_ascii=False), q["correct"]))
+    cur = _q_insert(con, bid, q)
     con.commit()
     return {"ok": True, "id": cur.lastrowid}
 
@@ -1373,8 +1487,7 @@ async def tests_import(bid: int, request: Request, file: UploadFile = File(...),
     if replace:
         con.execute("DELETE FROM test_questions WHERE bank_id=?", (bid,))
     for q in qs:
-        con.execute("INSERT INTO test_questions(bank_id,text,options,correct) VALUES(?,?,?,?)",
-                    (bid, q["text"], json.dumps(q["options"], ensure_ascii=False), q["correct"]))
+        _q_insert(con, bid, q)
     con.commit()
     SEC.audit(con, u, "test_savollari_yuklandi", {"test": b["title"], "fayl": file.filename, "savollar": len(qs), "xatolar": len(errs)}, ip(request))
     return {"ok": True, "added": len(qs), "errors": errs[:50], "errors_total": len(errs)}
@@ -1391,23 +1504,21 @@ def tests_results(bid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)
     for r in rows:
         by_group.setdefault(r["gname"] or "—", []).append(r)
     groups = [{"name": k, **_stats(v, b["pass_pct"])} for k, v in sorted(by_group.items())]
-    # savollar tahlili: qiyinlik indeksi (to‘g‘ri javoblar ulushi)
-    qstat = {}
+    # savollar tahlili: qiyinlik (p), ajrata olish (D) va ogohlantirishlar
+    keys = {r["id"]: _qkey(r) for r in con.execute("SELECT * FROM test_questions WHERE bank_id=?", (bid,))}
+    pairs = {}
     for r in rows:
         items, ans = json.loads(r["items"]), json.loads(r["answers"])
-        corr = {q["id"]: q["correct"] for q in con.execute(
-            f"SELECT id,correct FROM test_questions WHERE id IN ({','.join('?' * len(items)) or 'NULL'})", [it["q"] for it in items])}
         for i, it in enumerate(items):
-            s = qstat.setdefault(it["q"], [0, 0])
-            s[1] += 1
-            a = ans[i] if i < len(ans) else None
-            if isinstance(a, int) and 0 <= a < len(it["perm"]) and it["perm"][a] == corr.get(it["q"]):
-                s[0] += 1
-    texts = {r["id"]: r["text"] for r in con.execute("SELECT id,text FROM test_questions WHERE bank_id=?", (bid,))}
-    items = sorted(({"id": q, "text": texts.get(q, "")[:200], "shown": v[1], "p": round(v[0] / v[1], 2)} for q, v in qstat.items() if q in texts),
-                   key=lambda x: x["p"])
+            pairs.setdefault(it["q"], []).append((r["score"], FT.is_correct(it, ans[i] if i < len(ans) else None, keys.get(it["q"]))))
+    ia = FT.item_analysis(pairs)
+    texts = {r["id"]: (r["text"], r["qtype"] or "single", r["difficulty"]) for r in con.execute(
+        "SELECT id,text,qtype,difficulty FROM test_questions WHERE bank_id=?", (bid,))}
+    items = sorted(({"id": q, "text": texts[q][0][:200], "qtype": texts[q][1], "difficulty": texts[q][2], "shown": v["n"],
+                     "p": v["p"], "d": v["d"], "flags": v["flags"]} for q, v in ia.items() if q in texts), key=lambda x: x["p"])
     out = {"bank": _bank_json(con, b), "total": _stats(rows, b["pass_pct"]), "groups": groups,
-           "items": items[:15] + (items[-5:] if len(items) > 20 else []), "all_items": items}
+           "items": items[:15] + (items[-5:] if len(items) > 20 else []), "all_items": items,
+           "flagged": sum(1 for x in items if x["flags"])}
     out["students"] = _student_rows(rows, b)
     return out
 
@@ -1487,12 +1598,26 @@ def tests_student(u=Depends(role("talaba")), con=Depends(get_con)):
         done = [a for a in att if a["finished_at"]]
         open_ = next((a for a in att if not a["finished_at"]), None)
         nq = con.execute("SELECT COUNT(*) c FROM test_questions WHERE bank_id=?", (b["id"],)).fetchone()["c"]
+        practice = (b["mode"] or "exam") == "practice"
         out.append({"id": b["id"], "title": b["title"], "subject": b["subject"], "questions": min(b["per_attempt"], nq),
-                    "time_min": b["time_min"], "pass_pct": b["pass_pct"], "max_attempts": b["max_attempts"],
+                    "time_min": b["time_min"], "pass_pct": b["pass_pct"], "max_attempts": 999 if practice else b["max_attempts"],
+                    "mode": b["mode"] or "exam", "window": _window(b), "opens": _local(b["opens_at"]) if b["opens_at"] else None,
+                    "closes": _local(b["closes_at"]) if b["closes_at"] else None, "room": b["room"], "needs_code": bool(b["access_code"]),
+                    "max_leaves": b["max_leaves"],
                     "used": len(done), "open_attempt": open_["id"] if open_ else None,
                     "attempts": [{"id": a["id"], "score": a["score"], "correct": a["correct"], "total": a["total"],
                                   "mark": FT.mark(a["score"]), "finished_at": a["finished_at"]} for a in done]})
     return {"tests": out}
+
+
+def _reveal(it, key):
+    """To‘g‘ri javobni talaba ko‘rgan tartibda ko‘rsatish."""
+    perm = it.get("perm") or []
+    if key["qtype"] == "text":
+        return {"correct_text": key.get("answers") or []}
+    if key["qtype"] == "multi":
+        return {"corrects": sorted(perm.index(c) for c in key.get("corrects") or [] if c in perm)}
+    return {"correct": perm.index(key["correct"]) if key["correct"] in perm else None}
 
 
 def _attempt_view(con, a, b):
@@ -1508,13 +1633,18 @@ def _attempt_view(con, a, b):
         if not q:
             out_q.append({"text": "—", "options": []})
             continue
-        opts = json.loads(q["options"])
-        d = {"text": q["text"], "options": [opts[k] for k in it["perm"]]}
+        opts, key = json.loads(q["options"]), _qkey(q)
+        d = {"text": q["text"], "options": [opts[k] for k in it["perm"] if k < len(opts)], "qtype": key["qtype"]}
+        if q["image"]:
+            d["image"] = q["image"]
         if reveal:
-            d["correct"] = it["perm"].index(q["correct"])
+            d.update(_reveal(it, key))
+            d["ok"] = FT.is_correct(it, ans[i] if i < len(ans) else None, key)
         out_q.append(d)
-    res = {"id": a["id"], "bank": {"id": b["id"], "title": b["title"], "subject": b["subject"], "pass_pct": b["pass_pct"]},
-           "questions": out_q, "answers": ans, "deadline": a["deadline"], "finished": finished, "server_time": db.now()}
+    res = {"id": a["id"], "bank": {"id": b["id"], "title": b["title"], "subject": b["subject"], "pass_pct": b["pass_pct"],
+                                   "mode": b["mode"] or "exam", "max_leaves": b["max_leaves"]},
+           "questions": out_q, "answers": ans, "deadline": a["deadline"], "finished": finished, "server_time": db.now(),
+           "leaves": a["leaves"] or 0}
     if finished:
         res.update(score=a["score"], correct=a["correct"], total=a["total"], mark=FT.mark(a["score"]),
                    passed=a["score"] >= b["pass_pct"], show_answers=bool(b["show_answers"]))
@@ -1522,25 +1652,38 @@ def _attempt_view(con, a, b):
 
 
 @app.post("/api/tests/{bid}/start", tags=["Fan testlari"])
-def tests_start(bid: int, request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
+def tests_start(bid: int, request: Request, code: str = "", u=Depends(role("talaba")), con=Depends(get_con)):
     b = _bank(con, bid)
     if not _visible_bank(b, _student_group(con, u)):
         raise HTTPException(403, "Bu test siz uchun ochiq emas")
     _expire_overdue(con, "user_id=?", (u["id"],))
     a = con.execute("SELECT * FROM test_attempts WHERE bank_id=? AND user_id=? AND finished_at IS NULL", (bid, u["id"])).fetchone()
     if not a:
+        win = _window(b)
+        if win == "upcoming":
+            raise HTTPException(400, "Imtihon hali boshlanmagan")
+        if win == "closed":
+            raise HTTPException(400, "Imtihon vaqti tugagan")
+        if b["access_code"] and code.strip().upper() != b["access_code"].strip().upper():
+            SEC.audit(con, u, "test_kodi_xato", {"test": b["title"]}, ip(request))
+            raise HTTPException(403, "Kirish kodi noto‘g‘ri")
+        practice = (b["mode"] or "exam") == "practice"
         used = con.execute("SELECT COUNT(*) c FROM test_attempts WHERE bank_id=? AND user_id=? AND finished_at IS NOT NULL",
                            (bid, u["id"])).fetchone()["c"]
-        if used >= b["max_attempts"]:
+        if not practice and used >= b["max_attempts"]:
             raise HTTPException(400, "Urinishlar soni tugagan")
-        qrows = con.execute("SELECT id, options FROM test_questions WHERE bank_id=?", (bid,)).fetchall()
+        qrows = con.execute("SELECT id, options, difficulty FROM test_questions WHERE bank_id=?", (bid,)).fetchall()
         if not qrows:
             raise HTTPException(400, "Testda savollar yo‘q")
-        items = FT.make_variant([r["id"] for r in qrows], {r["id"]: len(json.loads(r["options"])) for r in qrows}, b["per_attempt"])
+        items = FT.make_variant([r["id"] for r in qrows], {r["id"]: len(json.loads(r["options"])) for r in qrows}, b["per_attempt"],
+                                difficulty={r["id"]: r["difficulty"] for r in qrows}, balanced=b["mix"] == "balanced")
         now = _dt.now(_tz.utc).replace(microsecond=0)
         dl = (now + _td(minutes=b["time_min"])).isoformat() if b["time_min"] else None
-        cur = con.execute("INSERT INTO test_attempts(bank_id,user_id,items,answers,total,started_at,deadline,ip) VALUES(?,?,?,?,?,?,?,?)",
-                          (bid, u["id"], json.dumps(items), json.dumps([None] * len(items)), len(items), now.isoformat(), dl, ip(request)))
+        if b["closes_at"] and dl and dl > b["closes_at"]:
+            dl = b["closes_at"]  # imtihon oynasi yopilganda urinish ham tugaydi
+        cur = con.execute("INSERT INTO test_attempts(bank_id,user_id,items,answers,total,started_at,deadline,ip,ua) VALUES(?,?,?,?,?,?,?,?,?)",
+                          (bid, u["id"], json.dumps(items), json.dumps([None] * len(items)), len(items), now.isoformat(), dl, ip(request),
+                           (request.headers.get("user-agent") or "")[:300]))
         con.commit()
         SEC.audit(con, u, "test_boshlandi", {"test": b["title"]}, ip(request))
         a = con.execute("SELECT * FROM test_attempts WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1568,7 +1711,9 @@ def tests_answers(aid: int, body: AnswersIn, request: Request, u=Depends(role("t
     if a["finished_at"]:
         return _attempt_view(con, a, b)
     items = json.loads(a["items"])
-    ans = [x if isinstance(x, int) and 0 <= x < len(items[i]["perm"]) else None for i, x in enumerate(body.answers[:len(items)])]
+    types = {r["id"]: r["qtype"] or "single" for r in con.execute(
+        f"SELECT id, qtype FROM test_questions WHERE id IN ({','.join('?' * len(items)) or 'NULL'})", [it["q"] for it in items])}
+    ans = [FT.clean_answer(items[i], x, types.get(items[i]["q"], "single")) for i, x in enumerate(body.answers[:len(items)])]
     ans += [None] * (len(items) - len(ans))
     late = a["deadline"] and _dt.now(_tz.utc) > _parse_ts(a["deadline"]) + _td(seconds=GRACE_SEC)
     if late:
@@ -1580,6 +1725,74 @@ def tests_answers(aid: int, body: AnswersIn, request: Request, u=Depends(role("t
         con.execute("UPDATE test_attempts SET answers=? WHERE id=?", (json.dumps(ans), aid))
         con.commit()
     return _attempt_view(con, con.execute("SELECT * FROM test_attempts WHERE id=?", (aid,)).fetchone(), b)
+
+
+EVENT_KINDS = ("leave", "back", "copy", "paste", "fullscreen_exit", "offline", "online")
+
+
+@app.post("/api/tests/attempts/{aid}/event", tags=["Fan testlari"])
+def tests_event(aid: int, request: Request, kind: str = "leave", u=Depends(role("talaba")), con=Depends(get_con)):
+    """Halollik nazorati: talaba test oynasidan chiqsa (boshqa ilova/varaq), nusxa olsa va h.k. – qayd etiladi.
+    Imtihon rejimida chiqishlar soni ruxsat etilganidan oshsa, urinish avtomatik yakunlanadi."""
+    if kind not in EVENT_KINDS:
+        raise HTTPException(400, "Noma’lum hodisa")
+    a = _own_attempt(con, aid, u)
+    b = _bank(con, a["bank_id"])
+    if a["finished_at"]:
+        return {"leaves": a["leaves"] or 0, "finished": True}
+    ev = json.loads(a["events"]) if a["events"] else []
+    if len(ev) < 300:
+        ev.append({"k": kind, "t": db.now()})
+    leaves = (a["leaves"] or 0) + (1 if kind == "leave" else 0)
+    con.execute("UPDATE test_attempts SET leaves=?, events=? WHERE id=?", (leaves, json.dumps(ev), aid))
+    con.commit()
+    finished = False
+    if kind == "leave" and (b["mode"] or "exam") == "exam" and b["max_leaves"] and leaves > b["max_leaves"]:
+        ev.append({"k": "auto", "t": db.now()})
+        con.execute("UPDATE test_attempts SET events=? WHERE id=?", (json.dumps(ev), aid))
+        _finish(con, con.execute("SELECT * FROM test_attempts WHERE id=?", (aid,)).fetchone())
+        SEC.audit(con, u, "test_avtomatik_yakunlandi", {"test": b["title"], "chiqishlar": leaves}, ip(request))
+        finished = True
+    return {"leaves": leaves, "max_leaves": b["max_leaves"], "finished": finished}
+
+
+@app.get("/api/tests/attempts/{aid}/check", tags=["Fan testlari"])
+def tests_check(aid: int, i: int, u=Depends(role("talaba")), con=Depends(get_con)):
+    """Mashq rejimi: savolga javob berilgach darhol to‘g‘ri/noto‘g‘ri va to‘g‘ri javobni ko‘rsatish (baho qo‘yilmaydi)."""
+    a = _own_attempt(con, aid, u)
+    b = _bank(con, a["bank_id"])
+    if (b["mode"] or "exam") != "practice":
+        raise HTTPException(403, "Faqat mashq rejimida")
+    items, ans = json.loads(a["items"]), json.loads(a["answers"])
+    if not 0 <= i < len(items):
+        raise HTTPException(404, "Savol topilmadi")
+    key = _keys(con, [items[i]["q"]]).get(items[i]["q"])
+    if not key:
+        raise HTTPException(404, "Savol topilmadi")
+    return {"ok": FT.is_correct(items[i], ans[i] if i < len(ans) else None, key), **_reveal(items[i], key)}
+
+
+@app.get("/api/tests/calendar", tags=["Fan testlari"])
+def tests_calendar(u=Depends(current_user), con=Depends(get_con)):
+    """Imtihonlar jadvali: vaqti, xonasi va guruhlari belgilangan testlar (talaba – faqat o‘ziga ochiqlari)."""
+    rows = con.execute("SELECT * FROM test_banks WHERE deleted_at IS NULL AND (opens_at IS NOT NULL OR room IS NOT NULL) ORDER BY COALESCE(opens_at,'9')").fetchall()
+    gnames = {r["id"]: r["name"] for r in con.execute("SELECT id,name FROM groups_")}
+    gid = _student_group(con, u) if u["role"] == "talaba" else None
+    tg = _teacher_groups(con, u) if u["role"] == "oqituvchi" else None
+    out = []
+    for b in rows:
+        gids = json.loads(b["group_ids"]) if b["group_ids"] else None
+        if u["role"] == "talaba" and not _visible_bank(b, gid):
+            continue
+        if u["role"] == "oqituvchi" and b["created_by"] != u["id"] and not (gids is None or tg & set(gids)):
+            continue
+        if u["role"] == "talaba" and not b["active"]:
+            continue
+        out.append({"id": b["id"], "title": b["title"], "subject": b["subject"], "opens": _local(b["opens_at"]) if b["opens_at"] else None,
+                    "closes": _local(b["closes_at"]) if b["closes_at"] else None, "room": b["room"], "time_min": b["time_min"],
+                    "mode": b["mode"] or "exam", "window": _window(b), "active": bool(b["active"]),
+                    "groups": [gnames.get(g, "?") for g in gids] if gids else None, "examiner": b["examiner"]})
+    return {"exams": out}
 
 
 QD_TXT = {
