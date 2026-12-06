@@ -227,6 +227,17 @@ BIAS = {
 
 # ------------------------------------------------------------------ xato xabarlari (o‘zbekcha matn -> ru, en)
 ERRORS = {
+    'Test topilmadi': ('Тест не найден', 'Test not found'),
+    'Testni faollashtirishdan oldin savollar qo‘shing': ('Добавьте вопросы перед открытием теста', 'Add questions before opening the test'),
+    'Faylda birorta ham to‘g‘ri tuzilgan savol topilmadi. Namuna formatini tekshiring.': ('В файле не найдено ни одного правильно оформленного вопроса. Проверьте формат образца.', 'No correctly formatted questions found in the file. Check the sample format.'),
+    'Bu test siz uchun ochiq emas': ('Этот тест вам недоступен', 'This test is not open to you'),
+    'Urinishlar soni tugagan': ('Попытки исчерпаны', 'No attempts left'),
+    'Testda savollar yo‘q': ('В тесте нет вопросов', 'The test has no questions'),
+    'Urinish topilmadi': ('Попытка не найдена', 'Attempt not found'),
+    'Savol matni bo‘sh': ('Текст вопроса пуст', 'Question text is empty'),
+    'Variantlar soni 2 dan 8 gacha bo‘lishi kerak': ('Вариантов должно быть от 2 до 8', 'There must be 2 to 8 options'),
+    'To‘g‘ri javobni belgilang': ('Отметьте правильный ответ', 'Mark the correct answer'),
+    'Fayl turi qo‘llab-quvvatlanmaydi: .xlsx, .csv, .docx yoki .txt yuklang': ('Тип файла не поддерживается: загрузите .xlsx, .csv, .docx или .txt', 'File type not supported: upload .xlsx, .csv, .docx or .txt'),
     'Hisobingiz administrator tasdig‘ini kutmoqda. Tasdiqlangach kira olasiz.': ('Ваша учётная запись ожидает подтверждения администратора. После подтверждения вы сможете войти.', 'Your account is awaiting administrator approval. You can sign in once it is approved.'),
     'Ro‘yxatdan o‘tish hozircha yopiq. Administratorga murojaat qiling.': ('Регистрация пока закрыта. Обратитесь к администратору.', 'Registration is currently closed. Please contact the administrator.'),
     'Juda ko‘p urinish. 10 daqiqadan so‘ng qayta urinib ko‘ring.': ('Слишком много попыток. Повторите через 10 минут.', 'Too many attempts. Try again in 10 minutes.'),

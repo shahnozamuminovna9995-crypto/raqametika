@@ -138,6 +138,7 @@ function renderLogin() {
      <div class="field"><label for="pw">${t("Parol")}</label><input id="pw" type="password" autocomplete="current-password" required></div>
      <div class="err" id="le" role="alert"></div>
      <button class="btn block" type="submit">${t("Kirish")}</button>
+     <div class="muted" style="text-align:center;margin-top:12px">${t("Hisobingiz yo‘qmi?")} <a href="#" id="toreg">${t("Ro‘yxatdan o‘tish")}</a></div>
      ${m.demo ? `<div class="demo-accounts"><b>${t("Demo hisoblar (sintetik ma’lumotlar):")}</b><br>
        ${[["admin", "Admin2026", "administrator"], ["rahbar", "Rahbar2026", "rahbariyat"], ["oqituvchi", "Oqituvchi2026", "o‘qituvchi"], ["talaba", "Talaba2026", "talaba"]]
          .map(([l, p, r]) => `<a href="#" data-demo="${l}|${p}"><code>${l}</code> / <code>${p}</code></a> – ${t(r)}`).join("<br>")}</div>` : ""}
@@ -149,6 +150,53 @@ function renderLogin() {
     try { await api("/api/auth/login", { method: "POST", body: { login: $("#lg").value.trim(), password: $("#pw").value } }); await boot(); }
     catch (err) { $("#le").textContent = err.message; }
   });
+  $("#toreg").onclick = e => { e.preventDefault(); renderRegister(); };
+}
+
+/* ---------------------------------------------------------------- ro‘yxatdan o‘tish */
+async function renderRegister() {
+  let info = { open: true, groups: [] };
+  try { info = await api("/api/auth/register-info"); } catch (e) { /* tarmoq xatosi: forma baribir ko‘rsatiladi */ }
+  const m = ST.meta || {};
+  document.body.innerHTML = `<div class="login-wrap">
+   <div class="login-hero"><div>
+     <div class="brand" style="padding:0 0 30px"><div class="logo">RE</div><div><b>RaqamEtika</b><small>v${esc(m.version || "")}</small></div></div>
+     <h1>${t("Ro‘yxatdan o‘tish")}</h1>
+     <p>${t("Talaba yoki o‘qituvchi sifatida hisob oching. Hisob administrator tasdiqlagandan keyin faollashadi.")}</p>
+   </div><small>${t("Talaba raqami psevdonimga aylantiriladi va ochiq holda saqlanmaydi (T2). Shaxsiy ma’lumotlar faqat rozilik asosida tahlil qilinadi (T1).")}</small></div>
+   <div class="login-form"><div class="login-tools">${langSwitch()}${themeBtn()}</div><form class="login-card" id="rf">
+     <h2>${t("Ro‘yxatdan o‘tish")}</h2><div class="muted">${esc(m.institution || "")}</div>
+     ${info.open ? `
+     <div class="field"><label for="rr">${t("Rol")}</label><select id="rr"><option value="talaba">${ROLE().talaba}</option><option value="oqituvchi">${ROLE().oqituvchi}</option></select></div>
+     <div class="field"><label for="rn">${t("F.I.Sh.")}</label><input id="rn" required minlength="3" maxlength="120" autocomplete="name"></div>
+     <div id="rx"></div>
+     <div class="field"><label for="rl">${t("Login (lotin harflari, raqam, _ . -)")}</label><input id="rl" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\\-]+" autocomplete="username"></div>
+     <div class="field"><label for="rp">${t("Parol (kamida 8 belgi, harf va raqam)")}</label><input id="rp" type="password" required minlength="8" autocomplete="new-password"></div>
+     <div class="field"><label for="rp2">${t("Parolni takrorlang")}</label><input id="rp2" type="password" required autocomplete="new-password"></div>
+     <div class="field"><label for="rnote">${t("Izoh (ixtiyoriy: fakultet, kafedra)")}</label><input id="rnote" maxlength="200"></div>
+     <div class="err" id="re" role="alert"></div>
+     <button class="btn block" type="submit">${t("Ro‘yxatdan o‘tish")}</button>` : `<p class="err">${t("Ro‘yxatdan o‘tish hozircha yopiq. Administratorga murojaat qiling.")}</p>`}
+     <div class="muted" style="text-align:center;margin-top:12px"><a href="#" id="tolog">${t("Kirish sahifasiga qaytish")}</a></div>
+   </form></div></div>`;
+  bindTools(renderRegister);
+  $("#tolog").onclick = e => { e.preventDefault(); renderLogin(); };
+  if (!info.open) return;
+  const extra = () => {
+    $("#rx").innerHTML = $("#rr").value === "talaba" ? `<div class="field"><label for="rsn">${t("Talaba raqami (ID) – psevdonimga aylantiriladi, saqlanmaydi")}</label><input id="rsn" required maxlength="40"></div>
+      <div class="field"><label for="rg">${t("Guruh")}</label>${info.groups.length ? `<select id="rg" required><option value="">—</option>${info.groups.map(g => `<option>${esc(g)}</option>`).join("")}</select>` : `<input id="rg" maxlength="40">`}</div>` : "";
+  };
+  $("#rr").onchange = extra; extra();
+  $("#rf").addEventListener("submit", async e => {
+    e.preventDefault();
+    if ($("#rp").value !== $("#rp2").value) { $("#re").textContent = t("Parollar mos emas"); return; }
+    const b = { role: $("#rr").value, full_name: $("#rn").value.trim(), login: $("#rl").value.trim(), password: $("#rp").value, note: $("#rnote").value.trim() || null };
+    if ($("#rsn")) { b.student_number = $("#rsn").value.trim(); b.group = $("#rg").value || null; }
+    try {
+      await api("/api/auth/register", { method: "POST", body: b });
+      $("#rf").innerHTML = `<h2>${t("Ariza qabul qilindi")}</h2><p>${t("Hisobingiz yaratildi va administrator tasdig‘ini kutmoqda. Tasdiqlangach shu login va parol bilan kira olasiz.")}</p><button class="btn block" type="button" id="bk">${t("Kirish sahifasiga qaytish")}</button>`;
+      $("#bk").onclick = renderLogin;
+    } catch (err) { $("#re").textContent = err.message; }
+  });
 }
 
 /* ---------------------------------------------------------------- menyu */
@@ -156,11 +204,11 @@ const MENUS = () => {
   const L = [["panel", "▦", t("Umumiy panel")], ["kesimlar", "☰", t("Kesimlar")], ["jarayon", "⇢", t("Algoritm va T1–T8")], ["tajriba", "⚗", t("Tajriba-sinov")],
     ["xolislik", "⚖", t("Xolislik auditi")], ["sifat", "✓", t("Sifat va ishonchlilik")], ["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobotlar")]];
   return {
-    talaba: [[t("Talaba"), [["natija", "◎", t("Mening natijam")], ["diagnostika", "✎", t("Diagnostika")], ["tavsiyalar", "★", t("Tavsiyalar")], ["rozilik", "⛨", t("Rozilik va ma’lumotlarim")]]]],
-    oqituvchi: [[t("O‘qituvchi"), [["guruhlar", "▦", t("Guruhlarim")], ["signallar", "⚑", t("Signallar")], ["jarayon", "⇢", t("Algoritm izi")], ["hisobot", "⇩", t("Hisobot")]]]],
-    rahbariyat: [[t("Rahbariyat"), L]],
+    talaba: [[t("Talaba"), [["natija", "◎", t("Mening natijam")], ["diagnostika", "✎", t("Diagnostika")], ["tavsiyalar", "★", t("Tavsiyalar")], ["rozilik", "⛨", t("Rozilik va ma’lumotlarim")], ["fantest", "✍", t("Fan testlari")]]]],
+    oqituvchi: [[t("O‘qituvchi"), [["guruhlar", "▦", t("Guruhlarim")], ["signallar", "⚑", t("Signallar")], ["jarayon", "⇢", t("Algoritm izi")], ["hisobot", "⇩", t("Hisobot")], ["fantest", "✍", t("Fan testlari")]]]],
+    rahbariyat: [[t("Rahbariyat"), L.concat([["fantest", "✍", t("Fan testlari")]])]],
     admin: [[t("Boshqaruv"), [["admin", "⌂", t("Holat")], ["import", "⇪", t("Ma’lumot importi")], ["davrlar", "◷", t("O‘lchov davrlari")], ["foydalanuvchilar", "☺", t("Foydalanuvchilar")],
-      ["guruhlar-a", "▤", t("Guruhlar")], ["sozlamalar", "⚙", t("Sozlamalar va AHP")], ["apikalit", "⚿", t("API kalitlari")], ["jurnal", "≣", t("Harakatlar jurnali")]]], [t("Tahlil"), L]],
+      ["guruhlar-a", "▤", t("Guruhlar")], ["sozlamalar", "⚙", t("Sozlamalar va AHP")], ["apikalit", "⚿", t("API kalitlari")], ["jurnal", "≣", t("Harakatlar jurnali")], ["fantest", "✍", t("Fan testlari")]]], [t("Tahlil"), L]],
   };
 };
 const COMMON = () => [["metodika", "∑", t("Metodika va arxitektura")], ["sus", "☆", t("Platformani baholash (SUS)")]];

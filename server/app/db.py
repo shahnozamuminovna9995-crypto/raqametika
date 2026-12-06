@@ -102,6 +102,26 @@ CREATE TABLE IF NOT EXISTS audit_log(
 CREATE INDEX IF NOT EXISTS ix_meas_period ON measurements(period_id);
 CREATE INDEX IF NOT EXISTS ix_cons_student ON consents(student_id, id);
 CREATE INDEX IF NOT EXISTS ix_audit_ts ON audit_log(ts);
+
+-- Fan testlari: savollar banki (rahbariyat yuklaydi), har bir talabaga tasodifiy savollar, avtomatik baholash
+CREATE TABLE IF NOT EXISTS test_banks(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, subject TEXT,
+  per_attempt INTEGER NOT NULL DEFAULT 25, time_min INTEGER NOT NULL DEFAULT 30,
+  pass_pct INTEGER NOT NULL DEFAULT 56, max_attempts INTEGER NOT NULL DEFAULT 1,
+  show_answers INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 0,
+  group_ids TEXT, created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS test_questions(
+  id INTEGER PRIMARY KEY, bank_id INTEGER NOT NULL REFERENCES test_banks(id) ON DELETE CASCADE,
+  text TEXT NOT NULL, options TEXT NOT NULL, correct INTEGER NOT NULL);
+
+CREATE TABLE IF NOT EXISTS test_attempts(
+  id INTEGER PRIMARY KEY, bank_id INTEGER NOT NULL REFERENCES test_banks(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  items TEXT NOT NULL, answers TEXT NOT NULL DEFAULT '[]',
+  correct INTEGER, total INTEGER NOT NULL, score REAL,
+  started_at TEXT NOT NULL, deadline TEXT, finished_at TEXT);
+CREATE INDEX IF NOT EXISTS ix_attempts_user ON test_attempts(user_id, bank_id);
 """
 
 DEFAULT_SETTINGS = {

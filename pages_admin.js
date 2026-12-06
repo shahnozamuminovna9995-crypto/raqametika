@@ -60,15 +60,22 @@ PAGES.davrlar = async c => {
 };
 
 PAGES.foydalanuvchilar = async c => {
-  const [us, gr] = await Promise.all([api("/api/admin/users"), api("/api/admin/groups")]);
+  const [us, gr, ri] = await Promise.all([api("/api/admin/users"), api("/api/admin/groups"), api("/api/auth/register-info")]);
   const R = ROLE();
-  c.innerHTML = `<div class="grid g23"><div class="card"><h3>${t("Yangi foydalanuvchi")}</h3>
+  const pend = us.filter(u => !u.active && u.self_reg);
+  c.innerHTML = `<div class="card"><div class="row"><div><h3 style="margin:0">${t("Ro‘yxatdan o‘tish")}</h3><div class="sub">${ri.open ? t("Ochiq: talaba va o‘qituvchilar o‘zi ro‘yxatdan o‘tadi, hisob administrator tasdig‘idan keyin faollashadi.") : t("Yopiq: yangi hisoblarni faqat administrator yaratadi.")}</div></div><span class="spacer"></span>
+    <button class="btn ${ri.open ? "ghost" : ""} small" id="rgt">${ri.open ? t("Yopish") : t("Ochish")}</button></div>
+    ${pend.length ? `<div class="tbl-wrap mt"><table class="t"><tr><th>${t("Login")}</th><th>${t("Rol")}</th><th>${t("F.I.Sh.")}</th><th>${t("Bog‘lanish")}</th><th>${t("Izoh")}</th><th></th></tr>
+    ${pend.map(u => `<tr><td><b>${esc(u.login)}</b></td><td>${R[u.role]}</td><td>${esc(u.full_name || "")}</td><td class="muted">${esc(u.pseudonym || "")}</td><td class="muted">${esc(u.reg_note || "")}</td>
+    <td><div class="row" style="flex-wrap:nowrap"><button class="btn small" data-ok="${u.id}">${t("Tasdiqlash")}</button><button class="btn ghost small" data-no="${u.id}">${t("Rad etish")}</button></div></td></tr>`).join("")}</table></div>`
+    : `<p class="muted mt">${t("Tasdiq kutayotgan arizalar yo‘q.")}</p>`}</div>
+  <div class="grid g23 mt"><div class="card"><h3>${t("Yangi foydalanuvchi")}</h3>
     <div class="field"><label for="ur">${t("Rol")}</label><select id="ur">${Object.entries(R).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
     <div class="field"><label for="ul">${t("Login")}</label><input id="ul"></div><div class="field"><label for="un">${t("F.I.Sh.")}</label><input id="un"></div>
     <div class="field"><label for="up">${t("Boshlang‘ich parol (kamida 8 belgi, harf va raqam)")}</label><input id="up"></div>
     <div id="ux"></div><div class="err" id="ue"></div><button class="btn" id="ua">${t("Yaratish")}</button></div>
     <div class="card"><h3>${t("Foydalanuvchilar")}</h3><div class="tbl-wrap"><table class="t"><tr><th>${t("Login")}</th><th>${t("Rol")}</th><th>${t("F.I.Sh.")}</th><th>${t("Bog‘lanish")}</th><th>${t("Holat")}</th><th></th></tr>
-    ${us.map(u => `<tr><td><b>${esc(u.login)}</b></td><td>${R[u.role]}</td><td>${esc(u.full_name || "")}</td><td class="muted">${esc(u.pseudonym || u.groups || "")}</td><td>${u.active ? t("faol") : t("bloklangan")}</td>
+    ${us.map(u => `<tr><td><b>${esc(u.login)}</b></td><td>${R[u.role]}</td><td>${esc(u.full_name || "")}</td><td class="muted">${esc(u.pseudonym || u.groups || "")}</td><td>${u.active ? t("faol") : u.self_reg ? `<span style="color:var(--warn-ink)">${t("tasdiq kutilmoqda")}</span>` : t("bloklangan")}</td>
       <td><div class="row" style="flex-wrap:nowrap"><button class="btn ghost small" data-t="${u.id}" data-a="${u.active ? 0 : 1}">${u.active ? t("Bloklash") : t("Faollashtirish")}</button><button class="btn ghost small" data-p="${u.id}">${t("Parol")}</button>${u.role === "oqituvchi" ? `<button class="btn ghost small" data-g="${u.id}">${t("Guruhlar")}</button>` : ""}</div></td></tr>`).join("")}</table></div></div></div>`;
   const extra = () => {
     const r = $("#ur").value;
@@ -82,6 +89,9 @@ PAGES.foydalanuvchilar = async c => {
     if ($("#ugs")) b.group_ids = [...$("#ugs").selectedOptions].map(o => +o.value);
     try { await api("/api/admin/users", { method: "POST", body: b }); toast(t("Foydalanuvchi yaratildi")); PAGES.foydalanuvchilar(c); } catch (e) { $("#ue").textContent = e.message; }
   };
+  $("#rgt").onclick = async () => { try { await api("/api/admin/registration", { method: "POST", body: { open: !ri.open } }); toast(t("Saqlandi")); PAGES.foydalanuvchilar(c); } catch (e) { toast(e.message, "bad"); } };
+  c.querySelectorAll("[data-ok]").forEach(b => b.onclick = async () => { try { await api("/api/admin/users/" + b.dataset.ok, { method: "PATCH", body: { active: true } }); toast(t("Hisob tasdiqlandi")); PAGES.foydalanuvchilar(c); } catch (e) { toast(e.message, "bad"); } });
+  c.querySelectorAll("[data-no]").forEach(b => b.onclick = () => confirmBox(t("Arizani rad etish"), t("Ariza o‘chiriladi. Bu amalni qaytarib bo‘lmaydi."), t("Rad etish"), async () => { await api("/api/admin/users/" + b.dataset.no, { method: "DELETE" }); toast(t("Ariza rad etildi")); PAGES.foydalanuvchilar(c); }));
   c.querySelectorAll("[data-t]").forEach(b => b.onclick = async () => { try { await api("/api/admin/users/" + b.dataset.t, { method: "PATCH", body: { active: b.dataset.a === "1" } }); PAGES.foydalanuvchilar(c); } catch (e) { toast(e.message, "bad"); } });
   c.querySelectorAll("[data-p]").forEach(b => b.onclick = () => modal(`<h3>${t("Parolni tiklash")}</h3><div class="field"><label for="np">${t("Yangi parol")}</label><input id="np"></div><div class="err" id="ne"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="ok">${t("Saqlash")}</button></div>`, bg => {
     bg.querySelector("#ok").onclick = async () => { try { await api("/api/admin/users/" + b.dataset.p, { method: "PATCH", body: { password: bg.querySelector("#np").value } }); bg.remove(); toast(t("Parol yangilandi")); } catch (e) { bg.querySelector("#ne").textContent = e.message; } };
