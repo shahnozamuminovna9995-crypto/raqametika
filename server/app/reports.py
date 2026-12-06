@@ -47,6 +47,7 @@ def to_xlsx(meta: dict, sheets: list[tuple[str, list[list]]]) -> bytes:
     fill = PatternFill("solid", fgColor="1E3A8A")
     ws["A1"] = meta.pop("_title", "RaqamEtika – raqamli etika tahliliy platformasi: hisobot")
     warn = meta.pop("_warn", None)
+    info_last = meta.pop("_info_last", False)
     ws["A1"].font = Font(bold=True, size=14)
     r = 3
     for k, v in meta.items():
@@ -69,5 +70,8 @@ def to_xlsx(meta: dict, sheets: list[tuple[str, list[list]]]) -> bytes:
             s.column_dimensions[get_column_letter(j)].width = 16 if j > 1 else 28
         s.freeze_panes = "A2"
     out = io.BytesIO()
+    if info_last:
+        wb.move_sheet(ws, offset=len(sheets))
+        wb.active = 0
     wb.save(out)
     return out.getvalue()

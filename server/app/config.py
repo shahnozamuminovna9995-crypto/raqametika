@@ -12,3 +12,5 @@ SESSION_HOURS = int(os.environ.get("RAQAMETIKA_SESSION_HOURS", "8"))
 AUTO_DEMO = os.environ.get("RAQAMETIKA_AUTO_DEMO", "1") == "1"
 # Haqiqiy (server) o‘rnatishda boshlang‘ich administrator paroli (bo‘sh bo‘lsa – Admin2026, faqat lokal sinov uchun)
 ADMIN_PASSWORD = os.environ.get("RAQAMETIKA_ADMIN_PASSWORD", "")
+# Hisobotlardagi vaqt mintaqasi (soat, UTC ga nisbatan). O‘zbekiston: +5
+TZ_HOURS = float(os.environ.get("RAQAMETIKA_TZ_HOURS", "5"))

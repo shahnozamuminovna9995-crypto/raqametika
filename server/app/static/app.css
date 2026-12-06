@@ -334,3 +334,14 @@ table.t td.num,table.t th.num{white-space:nowrap}
 .ft-bar span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;min-width:18px}
 .ft-legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin-top:6px}
 .ft-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+
+/* qaydnoma (vedomost) – ekranda va chop etishda */
+.qd{background:#fff;color:#000;padding:28px 32px;border:1px solid var(--line);border-radius:8px;font-family:"Times New Roman",Times,serif;font-size:15px;max-width:900px}
+.qd p{margin:4px 0}.qd h2{font-size:18px;margin:6px 0 14px;letter-spacing:.5px}.qd-c{text-align:center}
+.qd-t{width:100%;border-collapse:collapse;margin:12px 0}.qd-t th,.qd-t td{border:1px solid #000;padding:5px 6px;text-align:center;font-size:14px}
+.qd-t th{background:#eee;font-weight:700}.qd-t td.l{text-align:left}.qd-t td:last-child{width:22%}.qd-t tr{height:30px}
+.qd-sig{display:grid;grid-template-columns:200px 170px 1fr;column-gap:12px;margin-top:22px;align-items:end}
+.qd-line{border-bottom:1px solid #000;height:18px}.qd-name{border-bottom:1px solid #000;min-height:18px}
+.qd-l1{grid-column:2;text-align:center;font-style:italic;font-size:11px}.qd-l2{grid-column:3;text-align:center;font-style:italic;font-size:11px}
+@media (max-width:700px){.qd{padding:14px;font-size:13px}.qd-sig{grid-template-columns:1fr 1fr;row-gap:4px}.qd-sig b{grid-column:1/3}.qd-l1{grid-column:1}.qd-l2{grid-column:2}}
+@media print{.qd{border:none;padding:0;max-width:none;font-size:13pt}@page{size:A4;margin:15mm 12mm}}

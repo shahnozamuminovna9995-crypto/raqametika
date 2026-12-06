@@ -27,6 +27,8 @@ if [ ! -f "$DATA/raqametika.db" ]; then
 else
   echo "Baza mavjud – ma'lumotlar saqlanib qoldi."
 fi
+# ikki super administrator: rektor va rektor yordamchisi (bir marta yaratiladi)
+RAQAMETIKA_DATA="$DATA" RAQAMETIKA_AUTO_DEMO=0 $PY "$SRV/superadminlar.py"
 
 echo "== 4/4 Veb-ilova ulanmoqda =="
 if [ ! -f "$WSGI" ]; then

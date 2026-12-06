@@ -227,6 +227,11 @@ BIAS = {
 
 # ------------------------------------------------------------------ xato xabarlari (o‘zbekcha matn -> ru, en)
 ERRORS = {
+    'Google Sheets havolasini kiriting': ('Введите ссылку Google Sheets', 'Enter the Google Sheets link'),
+    'Google Sheets havolasi noto‘g‘ri (docs.google.com/spreadsheets/d/… bo‘lishi kerak)': ('Неверная ссылка Google Sheets (должна быть docs.google.com/spreadsheets/d/…)', 'Invalid Google Sheets link (must be docs.google.com/spreadsheets/d/…)'),
+    'Google jadval ochilmadi: uni «Havolaga ega har kim – ko‘ruvchi» qilib ulashing': ('Таблица Google не открылась: откройте доступ «Все, у кого есть ссылка – читатель»', 'The Google sheet could not be opened: share it as «Anyone with the link – Viewer»'),
+    'Bu Talaba ID universitet ro‘yxatida topilmadi. ID ni tekshiring yoki dekanatga murojaat qiling.': ('Этот ID студента не найден в списке университета. Проверьте ID или обратитесь в деканат.', "This student ID is not on the university list. Check the ID or contact the dean's office."),
+    'Faylda «Talaba ID» va «To‘liq ismi» ustunlari bo‘lishi kerak (HEMIS → Talabalar → Excel)': ('В файле должны быть столбцы «ID студента» и «ФИО» (HEMIS → Студенты → Excel)', 'The file must have «Student ID» and «Full name» columns (HEMIS → Students → Excel)'),
     'Test topilmadi': ('Тест не найден', 'Test not found'),
     'Testni faollashtirishdan oldin savollar qo‘shing': ('Добавьте вопросы перед открытием теста', 'Add questions before opening the test'),
     'Faylda birorta ham to‘g‘ri tuzilgan savol topilmadi. Namuna formatini tekshiring.': ('В файле не найдено ни одного правильно оформленного вопроса. Проверьте формат образца.', 'No correctly formatted questions found in the file. Check the sample format.'),
@@ -241,7 +246,7 @@ ERRORS = {
     'Hisobingiz administrator tasdig‘ini kutmoqda. Tasdiqlangach kira olasiz.': ('Ваша учётная запись ожидает подтверждения администратора. После подтверждения вы сможете войти.', 'Your account is awaiting administrator approval. You can sign in once it is approved.'),
     'Ro‘yxatdan o‘tish hozircha yopiq. Administratorga murojaat qiling.': ('Регистрация пока закрыта. Обратитесь к администратору.', 'Registration is currently closed. Please contact the administrator.'),
     'Juda ko‘p urinish. 10 daqiqadan so‘ng qayta urinib ko‘ring.': ('Слишком много попыток. Повторите через 10 минут.', 'Too many attempts. Try again in 10 minutes.'),
-    'Faqat talaba yoki o‘qituvchi sifatida ro‘yxatdan o‘tish mumkin': ('Зарегистрироваться можно только как студент или преподаватель', 'You can only sign up as a student or teacher'),
+    'Faqat talaba, o‘qituvchi yoki rahbariyat sifatida ro‘yxatdan o‘tish mumkin': ('Зарегистрироваться можно только как студент, преподаватель или руководство', 'You can only sign up as a student, teacher or management'),
     'Talaba uchun talaba raqami (ID) kerak – u psevdonimga aylantiriladi': ('Для студента нужен номер студента (ID) – он превращается в псевдоним', 'A student number (ID) is required for students – it is turned into a pseudonym'),
     'Guruhni ro‘yxatdan tanlang': ('Выберите группу из списка', 'Choose a group from the list'),
     'Bu talaba raqami bilan hisob allaqachon mavjud': ('Учётная запись с этим номером студента уже существует', 'An account with this student number already exists'),
@@ -285,6 +290,7 @@ ERRORS = {
     "SUS: 10 ta javob (1–5) kerak": ("SUS: нужно 10 ответов (1–5)", "SUS: 10 answers (1–5) are required"),
 }
 PREFIX_ERRORS = {
+    "Google jadvalni o‘qib bo‘lmadi": ("Не удалось прочитать таблицу Google", "Could not read the Google sheet"),
     "Vaznlar yig‘indisi 1 ga teng bo‘lishi kerak": ("Сумма весов должна быть равна 1", "Weights must sum to 1"),
     "Muvofiqlik nisbati CR": ("Отношение согласованности CR ≥ 0,10: пересмотрите оценки", "Consistency ratio CR ≥ 0.10: revise the judgements"),
     "Faylni o‘qib bo‘lmadi": ("Не удалось прочитать файл", "Could not read the file"),

@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__, analytics as A, config, db, demo, importer, instruments as INS
-from . import fantest as FT, i18n as L, rei as R, reports as REP, security as SEC, stats as S
+from . import fantest as FT, roster as RS, i18n as L, rei as R, reports as REP, security as SEC, stats as S
 from fastapi.exceptions import HTTPException as _HE
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -246,6 +246,7 @@ _reg_hits: dict[str, list[float]] = {}
 @app.get("/api/auth/register-info", tags=["Autentifikatsiya"])
 def register_info(con=Depends(get_con)):
     return {"open": db.get_setting(con, "registration_open", "1") == "1",
+            "roster": con.execute("SELECT COUNT(*) c FROM roster").fetchone()["c"] > 0,
             "groups": [r["name"] for r in con.execute("SELECT name FROM groups_ ORDER BY name")]}
 
 
@@ -258,8 +259,8 @@ def register(body: RegisterIn, request: Request, con=Depends(get_con)):
     if len(recent) >= 10:
         raise HTTPException(429, "Juda ko‘p urinish. 10 daqiqadan so‘ng qayta urinib ko‘ring.")
     _reg_hits[who] = recent + [time.time()]
-    if body.role not in ("talaba", "oqituvchi"):
-        raise HTTPException(400, "Faqat talaba yoki o‘qituvchi sifatida ro‘yxatdan o‘tish mumkin")
+    if body.role not in ("talaba", "oqituvchi", "rahbariyat"):
+        raise HTTPException(400, "Faqat talaba, o‘qituvchi yoki rahbariyat sifatida ro‘yxatdan o‘tish mumkin")
     err = SEC.password_ok(body.password)
     if err:
         raise HTTPException(400, err)
@@ -269,11 +270,19 @@ def register(body: RegisterIn, request: Request, con=Depends(get_con)):
     if body.role == "talaba":
         if not (body.student_number or "").strip():
             raise HTTPException(400, "Talaba uchun talaba raqami (ID) kerak – u psevdonimga aylantiriladi")
-        groups = [r["name"] for r in con.execute("SELECT name FROM groups_")]
-        if groups and body.group not in groups:
-            raise HTTPException(400, "Guruhni ro‘yxatdan tanlang")
-        gid = importer.get_or_create(con, "groups_", body.group) if body.group else None
-        sid = importer.ensure_student(con, body.student_number.strip(), gid)
+        if con.execute("SELECT COUNT(*) c FROM roster").fetchone()["c"]:
+            # talabalar ro‘yxati yuklangan: ID ro‘yxatda bo‘lishi shart, ism va guruh ro‘yxatdan olinadi
+            rr = RS.find(con, body.student_number)
+            if not rr:
+                raise HTTPException(400, "Bu Talaba ID universitet ro‘yxatida topilmadi. ID ni tekshiring yoki dekanatga murojaat qiling.")
+            sid = rr["sid"]
+            body.full_name = rr["full_name"]
+        else:
+            groups = [r["name"] for r in con.execute("SELECT name FROM groups_")]
+            if groups and body.group not in groups:
+                raise HTTPException(400, "Guruhni ro‘yxatdan tanlang")
+            gid = importer.get_or_create(con, "groups_", body.group) if body.group else None
+            sid = importer.ensure_student(con, body.student_number.strip(), gid)
         if con.execute("SELECT 1 FROM users WHERE student_id=?", (sid,)).fetchone():
             raise HTTPException(400, "Bu talaba raqami bilan hisob allaqachon mavjud")
     cur = con.execute("""INSERT INTO users(login,password_hash,role,full_name,student_id,active,created_at,self_reg,reg_note)
@@ -1067,7 +1076,7 @@ def api_ingest(body: ApiBatch, request: Request, x_api_key: str = Header(...), c
 # ------------------------------------------------------------------ fan testlari
 from datetime import datetime as _dt, timedelta as _td, timezone as _tz  # noqa: E402
 
-TEST_EDITORS = ("rahbariyat", "admin")
+TEST_EDITORS = ("rahbariyat", "admin", "oqituvchi")  # o‘qituvchi faqat o‘zi yuklagan testlarni boshqaradi va ko‘radi
 GRACE_SEC = 60
 
 
@@ -1078,6 +1087,9 @@ class BankIn(BaseModel):
     time_min: int = Field(default=30, ge=0, le=600)
     pass_pct: int = Field(default=56, ge=0, le=100)
     max_attempts: int = Field(default=1, ge=1, le=20)
+    max_ball: float = Field(default=50, gt=0, le=1000)
+    examiner: Optional[str] = Field(default=None, max_length=200)
+    teacher_name: Optional[str] = Field(default=None, max_length=200)
     show_answers: bool = True
     active: bool = False
     group_ids: Optional[list[int]] = None
@@ -1090,6 +1102,9 @@ class BankPatch(BaseModel):
     time_min: Optional[int] = Field(default=None, ge=0, le=600)
     pass_pct: Optional[int] = Field(default=None, ge=0, le=100)
     max_attempts: Optional[int] = Field(default=None, ge=1, le=20)
+    max_ball: Optional[float] = Field(default=None, gt=0, le=1000)
+    examiner: Optional[str] = Field(default=None, max_length=200)
+    teacher_name: Optional[str] = Field(default=None, max_length=200)
     show_answers: Optional[bool] = None
     active: Optional[bool] = None
     group_ids: Optional[list[int]] = None
@@ -1107,9 +1122,12 @@ class AnswersIn(BaseModel):
     final: bool = False
 
 
-def _bank(con, bid):
+def _bank(con, bid, u=None):
+    """u berilsa – tahrirlash/natija huquqi tekshiriladi: o‘qituvchi faqat o‘zi yaratgan testga kira oladi."""
     b = con.execute("SELECT * FROM test_banks WHERE id=?", (bid,)).fetchone()
-    if not b:
+    if not b or (u is not None and u["role"] == "oqituvchi" and b["created_by"] != u["id"]):
+        raise HTTPException(404, "Test topilmadi")
+    if b["deleted_at"] and (u is None or u["role"] != "admin"):  # o‘chirilgan test faqat administrator statistikasida qoladi
         raise HTTPException(404, "Test topilmadi")
     return b
 
@@ -1175,30 +1193,63 @@ def _stats(rows, pass_pct):
 
 def _final_attempts(con, bid, group_ids=None):
     """Har bir talabaning eng yaxshi yakunlangan urinishi."""
-    q = """SELECT a.*, u.full_name, u.login, s.group_id, g.name gname FROM test_attempts a
+    q = """SELECT a.*, u.full_name, u.login, u.student_id, s.group_id, g.name gname, g.direction, g.course, f.name fname FROM test_attempts a
            JOIN users u ON u.id=a.user_id LEFT JOIN students s ON s.id=u.student_id LEFT JOIN groups_ g ON g.id=s.group_id
+           LEFT JOIN faculties f ON f.id=g.faculty_id
            WHERE a.bank_id=? AND a.finished_at IS NOT NULL"""
-    best = {}
+    best, cnt = {}, {}
     for r in con.execute(q, (bid,)).fetchall():
         if group_ids is not None and r["group_id"] not in group_ids:
             continue
+        cnt[r["user_id"]] = cnt.get(r["user_id"], 0) + 1
         if r["user_id"] not in best or r["score"] > best[r["user_id"]]["score"]:
             best[r["user_id"]] = r
-    return list(best.values())
+    return [dict(r, n_attempts=cnt[k]) for k, r in best.items()]
+
+
+def _minutes(a, b):
+    try:
+        return max(1, round((_parse_ts(b) - _parse_ts(a)).total_seconds() / 60))
+    except Exception:
+        return None
+
+
+def _local(ts):
+    """UTC vaqtni mahalliy vaqtga (config.TZ_HOURS) o‘tkazish: 22.05.2026 15:13"""
+    try:
+        return (_parse_ts(ts) + _td(hours=config.TZ_HOURS)).strftime("%d.%m.%Y %H:%M")
+    except Exception:
+        return ""
+
+
+def _student_rows(rows, b):
+    pass_pct, mb = b["pass_pct"], b["max_ball"] or 50
+    return sorted(({"name": r["full_name"] or r["login"], "login": r["login"], "student_id": r["student_id"], "faculty": r["fname"], "direction": r["direction"],
+                    "course": r["course"], "group": r["gname"], "score": r["score"], "correct": r["correct"], "total": r["total"],
+                    "ball": round(r["score"] * mb / 100, 1), "ip": r["ip"] or "", "started": _local(r["started_at"]), "finished": _local(r["finished_at"]),
+                    "minutes": _minutes(r["started_at"], r["finished_at"]),
+                    "mark": FT.mark(r["score"]), "passed": r["score"] >= pass_pct, "attempts": r["n_attempts"],
+                    "started_at": r["started_at"], "finished_at": r["finished_at"]}
+                   for r in rows), key=lambda x: (x["group"] or "", x["name"]))
 
 
 @app.get("/api/tests/banks", tags=["Fan testlari"])
 def tests_banks(u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
     _expire_overdue(con)
     groups = [dict(id=r["id"], name=r["name"]) for r in con.execute("SELECT id,name FROM groups_ ORDER BY name")]
-    return {"banks": [_bank_json(con, b) for b in con.execute("SELECT * FROM test_banks ORDER BY id DESC")], "groups": groups}
+    if u["role"] == "oqituvchi":
+        rows = con.execute("SELECT * FROM test_banks WHERE created_by=? AND deleted_at IS NULL ORDER BY id DESC", (u["id"],)).fetchall()
+    else:
+        rows = con.execute("SELECT * FROM test_banks WHERE deleted_at IS NULL ORDER BY id DESC").fetchall()
+    return {"banks": [_bank_json(con, b) for b in rows], "groups": groups}
 
 
 @app.post("/api/tests/banks", tags=["Fan testlari"])
 def tests_bank_add(body: BankIn, request: Request, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
-    cur = con.execute("""INSERT INTO test_banks(title,subject,per_attempt,time_min,pass_pct,max_attempts,show_answers,active,group_ids,created_by,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (body.title.strip(), (body.subject or "").strip() or None, body.per_attempt, body.time_min,
-                                           body.pass_pct, body.max_attempts, int(body.show_answers), int(body.active),
+    cur = con.execute("""INSERT INTO test_banks(title,subject,per_attempt,time_min,pass_pct,max_attempts,max_ball,examiner,teacher_name,created_by_name,show_answers,active,group_ids,created_by,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (body.title.strip(), (body.subject or "").strip() or None, body.per_attempt, body.time_min,
+                                           body.pass_pct, body.max_attempts, body.max_ball, (body.examiner or "").strip() or None,
+                                           (body.teacher_name or "").strip() or None, u["full_name"] or u["login"], int(body.show_answers), int(body.active),
                                            json.dumps(body.group_ids) if body.group_ids else None, u["id"], db.now()))
     con.commit()
     SEC.audit(con, u, "test_yaratildi", {"test": body.title}, ip(request))
@@ -1207,8 +1258,11 @@ def tests_bank_add(body: BankIn, request: Request, u=Depends(role(*TEST_EDITORS)
 
 @app.patch("/api/tests/banks/{bid}", tags=["Fan testlari"])
 def tests_bank_patch(bid: int, body: BankPatch, request: Request, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
-    b = _bank(con, bid)
+    b = _bank(con, bid, u)
     upd = {k: v for k, v in body.model_dump().items() if v is not None and k not in ("group_ids", "all_groups")}
+    for k in ("examiner", "teacher_name", "subject"):
+        if k in upd:
+            upd[k] = upd[k].strip() or None
     for k in ("show_answers", "active"):
         if k in upd:
             upd[k] = int(upd[k])
@@ -1229,8 +1283,9 @@ def tests_bank_patch(bid: int, body: BankPatch, request: Request, u=Depends(role
 
 @app.delete("/api/tests/banks/{bid}", tags=["Fan testlari"])
 def tests_bank_delete(bid: int, request: Request, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
-    b = _bank(con, bid)
-    con.execute("DELETE FROM test_banks WHERE id=?", (bid,))
+    b = _bank(con, bid, u)
+    # natijalar yo‘qolmasligi uchun test faqat yashiriladi: administrator statistikasida saqlanib qoladi
+    con.execute("UPDATE test_banks SET deleted_at=?, active=0 WHERE id=?", (db.now(), bid))
     con.commit()
     SEC.audit(con, u, "test_ochirildi", {"test": b["title"]}, ip(request))
     return {"ok": True}
@@ -1238,7 +1293,7 @@ def tests_bank_delete(bid: int, request: Request, u=Depends(role(*TEST_EDITORS))
 
 @app.get("/api/tests/banks/{bid}/questions", tags=["Fan testlari"])
 def tests_questions(bid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
-    b = _bank(con, bid)
+    b = _bank(con, bid, u)
     qs = [{"id": r["id"], "text": r["text"], "options": json.loads(r["options"]), "correct": r["correct"]}
           for r in con.execute("SELECT * FROM test_questions WHERE bank_id=? ORDER BY id", (bid,))]
     return {"bank": _bank_json(con, b), "questions": qs}
@@ -1246,7 +1301,7 @@ def tests_questions(bid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(get_co
 
 @app.post("/api/tests/banks/{bid}/questions", tags=["Fan testlari"])
 def tests_question_add(bid: int, body: QuestionIn, request: Request, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
-    _bank(con, bid)
+    _bank(con, bid, u)
     try:
         q = FT.clean_question(body.text, body.options, body.correct)
     except ValueError as e:
@@ -1259,6 +1314,9 @@ def tests_question_add(bid: int, body: QuestionIn, request: Request, u=Depends(r
 
 @app.delete("/api/tests/questions/{qid}", tags=["Fan testlari"])
 def tests_question_delete(qid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
+    q = con.execute("SELECT bank_id FROM test_questions WHERE id=?", (qid,)).fetchone()
+    if q:
+        _bank(con, q["bank_id"], u)
     con.execute("DELETE FROM test_questions WHERE id=?", (qid,))
     con.commit()
     return {"ok": True}
@@ -1267,7 +1325,7 @@ def tests_question_delete(qid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(
 @app.post("/api/tests/banks/{bid}/import", tags=["Fan testlari"])
 async def tests_import(bid: int, request: Request, file: UploadFile = File(...), replace: bool = Query(False),
                        u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
-    b = _bank(con, bid)
+    b = _bank(con, bid, u)
     data = await file.read()
     try:
         qs, errs = FT.parse_file(file.filename or "fayl.txt", data)
@@ -1288,14 +1346,12 @@ async def tests_import(bid: int, request: Request, file: UploadFile = File(...),
 
 
 @app.get("/api/tests/banks/{bid}/results", tags=["Fan testlari"])
-def tests_results(bid: int, u=Depends(role(*TEST_EDITORS, "oqituvchi")), con=Depends(get_con)):
-    """Rahbariyat: guruhlar kesimidagi agregatlar va savollar tahlili (shaxsiy natijalarsiz, T4).
-    O‘qituvchi: faqat o‘z guruhlari, talabalar ro‘yxati bilan."""
-    b = _bank(con, bid)
+def tests_results(bid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
+    """Fan testi natijalari: talabalar ro‘yxati (F.I.Sh., fakultet, yo‘nalish, kurs, guruh), guruhlar kesimi
+    va savollar tahlili. Admin va rahbariyat – barcha testlar, o‘qituvchi – faqat o‘zi yuklagan testlar (T8)."""
+    b = _bank(con, bid, u)
     _expire_overdue(con, "bank_id=?", (bid,))
-    teacher = u["role"] == "oqituvchi"
-    tg = _teacher_groups(con, u) if teacher else None
-    rows = _final_attempts(con, bid, tg)
+    rows = _final_attempts(con, bid)
     by_group = {}
     for r in rows:
         by_group.setdefault(r["gname"] or "—", []).append(r)
@@ -1315,19 +1371,69 @@ def tests_results(bid: int, u=Depends(role(*TEST_EDITORS, "oqituvchi")), con=Dep
     texts = {r["id"]: r["text"] for r in con.execute("SELECT id,text FROM test_questions WHERE bank_id=?", (bid,))}
     items = sorted(({"id": q, "text": texts.get(q, "")[:200], "shown": v[1], "p": round(v[0] / v[1], 2)} for q, v in qstat.items() if q in texts),
                    key=lambda x: x["p"])
-    out = {"bank": _bank_json(con, b), "total": _stats(rows, b["pass_pct"]), "groups": groups, "items": items[:15] + (items[-5:] if len(items) > 20 else [])}
-    if teacher:
-        out["students"] = sorted(({"name": r["full_name"] or r["login"], "group": r["gname"], "score": r["score"], "correct": r["correct"],
-                                   "total": r["total"], "mark": FT.mark(r["score"]), "finished_at": r["finished_at"]} for r in rows),
-                                 key=lambda x: (x["group"] or "", x["name"]))
+    out = {"bank": _bank_json(con, b), "total": _stats(rows, b["pass_pct"]), "groups": groups,
+           "items": items[:15] + (items[-5:] if len(items) > 20 else []), "all_items": items}
+    out["students"] = _student_rows(rows, b)
     return out
+
+
+FT_TXT = {
+    "uz": {"title": "Fan testi natijalari", "inst": "Muassasa", "test": "Test", "subject": "Fan", "made": "Yuklab olindi", "by": "Yuklab oluvchi",
+           "q": "Har bir talabaga savollar", "pass": "O‘tish chegarasi, %", "s1": "Natijalar", "s2": "Guruhlar", "s3": "Savollar tahlili",
+           "cols": ["Imtihon", "Talaba", "Guruh", "Fakultet", "Yo‘nalish", "Kurs", "IP manzil", "Urinishlar", "To‘g‘ri", "Ball", "Foiz",
+                    "Baho", "Holat", "Boshlandi", "Vaqt", "Tugadi"], "min": "daqiqa",
+           "gcols": ["Guruh", "Topshirganlar", "O‘rtacha, %", "Eng past, %", "Eng yuqori, %", "O‘tganlar", "«5»", "«4»", "«3»", "«2»"],
+           "qcols": ["Savol", "Necha marta berildi", "To‘g‘ri javoblar ulushi (p)"], "ok": "o‘tdi", "no": "o‘tmadi"},
+    "ru": {"title": "Результаты предметного теста", "inst": "Учреждение", "test": "Тест", "subject": "Предмет", "made": "Выгружено", "by": "Выгрузил",
+           "q": "Вопросов каждому студенту", "pass": "Проходной порог, %", "s1": "Результаты", "s2": "Группы", "s3": "Анализ вопросов",
+           "cols": ["Экзамен", "Студент", "Группа", "Факультет", "Направление", "Курс", "IP-адрес", "Попытки", "Верно", "Балл", "Процент",
+                    "Оценка", "Статус", "Начат", "Время", "Завершён"], "min": "мин.",
+           "gcols": ["Группа", "Сдавали", "Среднее, %", "Мин., %", "Макс., %", "Сдали", "«5»", "«4»", "«3»", "«2»"],
+           "qcols": ["Вопрос", "Сколько раз выдан", "Доля верных ответов (p)"], "ok": "сдал", "no": "не сдал"},
+    "en": {"title": "Subject test results", "inst": "Institution", "test": "Test", "subject": "Subject", "made": "Exported", "by": "Exported by",
+           "q": "Questions per student", "pass": "Pass mark, %", "s1": "Results", "s2": "Groups", "s3": "Item analysis",
+           "cols": ["Exam", "Student", "Group", "Faculty", "Programme", "Year", "IP address", "Attempts", "Correct", "Points", "Percent",
+                    "Mark", "Status", "Started", "Time", "Finished"], "min": "min",
+           "gcols": ["Group", "Took", "Average, %", "Min, %", "Max, %", "Passed", "«5»", "«4»", "«3»", "«2»"],
+           "qcols": ["Question", "Times shown", "Share correct (p)"], "ok": "passed", "no": "failed"},
+}
+
+
+@app.get("/api/tests/banks/{bid}/export", tags=["Fan testlari"])
+def tests_export(bid: int, request: Request, fmt: str = "xlsx", u=Depends(role(*TEST_EDITORS)),
+                 con=Depends(get_con), lang: str = Depends(get_lang)):
+    """Natijalarni Excel yoki CSV ko‘rinishida yuklab olish (o‘qituvchi – faqat o‘z guruhlari)."""
+    d = tests_results(bid, u, con)
+    T, b = FT_TXT[lang], d["bank"]
+    exam = b["title"] + (f" ({b['subject']})" if b["subject"] else "")
+    rows = [T["cols"]] + [[exam, r["name"], r["group"] or "", r["faculty"] or "", r["direction"] or "", r["course"] or "", r["ip"],
+                           r["attempts"], r["correct"], r["ball"], r["score"], r["mark"], T["ok"] if r["passed"] else T["no"],
+                           r["started"], f"{r['minutes']} {T['min']}" if r["minutes"] else "", r["finished"]] for r in d["students"]]
+    SEC.audit(con, u, "test_natijalari_yuklandi", {"test": b["title"], "format": fmt, "talabalar": len(d["students"])}, ip(request))
+    fname = "test_natijalari_" + str(bid)
+    if fmt == "csv":
+        return Response(REP.to_csv(rows), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f"attachment; filename={fname}.csv"})
+    if fmt != "xlsx":
+        raise HTTPException(404, "Format: csv yoki xlsx")
+    groups = [T["gcols"]] + [[g["name"], g["n"], g["avg"], g["min"], g["max"], g["passed"], *[g["marks"][m] for m in (5, 4, 3, 2)]] for g in d["groups"]]
+    texts = {r["id"]: r["text"] for r in con.execute("SELECT id,text FROM test_questions WHERE bank_id=?", (bid,))}
+    items = [T["qcols"]] + [[texts.get(q["id"], q["text"]), q["shown"], q["p"]] for q in d.get("all_items", d["items"])]
+    meta_ = {"_title": T["title"], T["inst"]: db.get_setting(con, "institution"), T["test"]: b["title"], T["subject"]: b["subject"] or "",
+             T["q"]: b["per_attempt"], T["pass"]: b["pass_pct"], T["made"]: _local(db.now()),
+             T["by"]: u["full_name"] or u["login"], "_info_last": True}
+    if is_demo(con):
+        meta_["_warn"] = RTXT[lang]["warn"]
+    return Response(REP.to_xlsx(meta_, [(T["s1"], rows), (T["s2"], groups), (T["s3"], items)]),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename={fname}.xlsx"})
 
 
 @app.get("/api/tests/teacher", tags=["Fan testlari"])
 def tests_teacher(u=Depends(role("oqituvchi")), con=Depends(get_con)):
     tg = _teacher_groups(con, u)
     banks = []
-    for b in con.execute("SELECT * FROM test_banks ORDER BY id DESC").fetchall():
+    for b in con.execute("SELECT * FROM test_banks WHERE deleted_at IS NULL ORDER BY id DESC").fetchall():
         gids = json.loads(b["group_ids"]) if b["group_ids"] else None
         if gids is None or tg & set(gids):
             banks.append(_bank_json(con, b))
@@ -1339,7 +1445,7 @@ def tests_student(u=Depends(role("talaba")), con=Depends(get_con)):
     _expire_overdue(con, "user_id=?", (u["id"],))
     gid = _student_group(con, u)
     out = []
-    for b in con.execute("SELECT * FROM test_banks WHERE active=1 ORDER BY id DESC").fetchall():
+    for b in con.execute("SELECT * FROM test_banks WHERE active=1 AND deleted_at IS NULL ORDER BY id DESC").fetchall():
         if not _visible_bank(b, gid):
             continue
         att = con.execute("SELECT * FROM test_attempts WHERE bank_id=? AND user_id=? ORDER BY id", (b["id"], u["id"])).fetchall()
@@ -1398,8 +1504,8 @@ def tests_start(bid: int, request: Request, u=Depends(role("talaba")), con=Depen
         items = FT.make_variant([r["id"] for r in qrows], {r["id"]: len(json.loads(r["options"])) for r in qrows}, b["per_attempt"])
         now = _dt.now(_tz.utc).replace(microsecond=0)
         dl = (now + _td(minutes=b["time_min"])).isoformat() if b["time_min"] else None
-        cur = con.execute("INSERT INTO test_attempts(bank_id,user_id,items,answers,total,started_at,deadline) VALUES(?,?,?,?,?,?,?)",
-                          (bid, u["id"], json.dumps(items), json.dumps([None] * len(items)), len(items), now.isoformat(), dl))
+        cur = con.execute("INSERT INTO test_attempts(bank_id,user_id,items,answers,total,started_at,deadline,ip) VALUES(?,?,?,?,?,?,?,?)",
+                          (bid, u["id"], json.dumps(items), json.dumps([None] * len(items)), len(items), now.isoformat(), dl, ip(request)))
         con.commit()
         SEC.audit(con, u, "test_boshlandi", {"test": b["title"]}, ip(request))
         a = con.execute("SELECT * FROM test_attempts WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1439,6 +1545,311 @@ def tests_answers(aid: int, body: AnswersIn, request: Request, u=Depends(role("t
         con.execute("UPDATE test_attempts SET answers=? WHERE id=?", (json.dumps(ans), aid))
         con.commit()
     return _attempt_view(con, con.execute("SELECT * FROM test_attempts WHERE id=?", (aid,)).fetchone(), b)
+
+
+QD_TXT = {
+    "uz": {"title": "TEST SINOVI QAYDNOMASI", "subject": "Fan", "exam": "Imtihon", "faculty": "Fakultet", "dir": "Yo‘nalish", "course": "Kurs",
+           "group": "Guruh", "date": "Sana", "all": "barcha guruhlar",
+           "cols": ["№", "Talabaning familiyasi, ismi, otasining ismi", "Guruh", "To‘g‘ri javoblar", "Ball", "Foiz", "Baho", "Talaba imzosi"],
+           "absent": "kelmadi", "total": "Ro‘yxatdagi talabalar", "took": "Test topshirdi", "passed": "O‘tdi", "marks": "Baholar",
+           "examiner": "Test oluvchi", "teacher": "Fan o‘qituvchisi", "head": "Kafedra mudiri", "sign": "(imzo)", "fio": "(F.I.Sh.)"},
+    "ru": {"title": "ВЕДОМОСТЬ ТЕСТИРОВАНИЯ", "subject": "Предмет", "exam": "Экзамен", "faculty": "Факультет", "dir": "Направление", "course": "Курс",
+           "group": "Группа", "date": "Дата", "all": "все группы",
+           "cols": ["№", "Фамилия, имя, отчество студента", "Группа", "Верных ответов", "Балл", "Процент", "Оценка", "Подпись студента"],
+           "absent": "не явился", "total": "Студентов в списке", "took": "Прошли тест", "passed": "Сдали", "marks": "Оценки",
+           "examiner": "Тестирование провёл", "teacher": "Преподаватель предмета", "head": "Заведующий кафедрой", "sign": "(подпись)", "fio": "(Ф.И.О.)"},
+    "en": {"title": "TEST RESULTS SHEET", "subject": "Subject", "exam": "Exam", "faculty": "Faculty", "dir": "Programme", "course": "Year",
+           "group": "Group", "date": "Date", "all": "all groups",
+           "cols": ["No.", "Student's full name", "Group", "Correct answers", "Points", "Percent", "Mark", "Student's signature"],
+           "absent": "absent", "total": "Students on the list", "took": "Took the test", "passed": "Passed", "marks": "Marks",
+           "examiner": "Test administered by", "teacher": "Subject teacher", "head": "Head of department", "sign": "(signature)", "fio": "(full name)"},
+}
+
+
+def _qaydnoma(con, u, bid, group):
+    d = tests_results(bid, u, con)
+    b = d["bank"]
+    studs = [r for r in d["students"] if not group or (r["group"] or "") == group]
+    # ro‘yxatdagi, ammo test topshirmagan talabalar ("kelmadi")
+    allowed = None
+    gids = set(b["group_ids"]) if b["group_ids"] else None
+    # guruhdagi barcha talabalar: yuklangan ro‘yxat (HEMIS) va ro‘yxatdan o‘tgan hisoblar
+    q = """SELECT s.id sid, COALESCE(r.full_name, u.full_name, u.login) full_name, g.id gid, g.name gname FROM students s
+           JOIN groups_ g ON g.id=s.group_id LEFT JOIN roster r ON r.student_id=s.id
+           LEFT JOIN users u ON u.student_id=s.id AND u.role='talaba' AND u.active=1
+           WHERE r.student_id IS NOT NULL OR u.id IS NOT NULL"""
+    took = {r["student_id"] for r in studs}
+    absent, seen = [], set()
+    for r in con.execute(q).fetchall():
+        if (group and r["gname"] != group) or r["sid"] in took or r["sid"] in seen:
+            continue
+        seen.add(r["sid"])
+        if (allowed is not None and r["gid"] not in allowed) or (gids is not None and r["gid"] not in gids):
+            continue
+        absent.append({"name": r["full_name"], "group": r["gname"]})
+    ginfo = con.execute("""SELECT g.direction, g.course, f.name fname FROM groups_ g LEFT JOIN faculties f ON f.id=g.faculty_id
+                           WHERE g.name=?""", (group,)).fetchone() if group else None
+    dates = sorted({r["finished"][:10] for r in studs if r["finished"]})
+    return {"bank": b, "group": group, "students": studs, "absent": sorted(absent, key=lambda x: (x["group"], x["name"])),
+            "faculty": ginfo["fname"] if ginfo else None, "direction": ginfo["direction"] if ginfo else None,
+            "course": ginfo["course"] if ginfo else None, "dates": dates, "institution": db.get_setting(con, "institution"),
+            "groups": sorted({r["group"] for r in d["students"] if r["group"]} | {a["group"] for a in absent})}
+
+
+@app.get("/api/tests/banks/{bid}/qaydnoma", tags=["Fan testlari"])
+def tests_qaydnoma(bid: int, request: Request, group: str = "", fmt: str = "json", u=Depends(role(*TEST_EDITORS)),
+                   con=Depends(get_con), lang: str = Depends(get_lang)):
+    """Guruh bo‘yicha qaydnoma (vedomost): talabalar, ball, baho, imzo joylari; test oluvchi va fan o‘qituvchisi imzosi."""
+    q = _qaydnoma(con, u, bid, group)
+    if fmt == "json":
+        return q
+    if fmt != "xlsx":
+        raise HTTPException(404, "Format: csv yoki xlsx")
+    SEC.audit(con, u, "qaydnoma_yuklandi", {"test": q["bank"]["title"], "guruh": group or "*"}, ip(request))
+    return Response(_qaydnoma_xlsx(q, QD_TXT[lang], FT_TXT[lang]),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename=qaydnoma_{bid}.xlsx"})
+
+
+def _qaydnoma_xlsx(q, T, F) -> bytes:
+    import io as _io
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    b = q["bank"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = (q["group"] or "Qaydnoma")[:30]
+    thin = Side(style="thin", color="000000")
+    box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    widths = [5, 40, 12, 11, 8, 9, 8, 20]
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[chr(64 + i)].width = w
+    r = 1
+
+    def line(text, bold=False, size=12, align="center"):
+        nonlocal r
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+        c = ws.cell(r, 1, text)
+        c.font = Font(name="Times New Roman", bold=bold, size=size)
+        c.alignment = Alignment(horizontal=align, vertical="center", wrap_text=True)
+        r += 1
+
+    line(q["institution"] or "", True, 13)
+    line(T["title"], True, 14)
+    r += 1
+    line(f"{T['subject']}: {b['subject'] or ''}    {T['exam']}: {b['title']}", align="left")
+    parts = [f"{T['faculty']}: {q['faculty'] or '________'}", f"{T['dir']}: {q['direction'] or '________'}",
+             f"{T['course']}: {q['course'] or '___'}", f"{T['group']}: {q['group'] or T['all']}"]
+    line("    ".join(parts[:2]), align="left")
+    line("    ".join(parts[2:]) + f"    {T['date']}: {', '.join(q['dates']) or '____________'}", align="left")
+    r += 1
+    hdr = r
+    for i, h in enumerate(T["cols"], 1):
+        c = ws.cell(r, i, h)
+        c.font = Font(name="Times New Roman", bold=True, size=11)
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.fill = PatternFill("solid", fgColor="E5E7EB")
+        c.border = box
+    ws.row_dimensions[r].height = 32
+    r += 1
+    n = 0
+    rows = [[x["name"], x["group"] or "", f"{x['correct']}/{x['total']}", x["ball"], x["score"], x["mark"]] for x in q["students"]]
+    rows += [[x["name"], x["group"], T["absent"], "", "", ""] for x in q["absent"]]
+    for vals in rows:
+        n += 1
+        for i, v in enumerate([n] + vals + [""], 1):
+            c = ws.cell(r, i, v)
+            c.font = Font(name="Times New Roman", size=11)
+            c.border = box
+            c.alignment = Alignment(horizontal="left" if i == 2 else "center", vertical="center", wrap_text=True)
+        ws.row_dimensions[r].height = 24
+        r += 1
+    r += 1
+    marks = {m: sum(1 for x in q["students"] if x["mark"] == m) for m in (5, 4, 3, 2)}
+    line(f"{T['total']}: {n}.  {T['took']}: {len(q['students'])}.  {T['passed']}: {sum(1 for x in q['students'] if x['passed'])}.  "
+         f"{T['marks']}: «5» – {marks[5]}, «4» – {marks[4]}, «3» – {marks[3]}, «2» – {marks[2]}.", align="left", size=11)
+    r += 1
+    for role_, name in ((T["examiner"], b.get("examiner")), (T["teacher"], b.get("teacher_name")), (T["head"], None)):
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=3)
+        ws.cell(r, 1, role_ + ":").font = Font(name="Times New Roman", bold=True, size=12)
+        ws.merge_cells(start_row=r, start_column=4, end_row=r, end_column=6)
+        c = ws.cell(r, 4, "______________")
+        c.alignment = Alignment(horizontal="center")
+        ws.merge_cells(start_row=r, start_column=7, end_row=r, end_column=8)
+        ws.cell(r, 7, name or "______________________").font = Font(name="Times New Roman", size=12, underline=None if name else None)
+        r += 1
+        ws.cell(r, 4, T["sign"]).alignment = Alignment(horizontal="center")
+        ws.merge_cells(start_row=r, start_column=4, end_row=r, end_column=6)
+        ws.cell(r, 7, T["fio"]).font = Font(name="Times New Roman", size=9, italic=True)
+        ws.cell(r, 4).font = Font(name="Times New Roman", size=9, italic=True)
+        r += 2
+    ws.print_title_rows = f"{hdr}:{hdr}"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.orientation = "portrait"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_margins.left = ws.page_margins.right = 0.5
+    out = _io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+ST_TXT = {
+    "uz": {"title": "Fan testlari va o‘qituvchilar faolligi statistikasi", "s1": "Umumiy", "s2": "O‘qituvchilar faolligi", "s3": "Testlar", "s4": "Oylar bo‘yicha",
+           "tot": ["Ko‘rsatkich", "Qiymat"], "k": {"banks": "Testlar (jami)", "active": "Ochiq testlar", "deleted": "O‘chirilgan (saqlangan) testlar",
+                                                  "questions": "Savollar bankida", "attempts": "Yakunlangan urinishlar", "students": "Test topshirgan talabalar",
+                                                  "avg": "O‘rtacha natija, %", "pass": "O‘tganlar ulushi, %", "teachers": "Faol o‘qituvchilar (30 kun)"},
+           "tcols": ["F.I.Sh.", "Login", "Rol", "Oxirgi kirish", "Kirishlar (30 kun)", "Yaratgan testlari", "Yuklagan savollari", "Test topshirgan talabalar",
+                     "Urinishlar", "O‘rtacha natija, %", "Oxirgi faollik"],
+           "bcols": ["Test", "Fan", "Muallif", "Yaratilgan", "Holat", "Savollar", "Talabalar", "O‘rtacha, %", "O‘tganlar, %"],
+           "mcols": ["Oy", "Urinishlar", "O‘rtacha, %"], "st": {"open": "ochiq", "closed": "yopiq", "deleted": "o‘chirilgan"}},
+    "ru": {"title": "Статистика предметных тестов и активности преподавателей", "s1": "Итого", "s2": "Активность преподавателей", "s3": "Тесты", "s4": "По месяцам",
+           "tot": ["Показатель", "Значение"], "k": {"banks": "Тестов (всего)", "active": "Открытых тестов", "deleted": "Удалённых (сохранённых) тестов",
+                                                   "questions": "Вопросов в банках", "attempts": "Завершённых попыток", "students": "Студентов прошли тест",
+                                                   "avg": "Средний результат, %", "pass": "Доля сдавших, %", "teachers": "Активных преподавателей (30 дней)"},
+           "tcols": ["Ф.И.О.", "Логин", "Роль", "Последний вход", "Входов (30 дней)", "Создано тестов", "Загружено вопросов", "Студентов прошли",
+                     "Попыток", "Средний результат, %", "Последняя активность"],
+           "bcols": ["Тест", "Предмет", "Автор", "Создан", "Статус", "Вопросов", "Студентов", "Среднее, %", "Сдали, %"],
+           "mcols": ["Месяц", "Попыток", "Среднее, %"], "st": {"open": "открыт", "closed": "закрыт", "deleted": "удалён"}},
+    "en": {"title": "Subject tests and teacher activity statistics", "s1": "Summary", "s2": "Teacher activity", "s3": "Tests", "s4": "By month",
+           "tot": ["Indicator", "Value"], "k": {"banks": "Tests (total)", "active": "Open tests", "deleted": "Deleted (kept) tests",
+                                               "questions": "Questions in banks", "attempts": "Finished attempts", "students": "Students tested",
+                                               "avg": "Average score, %", "pass": "Pass rate, %", "teachers": "Active teachers (30 days)"},
+           "tcols": ["Full name", "Login", "Role", "Last login", "Logins (30 days)", "Tests created", "Questions uploaded", "Students tested",
+                     "Attempts", "Average score, %", "Last activity"],
+           "bcols": ["Test", "Subject", "Author", "Created", "Status", "Questions", "Students", "Average, %", "Passed, %"],
+           "mcols": ["Month", "Attempts", "Average, %"], "st": {"open": "open", "closed": "closed", "deleted": "deleted"}},
+}
+
+
+def _test_stats(con):
+    _expire_overdue(con)
+    since = (_dt.now(_tz.utc) - _td(days=30)).replace(microsecond=0).isoformat()
+    banks = con.execute("SELECT * FROM test_banks ORDER BY id DESC").fetchall()
+    att = con.execute("""SELECT a.bank_id, a.user_id, a.score, a.finished_at, b.pass_pct FROM test_attempts a
+                         JOIN test_banks b ON b.id=a.bank_id WHERE a.finished_at IS NOT NULL""").fetchall()
+    nq = {r["bank_id"]: r["c"] for r in con.execute("SELECT bank_id, COUNT(*) c FROM test_questions GROUP BY bank_id")}
+    avg = lambda xs: round(sum(xs) / len(xs), 1) if xs else None
+    blist = []
+    for b in banks:
+        a = [x for x in att if x["bank_id"] == b["id"]]
+        status = "deleted" if b["deleted_at"] else "open" if b["active"] else "closed"
+        blist.append({"id": b["id"], "title": b["title"], "subject": b["subject"], "author": b["created_by_name"] or "—",
+                      "created_by": b["created_by"], "created_at": _local(b["created_at"]), "status": status, "questions": nq.get(b["id"], 0),
+                      "students": len({x["user_id"] for x in a}), "attempts": len(a), "avg": avg([x["score"] for x in a]),
+                      "pass": round(100 * sum(1 for x in a if x["score"] >= x["pass_pct"]) / len(a), 1) if a else None})
+    users = con.execute("""SELECT id, login, full_name, role FROM users WHERE role IN ('oqituvchi','rahbariyat','admin')
+                           AND (role='oqituvchi' OR id IN (SELECT created_by FROM test_banks WHERE created_by IS NOT NULL)) ORDER BY role, full_name""").fetchall()
+    teachers = []
+    for u_ in users:
+        mine = [b for b in blist if b["created_by"] == u_["id"]]
+        ids = {b["id"] for b in mine}
+        a = [x for x in att if x["bank_id"] in ids]
+        last_login = con.execute("SELECT MAX(ts) t FROM audit_log WHERE user_id=? AND action='kirish'", (u_["id"],)).fetchone()["t"]
+        n30 = con.execute("SELECT COUNT(*) c FROM audit_log WHERE user_id=? AND action='kirish' AND ts>=?", (u_["id"], since)).fetchone()["c"]
+        last_act = con.execute("SELECT MAX(ts) t FROM audit_log WHERE user_id=?", (u_["id"],)).fetchone()["t"]
+        teachers.append({"name": u_["full_name"] or u_["login"], "login": u_["login"], "role": u_["role"], "last_login": _local(last_login),
+                         "logins30": n30, "tests": len(mine), "questions": sum(b["questions"] for b in mine),
+                         "students": len({x["user_id"] for x in a}), "attempts": len(a), "avg": avg([x["score"] for x in a]),
+                         "last_activity": _local(last_act)})
+    months = {}
+    for x in att:
+        months.setdefault(_local(x["finished_at"])[3:10], []).append(x["score"])
+    mlist = sorted(({"month": k, "attempts": len(v), "avg": avg(v)} for k, v in months.items()), key=lambda m: m["month"][3:] + m["month"][:2])
+    total = {"banks": len(banks), "active": sum(1 for b in blist if b["status"] == "open"), "deleted": sum(1 for b in blist if b["status"] == "deleted"),
+             "questions": sum(nq.values()), "attempts": len(att), "students": len({x["user_id"] for x in att}),
+             "avg": avg([x["score"] for x in att]),
+             "pass": round(100 * sum(1 for x in att if x["score"] >= x["pass_pct"]) / len(att), 1) if att else None,
+             "teachers": sum(1 for t_ in teachers if t_["role"] == "oqituvchi" and t_["logins30"])}
+    return {"total": total, "teachers": teachers, "banks": blist, "months": mlist}
+
+
+@app.get("/api/admin/test-stats", tags=["Administrator"])
+def admin_test_stats(request: Request, fmt: str = "json", u=Depends(admin_dep), con=Depends(get_con), lang: str = Depends(get_lang)):
+    """Super administrator: barcha fan testlari (o‘chirilganlari ham) va o‘qituvchilar faolligi statistikasi."""
+    d = _test_stats(con)
+    if fmt == "json":
+        return d
+    T = ST_TXT[lang]
+    RN = {"oqituvchi": "O‘qituvchi", "rahbariyat": "Rahbariyat", "admin": "Administrator"}
+    SEC.audit(con, u, "statistika_yuklandi", None, ip(request))
+    sheets = [(T["s1"], [T["tot"]] + [[T["k"][k], v if v is not None else ""] for k, v in d["total"].items()]),
+              (T["s2"], [T["tcols"]] + [[x["name"], x["login"], L.tr_error(RN[x["role"]], lang) if False else RN[x["role"]], x["last_login"], x["logins30"],
+                                          x["tests"], x["questions"], x["students"], x["attempts"], x["avg"], x["last_activity"]] for x in d["teachers"]]),
+              (T["s3"], [T["bcols"]] + [[b["title"], b["subject"] or "", b["author"], b["created_at"], T["st"][b["status"]], b["questions"],
+                                          b["students"], b["avg"], b["pass"]] for b in d["banks"]]),
+              (T["s4"], [T["mcols"]] + [[m["month"], m["attempts"], m["avg"]] for m in d["months"]])]
+    meta_ = {"_title": T["title"], "_info_last": True, T["k"]["banks"]: d["total"]["banks"]}
+    return Response(REP.to_xlsx(meta_, sheets), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": "attachment; filename=statistika.xlsx"})
+
+
+# ------------------------------------------------------------------ talabalar ro‘yxati (HEMIS)
+@app.post("/api/roster/import", tags=["Talabalar ro‘yxati"])
+async def roster_import(request: Request, file: UploadFile = File(...), only: str = Query(""), u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    """HEMIS → Talabalar → Excel eksportini yuklash. Faqat ism, kurs, fakultet, guruh, mutaxassislik, ta’lim shakli va tili saqlanadi."""
+    data = await file.read()
+    try:
+        headers, rows = importer.read_table(file.filename or "talabalar.xlsx", data)
+        res = RS.import_rows(con, headers, rows, only)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400, f"Faylni o‘qib bo‘lmadi: {e}")
+    SEC.audit(con, u, "talabalar_royxati_yuklandi", {"fayl": file.filename, "filtr": only or None, "yangi": res["added"], "yangilangan": res["updated"]}, ip(request))
+    return res
+
+
+class GSheetIn(BaseModel):
+    url: str = Field("", max_length=500)
+    id_prefix: str = Field("", max_length=60)
+    only: str = Field("", max_length=60)
+
+
+@app.post("/api/roster/gsheet", tags=["Talabalar ro‘yxati"])
+def roster_gsheet(b: GSheetIn, request: Request, u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    """Google Sheets jadvalidan talabalar ro‘yxatini FAQAT O‘QIB olish. Jadvalga hech narsa yozilmaydi.
+    url bo‘sh bo‘lsa – oldin saqlangan havola qayta o‘qiladi (yangilash)."""
+    url = b.url.strip() or (db.get_setting(con, "roster_gsheet_url") or "")
+    prefix = b.id_prefix.strip() if b.url.strip() else (db.get_setting(con, "roster_gsheet_prefix") or b.id_prefix.strip())
+    if not url:
+        raise HTTPException(400, "Google Sheets havolasini kiriting")
+    try:
+        res = RS.import_gsheet(con, url, prefix, b.only)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except PermissionError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"Google jadvalni o‘qib bo‘lmadi: {e}")
+    db.set_setting(con, "roster_gsheet_url", url)
+    db.set_setting(con, "roster_gsheet_prefix", prefix)
+    con.commit()
+    SEC.audit(con, u, "talabalar_royxati_gsheet", {"fayllar": res["files"], "filtr": prefix or None, "yangi": res["added"], "yangilangan": res["updated"]}, ip(request))
+    return res
+
+
+@app.get("/api/roster", tags=["Talabalar ro‘yxati"])
+def roster_list(group: str = "", q: str = "", u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    base = """FROM roster r JOIN students s ON s.id=r.student_id LEFT JOIN groups_ g ON g.id=s.group_id
+              LEFT JOIN faculties f ON f.id=g.faculty_id"""
+    total = con.execute("SELECT COUNT(*) c FROM roster").fetchone()["c"]
+    groups = [dict(x) for x in con.execute(f"""SELECT g.name, f.name faculty, g.direction, g.course, COUNT(*) n,
+              SUM(CASE WHEN EXISTS(SELECT 1 FROM users u WHERE u.student_id=s.id AND u.active=1) THEN 1 ELSE 0 END) registered
+              {base} GROUP BY g.id ORDER BY f.name, g.name""")]
+    faculties = [dict(x) for x in con.execute(f"SELECT f.name, COUNT(*) n {base} GROUP BY f.id ORDER BY n DESC")]
+    where, args = [], []
+    if group:
+        where.append("g.name=?"); args.append(group)
+    if q.strip():
+        where.append("lower(r.full_name) LIKE ?"); args.append("%" + q.strip().lower() + "%")
+    rows = [dict(x) for x in con.execute(f"""SELECT r.full_name, r.course, r.edu_form, r.edu_lang, g.name grp, g.direction, f.name faculty,
+              EXISTS(SELECT 1 FROM users u WHERE u.student_id=s.id AND u.active=1) registered
+              {base} {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY g.name, r.full_name LIMIT 300""", args)]
+    return {"total": total, "groups": groups, "faculties": faculties, "rows": rows,
+            "updated": con.execute("SELECT MAX(imported_at) t FROM roster").fetchone()["t"],
+            "gsheet": db.get_setting(con, "roster_gsheet_url") or "", "gsheet_prefix": db.get_setting(con, "roster_gsheet_prefix") or ""}
 
 
 # ------------------------------------------------------------------ veb-interfeys

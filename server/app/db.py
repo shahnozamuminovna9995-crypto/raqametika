@@ -122,6 +122,12 @@ CREATE TABLE IF NOT EXISTS test_attempts(
   correct INTEGER, total INTEGER NOT NULL, score REAL,
   started_at TEXT NOT NULL, deadline TEXT, finished_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_attempts_user ON test_attempts(user_id, bank_id);
+
+-- Talabalar ro‘yxati (HEMIS eksportidan). Faqat zarur maydonlar saqlanadi (T3): pasport, tug‘ilgan sana,
+-- millat, manzil va h.k. olinmaydi; talaba ID o‘rniga psevdonim (students jadvali) ishlatiladi.
+CREATE TABLE IF NOT EXISTS roster(
+  student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+  full_name TEXT NOT NULL, course INTEGER, edu_form TEXT, edu_lang TEXT, imported_at TEXT NOT NULL);
 """
 
 DEFAULT_SETTINGS = {
@@ -157,6 +163,15 @@ def init(con: sqlite3.Connection):
     cols = [r[1] for r in con.execute("PRAGMA table_info(users)")]
     if "self_reg" not in cols:  # ro'yxatdan o'tish: o'zi ro'yxatdan o'tgan, admin tasdig'ini kutayotgan hisoblar
         con.execute("ALTER TABLE users ADD COLUMN self_reg INTEGER NOT NULL DEFAULT 0")
+    tcols = [r[1] for r in con.execute("PRAGMA table_info(test_attempts)")]
+    if "ip" not in tcols:  # fan testi: qaysi qurilmadan topshirilgani (natijalar qaydnomasi uchun)
+        con.execute("ALTER TABLE test_attempts ADD COLUMN ip TEXT")
+    bcols = [r[1] for r in con.execute("PRAGMA table_info(test_banks)")]
+    if "max_ball" not in bcols:  # qaydnomadagi maksimal ball (masalan, 50)
+        con.execute("ALTER TABLE test_banks ADD COLUMN max_ball REAL NOT NULL DEFAULT 50")
+    for c in ("examiner", "teacher_name", "deleted_at", "created_by_name"):  # qaydnoma; o‘chirilgan testlar statistika uchun saqlanadi
+        if c not in bcols:
+            con.execute(f"ALTER TABLE test_banks ADD COLUMN {c} TEXT")
     if "reg_note" not in cols:
         con.execute("ALTER TABLE users ADD COLUMN reg_note TEXT")
     for k, v in DEFAULT_SETTINGS.items():
