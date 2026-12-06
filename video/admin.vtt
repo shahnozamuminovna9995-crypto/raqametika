@@ -1,82 +1,121 @@
 WEBVTT
 
-00:00:03.800 --> 00:00:09.134
-Platformada to‘rt rol bor va har bir rolning menyusi alohida tuzilgan.
-
-00:00:09.134 --> 00:00:14.086
-Talaba faqat o‘z ma’lumotini, o‘qituvchi o‘z guruhlarini ko‘radi.
-
-00:00:14.086 --> 00:00:20.106
-Rahbariyat umumlashgan natijalarni, kamida o‘n kishilik guruh kesimida ko‘radi.
-
-00:00:20.106 --> 00:00:22.620
-Administrator tizimni boshqaradi.
-
-00:00:23.520 --> 00:00:25.177
-Tizimga kirish oddiy.
-
-00:00:25.177 --> 00:00:30.465
+00:00:03.800 --> 00:00:08.799
 Talaba HEMIS dagi Talaba ID si, xodim esa Xodim ID si bilan kiradi.
 
-00:00:30.465 --> 00:00:38.356
-Ro‘yxatdan o‘tishda ism, guruh va kafedra ro‘yxatdan avtomatik olinadi va administrator tasdiqlaydi.
+00:00:08.799 --> 00:00:16.632
+Ro‘yxatdan o‘tish endi admin ruxsatini kutmaydi: ID universitet ro‘yxatida bo‘lsa, hisob darhol ochiladi.
 
-00:00:38.356 --> 00:00:42.460
-Interfeys uch tilda ishlaydi va telefonda ham qulay.
+00:00:16.632 --> 00:00:21.780
+Interfeys uch tilda ishlaydi va telefonga ilova sifatida o‘rnatiladi.
 
-00:00:43.360 --> 00:00:53.168
+00:00:22.680 --> 00:00:32.488
 Administrator foydalanuvchilarni tasdiqlaydi, rollar va guruhlarni biriktiradi, ma’lumotlarni import qiladi va sozlamalarni boshqaradi.
 
-00:00:53.168 --> 00:00:56.437
+00:00:32.488 --> 00:00:35.757
 Harakatlar jurnali har bir amalni qayd etadi.
 
-00:00:56.437 --> 00:01:01.740
+00:00:35.757 --> 00:00:41.060
 Statistika bo‘limi barcha testlar va o‘qituvchilar faolligini ko‘rsatadi.
 
-00:01:02.640 --> 00:01:09.995
+00:00:41.960 --> 00:00:50.296
+Ikki super admin har bir sahifaning tepasidagi panel orqali bir bosishda talaba, o‘qituvchi yoki rahbariyat rejimiga o‘tadi.
+
+00:00:50.296 --> 00:01:00.850
+Har bir rol uchun doimiy alohida hisob bor, shuning uchun super admin o‘qituvchi rolida yuborgan so‘rovnomani darhol talaba rolida to‘ldirib ko‘rishi mumkin.
+
+00:01:02.490 --> 00:01:05.687
+Super admin xodimlar ro‘yxatini tozalaydi.
+
+00:01:05.687 --> 00:01:16.270
+HEMIS dan rollar fayli yuklanganda, faqat foydalanuvchi roli qolgan yoki umuman roli yo‘q, ya’ni ishdan ketgan xodimlar avtomatik topiladi.
+
+00:01:16.270 --> 00:01:19.848
+Ularni bloklash yoki tizimdan o‘chirish mumkin.
+
+00:01:19.848 --> 00:01:23.502
+O‘chirilgan xodim qayta ro‘yxatdan o‘ta olmaydi.
+
+00:01:23.502 --> 00:01:30.430
+Rahbariyat va super admin talabalarni ham tahrirlaydi, faolligini cheklaydi yoki o‘chiradi.
+
+00:01:31.330 --> 00:01:38.685
 Talabalar ro‘yxati HEMIS faylidan yoki Google jadvaldan olinadi, faqat zarur maydonlar saqlanadi.
 
-00:01:09.995 --> 00:01:14.089
+00:01:38.685 --> 00:01:42.779
 Xodimlar ro‘yxati HEMIS lavozimlar faylidan yuklanadi.
 
-00:01:14.089 --> 00:01:19.700
+00:01:42.779 --> 00:01:48.390
 Dars jadvali Excel dan yuklanadi va talaba kabinetida avtomatik ko‘rinadi.
 
-00:01:20.600 --> 00:01:30.461
+00:01:49.290 --> 00:01:55.864
+Uchinchi versiyada platformaning markaziga yana raqamli etika va dissertatsiya tadqiqoti qo‘yildi.
+
+00:01:55.864 --> 00:02:01.298
+Dissertatsiya tadqiqoti sahifasi har bir rol menyusining eng tepasida joylashgan.
+
+00:02:01.298 --> 00:02:19.410
+Bu yerda talabalar va o‘qituvchilar uchun so‘rovnoma bir bosishda yuboriladi, natijalar esa har bir so‘rovnoma bo‘yicha javoblar soni, Raqamli etika indeksining boshlang‘ich qiymati, besh tamoyil bo‘yicha kompetensiya va Kronbax alfa ko‘rinishida bitta jadvalda chiqadi.
+
+00:02:21.460 --> 00:02:27.322
+Javoblar kelishi bilan platforma dissertatsiyadagi formulalar bo‘yicha hisoblaydi.
+
+00:02:27.322 --> 00:02:35.257
+Har bir tamoyil uchun kompetensiya bilim, ko‘nikma va munosabat komponentlarining o‘rtachasi sifatida topiladi.
+
+00:02:35.257 --> 00:02:41.476
+Raqamli etika indeksining boshlang‘ich qiymati besh tamoyilning teng vaznli yig‘indisi.
+
+00:02:41.476 --> 00:02:51.770
+Shuningdek, Kronbax alfa, band va yig‘indi korrelyatsiyasi, omillarning kompetensiya bilan bog‘liqligi hamda kurs va jins kesimlari hisoblanadi.
+
+00:02:51.770 --> 00:02:55.988
+Excel faylida ikkinchi bob uchun tayyor jadvallar beriladi.
+
+00:02:55.988 --> 00:02:58.490
+Ekrandagi raqamlar sintetik namuna.
+
+00:02:59.390 --> 00:03:04.158
+So‘rovnoma yaratishda maqsad yozish majburiy va maslahatlar chiqadi.
+
+00:03:04.158 --> 00:03:09.137
+Tayyor shablonlar orasida dissertatsiya so‘rovnomalari birinchi turadi.
+
+00:03:09.137 --> 00:03:22.600
+Natijalarni kim ko‘rishi muallifga bog‘liq: o‘qituvchi yaratsa – o‘qituvchi, rahbariyat va super admin, rahbariyat yaratsa – rahbariyat va super admin, super admin yaratsa – faqat super admin.
+
+00:03:23.500 --> 00:03:33.196
+Super admin barcha so‘rovnomalarni statistik jadvalda ko‘radi: maqsad, ishtirokchilar, natija, foydalilik, asosiy xulosa va tavsiya.
+
+00:03:33.196 --> 00:03:43.333
+Har bir so‘rovnoma uchun to‘liq hisobot kurs, guruh, jins, yosh va yo‘nalish kesimlarini, xulosalar va chora-tadbirlarni o‘z ichiga oladi.
+
+00:03:43.333 --> 00:03:47.520
+Hisobot PDF va Excel ko‘rinishida QR kod bilan yuklanadi.
+
+00:03:48.420 --> 00:03:59.092
+Platformadan yuklab olinadigan har bir hujjat QR kod bilan chiqadi: so‘rovnoma hisobotlari, test natijalari, qaydnoma, tahliliy hisobot va statistika.
+
+00:03:59.092 --> 00:04:07.629
+QR kod skanerlanganda tekshiruv sahifasi ochiladi va unda asl ma’lumotlar, chiqarilgan sana va kim chiqargani ko‘rinadi.
+
+00:04:07.629 --> 00:04:12.680
+Agar hujjatdagi ma’lumot o‘zgartirilgan bo‘lsa, sahifa buni ko‘rsatadi.
+
+00:04:13.580 --> 00:04:23.441
 Murojaatlar bo‘limida rahbariyat va administrator barcha murojaatlarni holat va toifa bo‘yicha ko‘radi, javob yozadi va holatini o‘zgartiradi.
 
-00:01:30.461 --> 00:01:35.670
+00:04:23.441 --> 00:04:28.650
 Statistika o‘rtacha hal qilish vaqtini va talabalar qoniqishini ko‘rsatadi.
 
-00:01:36.700 --> 00:01:44.642
-Rahbariyat umumiy panelda universitet bo‘yicha indeks, darajalar taqsimoti va tamoyillar profilini ko‘radi.
-
-00:01:44.642 --> 00:01:49.540
-Kesimlar bo‘limida fakultet, yo‘nalish va guruhlar solishtiriladi.
-
-00:01:49.540 --> 00:01:53.400
-Hisobotlar PDF, Excel va CSV ko‘rinishida yuklanadi.
-
-00:01:54.300 --> 00:02:07.487
-Ilmiy-tadqiqot bo‘limi dissertatsiya tajribasi uchun ishlatiladi: tajriba va nazorat guruhlarini solishtirish, xolislik auditi, ishonchlilik koeffitsientlari va foydalanish qulayligi bahosi.
-
-00:02:07.487 --> 00:02:13.040
-Algoritm va metodika sahifalari har bir hisoblash bosqichini shaffof ko‘rsatadi.
-
-00:02:14.000 --> 00:02:25.201
-Platformaning o‘zi raqamli etika talablariga javob beradi: ongli rozilik, psevdonimlashtirish, kichik guruhlarni yashirish, harakatlar jurnali va inson nazorati.
-
-00:02:25.201 --> 00:02:31.880
-Haqiqiy talabalar ro‘yxati ochiq saytga joylanmaydi, parollar faqat xesh ko‘rinishida saqlanadi.
-
-00:02:32.870 --> 00:02:35.759
+00:04:29.680 --> 00:04:32.737
 Platformani uch usulda ishlatish mumkin.
 
-00:02:35.759 --> 00:02:40.166
-Sayt versiyasi o‘rnatishsiz ishlaydi va namoyish uchun qulay.
+00:04:32.737 --> 00:04:39.614
+Sayt telefon va kompyuterga ilova sifatida o‘rnatiladi va yangilanishlar avtomatik keladi.
 
-00:02:40.166 --> 00:02:43.849
+00:04:39.614 --> 00:04:43.511
 Kompyuter versiyasi bitta fayl bilan ishga tushadi.
 
-00:02:43.849 --> 00:02:55.190
-Haqiqiy foydalanish uchun server versiyasi tavsiya etiladi: unda barcha foydalanuvchilar bitta umumiy bazada ishlaydi va shaxsiy ma’lumotlar yopiq saqlanadi.
+00:04:43.511 --> 00:04:48.020
+Haqiqiy foydalanish uchun server versiyasi tavsiya etiladi.

@@ -1,79 +1,94 @@
 WEBVTT
 
-00:00:03.800 --> 00:00:05.457
-Tizimga kirish oddiy.
-
-00:00:05.457 --> 00:00:10.745
+00:00:03.800 --> 00:00:08.799
 Talaba HEMIS dagi Talaba ID si, xodim esa Xodim ID si bilan kiradi.
 
-00:00:10.745 --> 00:00:18.636
-Ro‘yxatdan o‘tishda ism, guruh va kafedra ro‘yxatdan avtomatik olinadi va administrator tasdiqlaydi.
+00:00:08.799 --> 00:00:16.632
+Ro‘yxatdan o‘tish endi admin ruxsatini kutmaydi: ID universitet ro‘yxatida bo‘lsa, hisob darhol ochiladi.
 
-00:00:18.636 --> 00:00:22.740
-Interfeys uch tilda ishlaydi va telefonda ham qulay.
+00:00:16.632 --> 00:00:21.780
+Interfeys uch tilda ishlaydi va telefonga ilova sifatida o‘rnatiladi.
 
-00:00:23.640 --> 00:00:27.010
-Talaba tizimga kirgach o‘z sahifasini ko‘radi.
+00:00:22.680 --> 00:00:31.690
+Talaba tizimga kirgach bosh sahifada birinchi bo‘lib o‘zining raqamli etika indeksini va besh tamoyil bo‘yicha profilini ko‘radi.
 
-00:00:27.010 --> 00:00:38.880
-Unda ism, guruh, kurs, fanlar, bugungi darslar va haftalik jadval, o‘tilishi kerak bo‘lgan so‘rovnomalar, ochiq testlar va murojaatlar holati bir joyda jamlangan.
+00:00:31.690 --> 00:00:36.998
+Shu yerdan diagnostikaga, tavsiyalarga va kutayotgan so‘rovnomalarga o‘tadi.
 
-00:00:39.780 --> 00:00:47.489
-Fan testlari bo‘limida talaba o‘ziga ochiq testlarni ko‘radi: savollar soni, vaqt, xona va imtihon vaqti.
+00:00:36.998 --> 00:00:40.700
+Pastda darslar, fanlar va test natijalari joylashgan.
 
-00:00:47.489 --> 00:00:54.684
-Imtihon belgilangan vaqtda ochiladi va boshlash uchun o‘qituvchi aytgan kirish kodi kerak bo‘ladi.
-
-00:00:54.684 --> 00:00:57.181
-Mashq testlarida baho qo‘yilmaydi.
-
-00:00:57.181 --> 00:01:02.100
-Imtihonlar jadvali barcha rejalashtirilgan imtihonlarni ko‘rsatadi.
-
-00:01:03.000 --> 00:01:10.481
-Test topshirishda to‘rt xil savol bor: bitta javobli, bir nechta javobli, qisqa javobli va rasmli savollar.
-
-00:01:10.481 --> 00:01:14.186
-Javoblar avtomatik saqlanadi, taymer ko‘rinib turadi.
-
-00:01:14.186 --> 00:01:23.065
-Halollik nazorati uchun talaba test oynasidan chiqsa, bu qayd etiladi, belgilangan chegaradan oshsa test avtomatik yakunlanadi.
-
-00:01:23.065 --> 00:01:27.260
-Mashq rejimida esa har bir javobni darhol tekshirish mumkin.
-
-00:01:28.170 --> 00:01:35.153
-Test yakunlangach talaba natijani darhol ko‘radi: foiz, to‘g‘ri javoblar soni va besh ballik baho.
-
-00:01:35.153 --> 00:01:37.933
-Har bir savol bo‘yicha tahlil beriladi.
-
-00:01:37.933 --> 00:01:46.840
-Agar talaba rozi bo‘lmasa, natijaga yoki aniq savolga e’tiroz yozadi va o‘qituvchi javobini Test izohlarim bo‘limida ko‘radi.
-
-00:01:47.740 --> 00:01:53.292
-So‘rovnomalar bo‘limida talaba o‘ziga yuborilgan so‘rovnomalarni ko‘radi.
-
-00:01:53.292 --> 00:01:57.779
-To‘ldirishda ism, guruh va kurs hisobdan avtomatik olinadi.
-
-00:01:57.779 --> 00:02:00.516
-Anonim so‘rovnomada ism saqlanmaydi.
-
-00:02:00.516 --> 00:02:06.220
-Javob yuborilishi bilan statistika rahbariyat va administratorga ko‘rinadi.
-
-00:02:07.120 --> 00:02:13.232
-Murojaatlar bo‘limida talaba muammosini toifa bo‘yicha yozadi, xohlasa anonim yuboradi.
-
-00:02:13.232 --> 00:02:20.820
-Rahbariyat javob berganda talaba reaksiya bildiradi va hal qilinishini besh yulduzli shkala bilan baholaydi.
-
-00:02:21.720 --> 00:02:28.541
+00:00:41.680 --> 00:00:48.501
 Raqamli etika bo‘limida talaba o‘z indeksini spidometr va radar diagramma ko‘rinishida ko‘radi.
 
-00:02:28.541 --> 00:02:32.490
+00:00:48.501 --> 00:00:52.450
 Diagnostika testidan so‘ng shaxsiy tavsiyalar beriladi.
 
-00:02:32.490 --> 00:02:40.100
+00:00:52.450 --> 00:01:00.060
 Rozilik sahifasida talaba roziligini qaytarib olishi, ma’lumotlarini yuklab olishi yoki o‘chirishi mumkin.
+
+00:01:00.960 --> 00:01:04.947
+Talaba o‘ziga yuborilgan so‘rovnomalarni to‘ldiradi.
+
+00:01:04.947 --> 00:01:16.983
+So‘rovnomalarda o‘n ikki xil savol turi bor: yozma javob, test, ovoz berish, belgilash, reaksiya, reyting, jadvalli savol, rasmli savol, fayl yuklash va son.
+
+00:01:16.983 --> 00:01:19.743
+Anonim so‘rovnomada ism saqlanmaydi.
+
+00:01:19.743 --> 00:01:24.650
+Yuborgandan so‘ng talaba o‘z natijasini va tavsiyalarni ko‘radi.
+
+00:01:25.550 --> 00:01:33.259
+Fan testlari bo‘limida talaba o‘ziga ochiq testlarni ko‘radi: savollar soni, vaqt, xona va imtihon vaqti.
+
+00:01:33.259 --> 00:01:40.454
+Imtihon belgilangan vaqtda ochiladi va boshlash uchun o‘qituvchi aytgan kirish kodi kerak bo‘ladi.
+
+00:01:40.454 --> 00:01:42.951
+Mashq testlarida baho qo‘yilmaydi.
+
+00:01:42.951 --> 00:01:47.870
+Imtihonlar jadvali barcha rejalashtirilgan imtihonlarni ko‘rsatadi.
+
+00:01:48.770 --> 00:01:56.262
+Test topshirishda to‘rt xil savol bor: bitta javobli, bir nechta javobli, qisqa javobli va rasmli savollar.
+
+00:01:56.262 --> 00:01:59.974
+Javoblar avtomatik saqlanadi, taymer ko‘rinib turadi.
+
+00:01:59.974 --> 00:02:08.866
+Halollik nazorati uchun talaba test oynasidan chiqsa, bu qayd etiladi, belgilangan chegaradan oshsa test avtomatik yakunlanadi.
+
+00:02:08.866 --> 00:02:13.068
+Mashq rejimida esa har bir javobni darhol tekshirish mumkin.
+
+00:02:13.068 --> 00:02:20.210
+Testni yakunlash ikki bosqichli: avval javob berilmagan savollar ko‘rsatiladi, keyin tasdiq so‘raladi.
+
+00:02:21.110 --> 00:02:28.048
+Test yakunlangach talaba natijani darhol ko‘radi: foiz, to‘g‘ri javoblar soni va besh ballik baho.
+
+00:02:28.048 --> 00:02:30.809
+Har bir savol bo‘yicha tahlil beriladi.
+
+00:02:30.809 --> 00:02:39.659
+Agar talaba rozi bo‘lmasa, natijaga yoki aniq savolga e’tiroz yozadi va o‘qituvchi javobini Test izohlarim bo‘limida ko‘radi.
+
+00:02:39.659 --> 00:02:46.810
+Natija bilan birga shaxsiy tavsiyalar beriladi va natijani QR kodli PDF sifatida yuklab olish mumkin.
+
+00:02:47.710 --> 00:02:53.822
+Murojaatlar bo‘limida talaba muammosini toifa bo‘yicha yozadi, xohlasa anonim yuboradi.
+
+00:02:53.822 --> 00:03:01.410
+Rahbariyat javob berganda talaba reaksiya bildiradi va hal qilinishini besh yulduzli shkala bilan baholaydi.
+
+00:03:02.310 --> 00:03:12.982
+Platformadan yuklab olinadigan har bir hujjat QR kod bilan chiqadi: so‘rovnoma hisobotlari, test natijalari, qaydnoma, tahliliy hisobot va statistika.
+
+00:03:12.982 --> 00:03:21.519
+QR kod skanerlanganda tekshiruv sahifasi ochiladi va unda asl ma’lumotlar, chiqarilgan sana va kim chiqargani ko‘rinadi.
+
+00:03:21.519 --> 00:03:26.570
+Agar hujjatdagi ma’lumot o‘zgartirilgan bo‘lsa, sahifa buni ko‘rsatadi.
