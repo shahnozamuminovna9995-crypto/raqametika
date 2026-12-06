@@ -2907,5 +2907,8 @@ Object.assign(DICT, {
 "umumiy IP": ["общий IP", "shared IP"],
 "urinishlar cheklanmagan": ["попытки не ограничены", "unlimited attempts"],
 "vaqti tugagan": ["время истекло", "time is over"],
-"{0} ta savol qayta ko‘rib chiqishni talab qiladi": ["{0} вопрос(ов) требуют пересмотра", "{0} question(s) need review"]
+"{0} ta savol qayta ko‘rib chiqishni talab qiladi": ["{0} вопрос(ов) требуют пересмотра", "{0} question(s) need review"],
+"Ro‘yxatlar": ["Списки", "Lists"],
+"Ilmiy-tadqiqot": ["Научное исследование", "Research"],
+"Raqamli etika tahlili": ["Анализ цифровой этики", "Digital ethics analytics"]
 });

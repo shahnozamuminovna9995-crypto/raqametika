@@ -210,28 +210,34 @@ async function renderRegister() {
 
 /* ---------------------------------------------------------------- menyu */
 const MENUS = () => {
-  const L = [["panel", "▦", t("Umumiy panel")], ["kesimlar", "☰", t("Kesimlar")], ["jarayon", "⇢", t("Algoritm va T1–T8")], ["tajriba", "⚗", t("Tajriba-sinov")],
-    ["xolislik", "⚖", t("Xolislik auditi")], ["sifat", "✓", t("Sifat va ishonchlilik")], ["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobotlar")]];
-  const SV = [["sorovnoma", "☑", t("So‘rovnomalar")], ["murojaat", "✉", t("Murojaatlar")], ["testizoh", "✎", t("Test izohlari")]];
+  const AN = [["kesimlar", "☰", t("Kesimlar")], ["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobotlar")]];
+  const RS = [["tajriba", "⚗", t("Tajriba-sinov")], ["xolislik", "⚖", t("Xolislik auditi")], ["sifat", "✓", t("Sifat va ishonchlilik")],
+    ["jarayon", "⇢", t("Algoritm va T1–T8")], ["metodika", "∑", t("Metodika va arxitektura")], ["sus", "☆", t("Platformani baholash (SUS)")]];
+  const EDU = [["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["sorovnoma", "☑", t("So‘rovnomalar")], ["jadval", "▤", t("Dars jadvali")]];
   return {
-    talaba: [[t("Talaba"), [["kabinet", "⌂", t("Mening sahifam")], ["fantest", "✍", t("Fan testlari")], ["sorovlar", "☑", t("So‘rovnomalar")], ["murojaat", "✉", t("Murojaatlarim")], ["testizoh", "✎", t("Test izohlarim")]]],
-      [t("Raqamli etika"), [["natija", "◎", t("Mening natijam")], ["diagnostika", "✎", t("Diagnostika")], ["tavsiyalar", "★", t("Tavsiyalar")], ["rozilik", "⛨", t("Rozilik va ma’lumotlarim")]]]],
-    oqituvchi: [[t("O‘qituvchi"), [["guruhlar", "▦", t("Guruhlarim")], ["signallar", "⚑", t("Signallar")], ["jarayon", "⇢", t("Algoritm izi")], ["hisobot", "⇩", t("Hisobot")]]],
-      [t("Ta’lim jarayoni"), [["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["sorovnoma", "☑", t("So‘rovnomalar")], ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")], ["murojaat", "✉", t("Murojaatlarim")]]]],
-    rahbariyat: [[t("Rahbariyat"), L], [t("Ta’lim jarayoni"), [["fantest", "✍", t("Fan testlari")]].concat(SV, [["jadval", "▤", t("Dars jadvali")], ["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")], ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")]])]],
-    admin: [[t("Boshqaruv"), [["admin", "⌂", t("Holat")], ["import", "⇪", t("Ma’lumot importi")], ["davrlar", "◷", t("O‘lchov davrlari")], ["foydalanuvchilar", "☺", t("Foydalanuvchilar")],
-      ["guruhlar-a", "▤", t("Guruhlar")], ["sozlamalar", "⚙", t("Sozlamalar va AHP")], ["apikalit", "⚿", t("API kalitlari")], ["jurnal", "≣", t("Harakatlar jurnali")], ["statistika", "▥", t("Statistika")]]],
-      [t("Ta’lim jarayoni"), [["fantest", "✍", t("Fan testlari")]].concat(SV, [["jadval", "▤", t("Dars jadvali")], ["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")]])], [t("Tahlil"), L]],
+    talaba: [[t("Talaba"), [["kabinet", "⌂", t("Mening sahifam")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlarim")], ["sorovlar", "☑", t("So‘rovnomalar")], ["murojaat", "✉", t("Murojaatlarim")]]],
+      [t("Raqamli etika"), [["natija", "◎", t("Mening natijam")], ["diagnostika", "✎", t("Diagnostika")], ["tavsiyalar", "★", t("Tavsiyalar")], ["rozilik", "⛨", t("Rozilik va ma’lumotlarim")], ["sus", "☆", t("Platformani baholash (SUS)")]]]],
+    oqituvchi: [[t("O‘qituvchi"), [["guruhlar", "▦", t("Guruhlarim")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["sorovnoma", "☑", t("So‘rovnomalar")],
+      ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")], ["murojaat", "✉", t("Murojaatlarim")]]],
+      [t("Raqamli etika"), [["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobot")], ["sus", "☆", t("Platformani baholash (SUS)")]]]],
+    rahbariyat: [[t("Rahbariyat"), [["panel", "▦", t("Umumiy panel")], ["murojaat", "✉", t("Murojaatlar")]]],
+      [t("Ta’lim jarayoni"), EDU.concat([["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")]])],
+      [t("Ro‘yxatlar"), [["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")]]],
+      [t("Raqamli etika tahlili"), AN], [t("Ilmiy-tadqiqot"), RS]],
+    admin: [[t("Boshqaruv"), [["admin", "⌂", t("Holat")], ["foydalanuvchilar", "☺", t("Foydalanuvchilar")], ["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")],
+      ["guruhlar-a", "▤", t("Guruhlar")], ["davrlar", "◷", t("O‘lchov davrlari")], ["import", "⇪", t("Ma’lumot importi")], ["sozlamalar", "⚙", t("Sozlamalar va AHP")], ["statistika", "▥", t("Statistika")], ["jurnal", "≣", t("Harakatlar jurnali")]]],
+      [t("Ta’lim jarayoni"), EDU.concat([["murojaat", "✉", t("Murojaatlar")]])],
+      [t("Raqamli etika tahlili"), [["panel", "▦", t("Umumiy panel")]].concat(AN)], [t("Ilmiy-tadqiqot"), RS.concat([["apikalit", "⚿", t("API kalitlari")]])]],
   };
 };
-const COMMON = () => [["metodika", "∑", t("Metodika va arxitektura")], ["sus", "☆", t("Platformani baholash (SUS)")]];
+const COMMON = () => [];
 const titleOf = k => { for (const [, items] of MENUS()[ST.me.role]) for (const [kk, , tt] of items) if (kk === k) return tt; const c = COMMON().find(x => x[0] === k); return c ? c[2] : t("Hisobot"); };
 
 function shell() {
   const m = MENUS()[ST.me.role];
   const link = ([k, ic, tt]) => `<a href="#/${k}" data-k="${k}"><span class="ic" aria-hidden="true">${ic}</span>${esc(tt)}</a>`;
   const nav = m.map(([h, items]) => `<div class="nav-h">${esc(h)}</div><nav class="nav">${items.map(link).join("")}</nav>`).join("")
-    + `<div class="nav-h">${t("Umumiy")}</div><nav class="nav">${COMMON().map(link).join("")}</nav>`;
+    + (COMMON().length ? `<div class="nav-h">${t("Umumiy")}</div><nav class="nav">${COMMON().map(link).join("")}</nav>` : "");
   document.body.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand"><div class="logo">RE</div><div><b>RaqamEtika</b><small>${t("Raqamli etika tahliliy platformasi")}</small></div></div>${nav}
    <div class="foot">v${esc(ST.meta.version)} · ${esc(ST.meta.institution || "")}</div></aside><div class="side-bg" id="sbg"></div>
    <div class="main"><div class="top"><button class="icon-btn burger" id="brg" aria-label="${t("Menyu")}">☰</button><h1 id="ttl"></h1><span id="per"></span>
