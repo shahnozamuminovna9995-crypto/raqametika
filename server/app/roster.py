@@ -47,7 +47,7 @@ def import_rows(con, headers, rows, only: str = "", id_prefix: str = "") -> dict
     if "id" not in m or "name" not in m:
         raise ValueError("Faylda «Talaba ID» va «To‘liq ismi» ustunlari bo‘lishi kerak (HEMIS → Talabalar → Excel)")
     get = lambda r, f: (str(r[m[f]]).strip() if f in m and m[f] < len(r) and r[m[f]] is not None else "")
-    added = updated = skipped = filtered = 0
+    added = updated = skipped = filtered = removed = 0
     only = only.strip().lower()
     groups = set()
     for r in rows:
@@ -61,6 +61,9 @@ def import_rows(con, headers, rows, only: str = "", id_prefix: str = "") -> dict
             continue
         if only and not any(only in get(r, f).lower() for f in ("region", "faculty", "group")):
             filtered += 1
+            continue
+        if con.execute("SELECT 1 FROM removed_people WHERE pseudonym=?", (importer.pseudonym(con, sid_raw),)).fetchone():
+            removed += 1  # rahbariyat yoki super admin o‘chirgan talaba qayta olinmaydi
             continue
         course = re.match(r"\d+", get(r, "course"))
         course = int(course.group()) if course else None
@@ -87,7 +90,7 @@ def import_rows(con, headers, rows, only: str = "", id_prefix: str = "") -> dict
         else:
             added += 1
     con.commit()
-    return {"added": added, "updated": updated, "skipped": skipped, "filtered": filtered, "groups": len(groups),
+    return {"added": added, "updated": updated, "skipped": skipped, "filtered": filtered, "groups": len(groups), "removed": removed,
             "used_columns": [headers[i] for k, i in sorted(m.items(), key=lambda x: x[1]) if k != "region"]}
 
 
@@ -194,7 +197,7 @@ def import_gsheet(con, url: str, id_prefix: str = "", only: str = "", fetch=None
     ids = sheet_ids(url)
     if not ids:
         raise ValueError("Google Sheets havolasi noto‘g‘ri (docs.google.com/spreadsheets/d/… bo‘lishi kerak)")
-    queue, seen, total = [ids[0]], set(), {"added": 0, "updated": 0, "skipped": 0, "filtered": 0, "groups": 0,
+    queue, seen, total = [ids[0]], set(), {"added": 0, "updated": 0, "skipped": 0, "filtered": 0, "groups": 0, "removed": 0,
                                            "sheets": 0, "files": 0, "errors": []}
     while queue and total["files"] <= MAX_LINKED:
         sid = queue.pop(0)
@@ -221,7 +224,7 @@ def import_gsheet(con, url: str, id_prefix: str = "", only: str = "", fetch=None
             if "id" in mapping(hdr) and "name" in mapping(hdr):
                 res = import_rows(con, hdr, rows[1:], only, id_prefix)
                 total["sheets"] += 1
-                for k in ("added", "updated", "skipped", "filtered", "groups"):
+                for k in ("added", "updated", "skipped", "filtered", "groups", "removed"):
                     total[k] += res[k]
             elif sid == ids[0]:
                 for r in rows[1:]:

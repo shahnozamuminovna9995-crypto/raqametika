@@ -197,6 +197,9 @@ def login(body: LoginIn, request: Request, response: Response, con=Depends(get_c
         con.execute("UPDATE users SET active=1, self_reg=0 WHERE id=?", (u["id"],)); con.commit()
         u = con.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone()
     if u and not u["active"]:
+        if u["blocked_reason"] and SEC.verify_password(body.password, u["password_hash"]):
+            SEC.audit(con, None, "kirish_rad_etildi", {"login": body.login, "sabab": "bloklangan"}, ip(request))
+            raise HTTPException(403, "Hisobingiz bloklangan: " + u["blocked_reason"] + ". Dekanat yoki administratorga murojaat qiling.")
         u = None
     if not u or not SEC.verify_password(body.password, u["password_hash"]):
         _fails[key] = recent + [time.time()]
@@ -352,11 +355,15 @@ def register(body: RegisterIn, request: Request, con=Depends(get_con)):
     if body.role == "talaba":
         if not (body.student_number or "").strip():
             raise HTTPException(400, "Talaba uchun talaba raqami (ID) kerak – u psevdonimga aylantiriladi")
+        if con.execute("SELECT 1 FROM removed_people WHERE pseudonym=?", (importer.pseudonym(con, body.student_number.strip()),)).fetchone():
+            raise HTTPException(403, "Bu Talaba ID tizimdan chiqarilgan. Dekanatga murojaat qiling.")
         if con.execute("SELECT COUNT(*) c FROM roster").fetchone()["c"]:
             # talabalar ro‘yxati yuklangan: ID ro‘yxatda bo‘lishi shart, ism va guruh ro‘yxatdan olinadi
             rr = RS.find(con, body.student_number)
             if not rr:
                 raise HTTPException(400, "Bu Talaba ID universitet ro‘yxatida topilmadi. ID ni tekshiring yoki dekanatga murojaat qiling.")
+            if rr["blocked"]:
+                raise HTTPException(403, "Bu Talaba ID bo‘yicha faollik cheklangan" + (f": {rr['block_reason']}" if rr["block_reason"] else "") + ". Dekanatga murojaat qiling.")
             sid = rr["sid"]
             body.full_name = rr["full_name"]
         else:
@@ -375,6 +382,10 @@ def register(body: RegisterIn, request: Request, con=Depends(get_con)):
     if body.role != "talaba" and con.execute("SELECT COUNT(*) c FROM staff").fetchone()["c"]:
         # xodimlar ro‘yxati yuklangan: Xodim ID ro‘yxatda bo‘lishi shart, F.I.Sh., fakultet, kafedra, lavozim ro‘yxatdan olinadi
         st = XD.find(con, body.staff_number or "") if (body.staff_number or "").strip() else None
+        if (body.staff_number or "").strip() and XD.removed(con, importer.pseudonym(con, "X:" + body.staff_number.strip())):
+            raise HTTPException(403, "Bu Xodim ID tizimdan chiqarilgan (HEMIS’da faol emas). Kadrlar bo‘limiga murojaat qiling.")
+        if st and st["blocked"]:
+            raise HTTPException(403, "Bu Xodim ID bo‘yicha kirish to‘xtatilgan" + (f": {st['block_reason']}" if st["block_reason"] else "") + ". Kadrlar bo‘limiga murojaat qiling.")
         if not st:
             raise HTTPException(400, "Xodim ID universitet xodimlari ro‘yxatida topilmadi. ID ni tekshiring yoki kadrlar bo‘limiga murojaat qiling.")
         if con.execute("SELECT 1 FROM users WHERE staff_id=?", (st["id"],)).fetchone():
@@ -2302,7 +2313,7 @@ async def staff_import(request: Request, file: UploadFile = File(...), u=Depends
 
 
 @app.get("/api/staff", tags=["Xodimlar ro‘yxati"])
-def staff_list(kafedra: str = "", position: str = "", q: str = "", u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+def staff_list(kafedra: str = "", position: str = "", q: str = "", status: str = "", u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
     base = "FROM staff s LEFT JOIN faculties f ON f.id=s.faculty_id"
     reg = "EXISTS(SELECT 1 FROM users u WHERE u.staff_id=s.id AND u.active=1)"
     where, args = [], []
@@ -2312,6 +2323,10 @@ def staff_list(kafedra: str = "", position: str = "", q: str = "", u=Depends(rol
         where.append("s.position=?"); args.append(position)
     if q.strip():
         where.append("lower(s.full_name) LIKE ?"); args.append("%" + q.strip().lower() + "%")
+    if status == "blocked":
+        where.append("s.blocked=1")
+    elif status == "active":
+        where.append("s.blocked=0")
     w = ("WHERE " + " AND ".join(where)) if where else ""
     return {"total": con.execute("SELECT COUNT(*) c FROM staff").fetchone()["c"],
             "teachers": con.execute("SELECT COUNT(*) c FROM staff WHERE teacher=1").fetchone()["c"],
@@ -2319,13 +2334,17 @@ def staff_list(kafedra: str = "", position: str = "", q: str = "", u=Depends(rol
             "kafedras": [dict(r) for r in con.execute(f"SELECT COALESCE(f.name,'—') faculty, s.kafedra name, COUNT(*) n, SUM({reg}) registered {base} GROUP BY s.kafedra ORDER BY f.name, s.kafedra")],
             "positions": [dict(r) for r in con.execute("SELECT position name, COUNT(*) n FROM staff GROUP BY position ORDER BY n DESC")],
             "degrees": [dict(r) for r in con.execute("SELECT COALESCE(degree,'—') name, COUNT(*) n FROM staff WHERE teacher=1 GROUP BY degree ORDER BY n DESC")],
-            "rows": [dict(r) for r in con.execute(f"""SELECT s.full_name, f.name faculty, s.kafedra, s.position, s.positions, s.degree, s.title,
-                     s.work_form, s.rate, s.specialty, s.teacher, {reg} registered {base} {w} ORDER BY s.kafedra, s.full_name LIMIT 500""", args)],
+            "rows": [dict(r) for r in con.execute(f"""SELECT s.id, s.full_name, f.name faculty, s.kafedra, s.position, s.positions, s.degree, s.title,
+                     s.work_form, s.rate, s.specialty, s.teacher, s.hemis_roles, s.blocked, s.block_reason, {reg} registered,
+                     (SELECT COUNT(*) FROM users u WHERE u.staff_id=s.id) accounts {base} {w} ORDER BY s.blocked, s.kafedra, s.full_name LIMIT 500""", args)],
+            "blocked": con.execute("SELECT COUNT(*) c FROM staff WHERE blocked=1").fetchone()["c"],
+            "unneeded": len(XD.candidates(con)) if u["role"] == "admin" else None,
+            "removed": con.execute("SELECT COUNT(*) c FROM removed_people WHERE kind='xodim'").fetchone()["c"],
             "updated": con.execute("SELECT MAX(imported_at) t FROM staff").fetchone()["t"]}
 
 
 @app.get("/api/roster", tags=["Talabalar ro‘yxati"])
-def roster_list(group: str = "", q: str = "", u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+def roster_list(group: str = "", q: str = "", status: str = "", u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
     base = """FROM roster r JOIN students s ON s.id=r.student_id LEFT JOIN groups_ g ON g.id=s.group_id
               LEFT JOIN faculties f ON f.id=g.faculty_id"""
     total = con.execute("SELECT COUNT(*) c FROM roster").fetchone()["c"]
@@ -2338,12 +2357,199 @@ def roster_list(group: str = "", q: str = "", u=Depends(role("rahbariyat", "admi
         where.append("g.name=?"); args.append(group)
     if q.strip():
         where.append("lower(r.full_name) LIKE ?"); args.append("%" + q.strip().lower() + "%")
-    rows = [dict(x) for x in con.execute(f"""SELECT r.full_name, r.course, r.edu_form, r.edu_lang, g.name grp, g.direction, f.name faculty,
+    if status == "blocked":
+        where.append("r.blocked=1")
+    rows = [dict(x) for x in con.execute(f"""SELECT s.id sid, r.full_name, r.course, r.edu_form, r.edu_lang, r.gender, g.name grp, g.direction, f.name faculty,
+              r.blocked, r.block_reason, (SELECT u.login FROM users u WHERE u.student_id=s.id LIMIT 1) login,
               EXISTS(SELECT 1 FROM users u WHERE u.student_id=s.id AND u.active=1) registered
               {base} {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY g.name, r.full_name LIMIT 300""", args)]
     return {"total": total, "groups": groups, "faculties": faculties, "rows": rows,
             "updated": con.execute("SELECT MAX(imported_at) t FROM roster").fetchone()["t"],
-            "gsheet": db.get_setting(con, "roster_gsheet_url") or "", "gsheet_prefix": db.get_setting(con, "roster_gsheet_prefix") or ""}
+            "gsheet": db.get_setting(con, "roster_gsheet_url") or "", "gsheet_prefix": db.get_setting(con, "roster_gsheet_prefix") or "",
+            "blocked": con.execute("SELECT COUNT(*) c FROM roster WHERE blocked=1").fetchone()["c"],
+            "removed": con.execute("SELECT COUNT(*) c FROM removed_people WHERE kind='talaba'").fetchone()["c"],
+            "all_groups": [r["name"] for r in con.execute("SELECT name FROM groups_ ORDER BY name")]}
+
+
+# ------------------------------------------------------------------ bloklash, tahrirlash, ro‘yxatdan chiqarish
+class PeopleAction(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=5000)
+    action: str
+    reason: Optional[str] = Field(default=None, max_length=300)
+
+
+def _block_users(con, where: str, arg, reason: Optional[str]):
+    """Hisoblarni bloklash (kirish yopiladi, ochiq seanslar tugatiladi) yoki reason=None bo‘lsa – blokdan chiqarish."""
+    ids = [r["id"] for r in con.execute(f"SELECT id FROM users WHERE {where}=? AND role<>'admin'", (arg,))]
+    for i in ids:
+        if reason is None:
+            con.execute("UPDATE users SET active=1, blocked_reason=NULL, blocked_at=NULL WHERE id=?", (i,))
+        else:
+            con.execute("UPDATE users SET active=0, self_reg=0, blocked_reason=?, blocked_at=? WHERE id=?", (reason, db.now(), i))
+            con.execute("DELETE FROM sessions WHERE user_id=?", (i,))
+    return len(ids)
+
+
+def _delete_users(con, where: str, arg):
+    ids = [r["id"] for r in con.execute(f"SELECT id FROM users WHERE {where}=? AND role<>'admin'", (arg,))]
+    for i in ids:
+        for t, c in _plain_user_refs(con):
+            con.execute(f"UPDATE {t} SET {c}=NULL WHERE {c}=?", (i,))
+        con.execute("DELETE FROM users WHERE id=?", (i,))
+    return len(ids)
+
+
+def _plain_user_refs(con):
+    """users(id) ga ON DELETE qoidasiz bog‘langan ustunlar – o‘chirishdan oldin bo‘shatiladi."""
+    out = []
+    for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+        for fk in con.execute(f"PRAGMA foreign_key_list({t})").fetchall():
+            if fk[2] == "users" and fk[6] not in ("CASCADE", "SET NULL"):
+                out.append((t, fk[3]))
+    return out
+
+
+def _removed_add(con, ps, kind, name, info, reason, u):
+    con.execute("""INSERT INTO removed_people(pseudonym,kind,full_name,info,reason,by_name,at) VALUES(?,?,?,?,?,?,?)
+                   ON CONFLICT(pseudonym) DO UPDATE SET reason=excluded.reason, by_name=excluded.by_name, at=excluded.at""",
+                (ps, kind, name, info, reason, u["full_name"] or u["login"], db.now()))
+
+
+@app.get("/api/staff/cleanup", tags=["Xodimlar ro‘yxati"])
+def staff_cleanup(u=Depends(admin_dep), con=Depends(get_con)):
+    """Super admin: HEMIS’da faqat «Foydalanuvchi» roli qolgan yoki roli yo‘q (ishdan ketgan) xodimlar."""
+    known = con.execute("SELECT COUNT(*) c FROM staff WHERE hemis_roles IS NOT NULL").fetchone()["c"]
+    return {"rows": XD.candidates(con), "known_roles": known, "total": con.execute("SELECT COUNT(*) c FROM staff").fetchone()["c"]}
+
+
+@app.post("/api/staff/roles-import", tags=["Xodimlar ro‘yxati"])
+async def staff_roles_import(request: Request, file: UploadFile = File(...), absent: int = Query(0), u=Depends(admin_dep), con=Depends(get_con)):
+    try:
+        headers, rows = importer.read_table(file.filename or "rollar.xlsx", await file.read())
+        res = XD.roles_import(con, headers, rows, bool(absent))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400, f"Faylni o‘qib bo‘lmadi: {e}")
+    SEC.audit(con, u, "xodim_rollari_yuklandi", {"mos": res["matched"], "keraksiz": res["unneeded"]}, ip(request))
+    return res
+
+
+@app.post("/api/staff/action", tags=["Xodimlar ro‘yxati"])
+def staff_action(b: PeopleAction, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    """Faqat super admin: xodimni bloklash (kirish yopiladi), blokdan chiqarish yoki tizimdan o‘chirish
+    (hisobi va ro‘yxatdagi yozuvi o‘chiriladi; qayta yuklashda olinmaydi, ro‘yxatdan o‘tolmaydi)."""
+    if b.action not in ("block", "unblock", "delete"):
+        raise HTTPException(400, "Noto‘g‘ri amal")
+    reason = (b.reason or "").strip() or "HEMIS’da faol emas (ishdan ketgan)"
+    done = accounts = 0
+    for sid in b.ids:
+        st = con.execute("SELECT * FROM staff WHERE id=?", (sid,)).fetchone()
+        if not st:
+            continue
+        if con.execute("SELECT 1 FROM users WHERE staff_id=? AND id=?", (sid, u["id"])).fetchone():
+            raise HTTPException(400, "O‘zingizni bloklay yoki o‘chira olmaysiz")
+        if b.action == "block":
+            con.execute("UPDATE staff SET blocked=1, block_reason=?, blocked_at=? WHERE id=?", (reason, db.now(), sid))
+            accounts += _block_users(con, "staff_id", sid, reason)
+        elif b.action == "unblock":
+            con.execute("UPDATE staff SET blocked=0, block_reason=NULL, blocked_at=NULL WHERE id=?", (sid,))
+            accounts += _block_users(con, "staff_id", sid, None)
+        else:
+            _removed_add(con, st["pseudonym"], "xodim", st["full_name"], ", ".join(x for x in (st["kafedra"], st["position"]) if x), reason, u)
+            accounts += _delete_users(con, "staff_id", sid)
+            con.execute("DELETE FROM staff WHERE id=?", (sid,))
+        done += 1
+    con.commit()
+    SEC.audit(con, u, {"block": "xodim_bloklandi", "unblock": "xodim_blokdan_chiqarildi", "delete": "xodim_ochirildi"}[b.action],
+              {"soni": done, "hisoblar": accounts, "sabab": reason if b.action != "unblock" else None}, ip(request))
+    return {"ok": True, "done": done, "accounts": accounts}
+
+
+class RosterPatch(BaseModel):
+    full_name: Optional[str] = Field(default=None, max_length=200)
+    group: Optional[str] = Field(default=None, max_length=120)
+    course: Optional[int] = Field(default=None, ge=1, le=7)
+    edu_form: Optional[str] = Field(default=None, max_length=60)
+    edu_lang: Optional[str] = Field(default=None, max_length=60)
+    gender: Optional[str] = Field(default=None, max_length=10)
+
+
+@app.patch("/api/roster/{sid}", tags=["Talabalar ro‘yxati"])
+def roster_edit(sid: int, b: RosterPatch, request: Request, u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    r = con.execute("SELECT * FROM roster WHERE student_id=?", (sid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Talaba topilmadi")
+    ch = {}
+    if b.full_name is not None and b.full_name.strip():
+        ch["full_name"] = re.sub(r"\s+", " ", b.full_name.strip())
+        con.execute("UPDATE users SET full_name=? WHERE student_id=?", (ch["full_name"], sid))
+    for k in ("course", "edu_form", "edu_lang"):
+        v = getattr(b, k)
+        if v is not None:
+            ch[k] = (v.strip() or None) if isinstance(v, str) else v
+    if b.gender is not None:
+        ch["gender"] = b.gender if b.gender in ("erkak", "ayol") else None
+    if ch:
+        con.execute(f"UPDATE roster SET {', '.join(k + '=?' for k in ch)} WHERE student_id=?", (*ch.values(), sid))
+    if b.group is not None and b.group.strip():
+        gid = RS._same_group(con, b.group.strip()) or importer.get_or_create(con, "groups_", b.group.strip())
+        con.execute("UPDATE students SET group_id=? WHERE id=?", (gid, sid))
+        ch["group"] = b.group.strip()
+    con.commit()
+    SEC.audit(con, u, "talaba_tahrirlandi", {"talaba": sid, "maydonlar": list(ch)}, ip(request))
+    return {"ok": True}
+
+
+@app.post("/api/roster/action", tags=["Talabalar ro‘yxati"])
+def roster_action(b: PeopleAction, request: Request, u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    """Rahbariyat va super admin: talabaning faolligini cheklash (kirish yopiladi), cheklovni olish yoki tizimdan o‘chirish
+    (hisobi, test natijalari va ro‘yxatdagi yozuvi o‘chiriladi; anonim tahliliy ma’lumotlar saqlanadi)."""
+    if b.action not in ("block", "unblock", "delete"):
+        raise HTTPException(400, "Noto‘g‘ri amal")
+    reason = (b.reason or "").strip() or "Rahbariyat qarori bilan"
+    done = accounts = 0
+    for sid in b.ids:
+        r = con.execute("""SELECT r.*, s.pseudonym, g.name gname FROM roster r JOIN students s ON s.id=r.student_id
+                           LEFT JOIN groups_ g ON g.id=s.group_id WHERE r.student_id=?""", (sid,)).fetchone()
+        if not r:
+            continue
+        if b.action == "block":
+            con.execute("UPDATE roster SET blocked=1, block_reason=?, blocked_at=? WHERE student_id=?", (reason, db.now(), sid))
+            accounts += _block_users(con, "student_id", sid, reason)
+        elif b.action == "unblock":
+            con.execute("UPDATE roster SET blocked=0, block_reason=NULL, blocked_at=NULL WHERE student_id=?", (sid,))
+            accounts += _block_users(con, "student_id", sid, None)
+        else:
+            _removed_add(con, r["pseudonym"], "talaba", r["full_name"], r["gname"], reason, u)
+            accounts += _delete_users(con, "student_id", sid)
+            con.execute("DELETE FROM roster WHERE student_id=?", (sid,))
+        done += 1
+    con.commit()
+    SEC.audit(con, u, {"block": "talaba_cheklandi", "unblock": "talaba_cheklovi_olindi", "delete": "talaba_ochirildi"}[b.action],
+              {"soni": done, "hisoblar": accounts, "sabab": reason if b.action != "unblock" else None}, ip(request))
+    return {"ok": True, "done": done, "accounts": accounts}
+
+
+@app.get("/api/removed", tags=["Talabalar ro‘yxati"])
+def removed_list(kind: str = Query("talaba"), u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    if kind == "xodim" and u["role"] != "admin":
+        raise HTTPException(403, "Faqat super admin")
+    return [dict(r) for r in con.execute("SELECT id, full_name, info, reason, by_name, at FROM removed_people WHERE kind=? ORDER BY at DESC", (kind,))]
+
+
+@app.post("/api/removed/{rid}/restore", tags=["Talabalar ro‘yxati"])
+def removed_restore(rid: int, request: Request, u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    """Ro‘yxatdan chiqarishni bekor qilish: keyingi HEMIS yuklashda shaxs yana ro‘yxatga olinadi va ro‘yxatdan o‘ta oladi."""
+    r = con.execute("SELECT * FROM removed_people WHERE id=?", (rid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Topilmadi")
+    if r["kind"] == "xodim" and u["role"] != "admin":
+        raise HTTPException(403, "Faqat super admin")
+    con.execute("DELETE FROM removed_people WHERE id=?", (rid,))
+    con.commit()
+    SEC.audit(con, u, "royxatga_qaytarildi", {"tur": r["kind"], "ism": r["full_name"]}, ip(request))
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ so‘rovnomalar

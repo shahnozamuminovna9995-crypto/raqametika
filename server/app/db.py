@@ -188,6 +188,11 @@ CREATE TABLE IF NOT EXISTS staff(
   faculty_id INTEGER REFERENCES faculties(id), kafedra TEXT, position TEXT, positions TEXT,
   degree TEXT, title TEXT, work_form TEXT, rate TEXT, specialty TEXT, teacher INTEGER NOT NULL DEFAULT 0, imported_at TEXT NOT NULL);
 
+-- Ro‘yxatdan chiqarilganlar (o‘chirilgan xodim/talaba): qayta yuklashda olinmaydi va ro‘yxatdan o‘tolmaydi
+CREATE TABLE IF NOT EXISTS removed_people(
+  id INTEGER PRIMARY KEY, pseudonym TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, full_name TEXT, info TEXT,
+  reason TEXT, by_name TEXT, at TEXT NOT NULL);
+
 -- Dars jadvali (rahbariyat Excel’dan yuklaydi): talaba kabinetida fanlar va jadval
 CREATE TABLE IF NOT EXISTS schedule(
   id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL REFERENCES groups_(id) ON DELETE CASCADE,
@@ -293,8 +298,17 @@ def init(con: sqlite3.Connection):
     for c, d in (("gender", "TEXT"), ("age", "INTEGER")):
         if c not in srcols:
             con.execute(f"ALTER TABLE survey_responses ADD COLUMN {c} {d}")
+    # bloklash va ro‘yxatdan chiqarish: ishdan ketgan xodimlar, chetlatilgan talabalar
+    ucols = [r[1] for r in con.execute("PRAGMA table_info(users)")]
+    for c in ("blocked_reason", "blocked_at"):
+        if c not in ucols:
+            con.execute(f"ALTER TABLE users ADD COLUMN {c} TEXT")
+    stcols = [r[1] for r in con.execute("PRAGMA table_info(staff)")]
+    for c, d in (("hemis_roles", "TEXT"), ("blocked", "INTEGER NOT NULL DEFAULT 0"), ("block_reason", "TEXT"), ("blocked_at", "TEXT")):
+        if c not in stcols:
+            con.execute(f"ALTER TABLE staff ADD COLUMN {c} {d}")
     rcols = [r[1] for r in con.execute("PRAGMA table_info(roster)")]
-    for c, d in (("gender", "TEXT"), ("birth_year", "INTEGER")):
+    for c, d in (("gender", "TEXT"), ("birth_year", "INTEGER"), ("blocked", "INTEGER NOT NULL DEFAULT 0"), ("block_reason", "TEXT"), ("blocked_at", "TEXT")):
         if c not in rcols:
             con.execute(f"ALTER TABLE roster ADD COLUMN {c} {d}")
     for k, v in DEFAULT_SETTINGS.items():

@@ -486,8 +486,9 @@ PAGES.statistika = async c => {
 
 /* ------------------------------------------------------------ talabalar ro‘yxati (HEMIS) */
 PAGES.talabalar = async c => {
-  const g = ftParam("g") || "", q = ftParam("q") || "";
-  const d = await api(`/api/roster?group=${encodeURIComponent(g)}&q=${encodeURIComponent(q)}`);
+  const g = ftParam("g") || "", q = ftParam("q") || "", st = ftParam("s") || "";
+  const d = await api(`/api/roster?group=${encodeURIComponent(g)}&q=${encodeURIComponent(q)}&status=${st}`);
+  const again = () => PAGES.talabalar(c);
   c.innerHTML = `<div class="grid g23"><div class="card"><h3>${t("HEMIS’dan yuklash")}</h3>
       <p class="sub">${t("HEMIS → Talabalar → Excel’ga eksport qilingan faylni yuklang. Fayldan faqat Talaba ID, ism, kurs, fakultet, guruh, mutaxassislik, ta’lim shakli va tili olinadi. Pasport, tug‘ilgan sana, millat, manzil kabi ma’lumotlar saqlanmaydi (T3). Talaba ID psevdonimga aylantiriladi (T2).")}</p>
       <div class="field"><label for="rsf">${t("Fayl")}</label><input type="file" id="rsf" accept=".xlsx,.xlsm,.csv"></div>
@@ -504,16 +505,48 @@ PAGES.talabalar = async c => {
       <p class="muted">${t("Ro‘yxat yuklangach, talaba ro‘yxatdan o‘tishda o‘z Talaba ID’sini kiritadi: ismi va guruhi avtomatik qo‘yiladi, ro‘yxatda yo‘q ID qabul qilinmaydi.")}</p></div></div>
     <div class="card mt"><div class="row" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">${t("Talabalar")}</h3><span class="spacer"></span>
       <select id="rsg" aria-label="${t("Guruh")}"><option value="">${t("Barcha guruhlar")}</option>${d.groups.map(x => `<option ${x.name === g ? "selected" : ""} value="${esc(x.name)}">${esc(x.name)} (${x.n})</option>`).join("")}</select>
+      <select id="rss"><option value="">${t("Hammasi")}</option><option value="blocked" ${st === "blocked" ? "selected" : ""}>${t("Faolligi cheklangan")} (${d.blocked})</option></select>
       <input id="rsq" placeholder="${t("F.I.Sh. bo‘yicha qidirish")}" value="${esc(q)}" style="max-width:220px"></div>
-      <div class="tbl-wrap mt"><table class="t"><tr><th>№</th><th>${t("F.I.Sh.")}</th><th>${t("Fakultet")}</th><th>${t("Mutaxassislik")}</th><th class="num">${t("Kurs")}</th><th>${t("Guruh")}</th><th>${t("Ta’lim shakli")}</th><th>${t("Ta’lim tili")}</th><th>${t("Platformada")}</th></tr>
-      ${d.rows.map((r, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(r.full_name)}</b></td><td>${esc(r.faculty || "")}</td><td>${esc(r.direction || "")}</td><td class="num">${r.course ?? ""}</td><td>${esc(r.grp || "")}</td><td>${esc(r.edu_form || "")}</td><td>${esc(r.edu_lang || "")}</td><td>${r.registered ? "✓" : ""}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">${t("Topilmadi")}</td></tr>`}</table></div>
+      <div class="row mt" style="flex-wrap:wrap;gap:8px"><span class="muted" id="rsn">${t("Tanlangan: {0}", 0)}</span><span class="spacer"></span>
+        <button class="btn ghost small" id="rsbk">⛔ ${t("Faollikni cheklash")}</button><button class="btn ghost small" id="rsub">✓ ${t("Cheklovni olish")}</button>
+        <button class="btn ghost small" id="rsdl" style="color:var(--crit)">🗑 ${t("O‘chirish")}</button>${d.removed ? `<a href="#" id="rsrm" class="btn ghost small">${t("O‘chirilganlar")}: ${d.removed}</a>` : ""}</div>
+      <div class="tbl-wrap mt"><table class="t"><tr><th><input type="checkbox" id="rsa" aria-label="${t("Hammasi")}"></th><th>№</th><th>${t("F.I.Sh.")}</th><th>${t("Fakultet")}</th><th>${t("Mutaxassislik")}</th><th class="num">${t("Kurs")}</th><th>${t("Guruh")}</th><th>${t("Ta’lim shakli")}</th><th>${t("Ta’lim tili")}</th><th>${t("Platformada")}</th><th></th></tr>
+      ${d.rows.map((r, i) => `<tr class="${r.blocked ? "is-blocked" : ""}"><td><input type="checkbox" class="rcb" value="${r.sid}"></td><td class="num">${i + 1}</td><td><b>${esc(r.full_name)}</b></td><td>${esc(r.faculty || "")}</td><td>${esc(r.direction || "")}</td><td class="num">${r.course ?? ""}</td><td>${esc(r.grp || "")}</td><td>${esc(r.edu_form || "")}</td><td>${esc(r.edu_lang || "")}</td><td>${r.blocked ? `<span class="chip bad" title="${esc(r.block_reason || "")}">⛔ ${t("Cheklangan")}</span><div class="muted" style="font-size:12px">${esc(r.block_reason || "")}</div>` : r.registered ? "✓ " + `<span class="muted">${esc(r.login || "")}</span>` : ""}</td>
+        <td style="white-space:nowrap"><button class="btn ghost small" data-re="${i}" title="${t("Tahrirlash")}">✏️</button> ${r.blocked ? `<button class="btn ghost small" data-ra="unblock" data-id="${r.sid}" title="${t("Cheklovni olish")}">✓</button>` : `<button class="btn ghost small" data-ra="block" data-id="${r.sid}" title="${t("Faollikni cheklash")}">⛔</button>`} <button class="btn ghost small" data-ra="delete" data-id="${r.sid}" title="${t("O‘chirish")}">🗑</button></td></tr>`).join("") || `<tr><td colspan="11" class="muted">${t("Topilmadi")}</td></tr>`}</table></div>
       ${d.rows.length >= 300 ? `<p class="muted">${t("Birinchi 300 ta ko‘rsatildi – guruh yoki ism bo‘yicha saralang.")}</p>` : ""}</div>`;
-  const go = () => { location.hash = `#/talabalar?g=${encodeURIComponent($("#rsg").value)}&q=${encodeURIComponent($("#rsq").value.trim())}`; };
-  $("#rsg").onchange = go; $("#rsq").onchange = go;
+  const go = () => { location.hash = `#/talabalar?g=${encodeURIComponent($("#rsg").value)}&q=${encodeURIComponent($("#rsq").value.trim())}&s=${$("#rss").value}`; };
+  $("#rsg").onchange = go; $("#rsq").onchange = go; $("#rss").onchange = go;
+  const sel = () => [...c.querySelectorAll(".rcb:checked")].map(x => +x.value);
+  const cnt = () => { $("#rsn").textContent = t("Tanlangan: {0}", sel().length); };
+  c.querySelectorAll(".rcb").forEach(x => x.onchange = cnt);
+  $("#rsa").onchange = e => { c.querySelectorAll(".rcb").forEach(x => x.checked = e.target.checked); cnt(); };
+  $("#rsbk").onclick = () => peopleAct("/api/roster/action", sel(), "block", again);
+  $("#rsub").onclick = () => peopleAct("/api/roster/action", sel(), "unblock", again);
+  $("#rsdl").onclick = () => peopleAct("/api/roster/action", sel(), "delete", again);
+  if ($("#rsrm")) $("#rsrm").onclick = e => { e.preventDefault(); removedList("talaba", again); };
+  c.querySelectorAll("[data-ra]").forEach(b => b.onclick = () => peopleAct("/api/roster/action", [+b.dataset.id], b.dataset.ra, again));
+  c.querySelectorAll("[data-re]").forEach(b => b.onclick = () => {
+    const r = d.rows[+b.dataset.re];
+    modal(`<h3>✏️ ${t("Talabani tahrirlash")}</h3>
+      <div class="field"><label for="ren">${t("F.I.Sh.")}</label><input id="ren" maxlength="200" value="${esc(r.full_name)}"></div>
+      <div class="grid g2" style="gap:10px"><div class="field"><label for="reg">${t("Guruh")}</label><input id="reg" list="regl" maxlength="120" value="${esc(r.grp || "")}"><datalist id="regl">${(d.all_groups || []).map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+      <div class="field"><label for="rec">${t("Kurs")}</label><select id="rec"><option value="">—</option>${[1, 2, 3, 4, 5, 6].map(n => `<option ${n === r.course ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+      <div class="field"><label for="ref">${t("Ta’lim shakli")}</label><input id="ref" maxlength="60" value="${esc(r.edu_form || "")}"></div>
+      <div class="field"><label for="rel">${t("Ta’lim tili")}</label><input id="rel" maxlength="60" value="${esc(r.edu_lang || "")}"></div>
+      <div class="field"><label for="rex">${t("Jinsi")}</label><select id="rex"><option value="">—</option><option value="erkak" ${r.gender === "erkak" ? "selected" : ""}>${t("Erkak")}</option><option value="ayol" ${r.gender === "ayol" ? "selected" : ""}>${t("Ayol")}</option></select></div></div>
+      <p class="muted">${t("O‘zgarish talabaning hisobiga ham yoziladi. Keyingi HEMIS yuklashda F.I.Sh. va kurs HEMIS’dagi qiymat bilan yangilanadi.")}</p>
+      <div class="err" id="ree"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="res">${t("Saqlash")}</button></div>`, bg => {
+      bg.querySelector("#res").onclick = async () => {
+        const v = id => bg.querySelector(id).value.trim();
+        try { await api(`/api/roster/${r.sid}`, { method: "PATCH", body: { full_name: v("#ren"), group: v("#reg"), course: v("#rec") ? +v("#rec") : null, edu_form: v("#ref"), edu_lang: v("#rel"), gender: v("#rex") } });
+          bg.remove(); toast(t("Saqlandi")); again(); } catch (e) { bg.querySelector("#ree").textContent = e.message; }
+      };
+    });
+  });
   $("#rsu").onclick = async () => {
     const f = $("#rsf").files[0]; if (!f) { $("#rse").textContent = t("Faylni tanlang"); return; }
     const fd = new FormData(); fd.append("file", f); $("#rsu").disabled = true; $("#rse").textContent = ""; $("#rsr").innerHTML = `<p class="muted">${t("Yuklanmoqda…")}</p>`;
-    try { const r = await api("/api/roster/import?only=" + encodeURIComponent($("#rso").value.trim()), { method: "POST", body: fd }); toast(t("Ro‘yxat saqlandi: {0} ta yangi, {1} ta yangilandi", r.added, r.updated) + (r.filtered ? " · " + t("{0} ta boshqa hudud talabasi olinmadi", r.filtered) : "")); PAGES.talabalar(c); }
+    try { const r = await api("/api/roster/import?only=" + encodeURIComponent($("#rso").value.trim()), { method: "POST", body: fd }); toast(t("Ro‘yxat saqlandi: {0} ta yangi, {1} ta yangilandi", r.added, r.updated) + (r.filtered ? " · " + t("{0} ta boshqa hudud talabasi olinmadi", r.filtered) : "") + (r.removed ? " · " + t("{0} ta o‘chirilgan talaba olinmadi", r.removed) : "")); PAGES.talabalar(c); }
     catch (e) { $("#rse").textContent = e.message; $("#rsr").innerHTML = ""; $("#rsu").disabled = false; }
   };
   const gs = async body => {

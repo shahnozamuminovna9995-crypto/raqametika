@@ -70,6 +70,36 @@ function confirmBox(title, text, okLabel, onOk, danger = true) {
     bg.querySelector("#cbok").onclick = async () => { try { await onOk(); bg.remove(); } catch (e) { bg.querySelector("#cbe").textContent = e.message; } };
   });
 }
+/* bloklash / o‘chirish: sabab so‘raladi, o‘chirishda qaytarib bo‘lmasligi aytiladi */
+function peopleAct(url, ids, action, after, kind = "talaba") {
+  if (!ids.length) { toast(t("Hech kim tanlanmagan"), "bad"); return; }
+  if (action === "unblock") { api(url, { method: "POST", body: { ids, action } }).then(r => { toast(t("Cheklov olindi: {0} ta", r.done)); after(); }).catch(e => toast(e.message, "bad")); return; }
+  const del = action === "delete";
+  const title = del ? t("Tizimdan o‘chirish ({0} ta)", ids.length) : kind === "xodim" ? t("Bloklash ({0} ta)", ids.length) : t("Faollikni cheklash ({0} ta)", ids.length);
+  const note = del ? (kind === "xodim" ? t("Xodimning hisobi va ro‘yxatdagi yozuvi o‘chiriladi. U qayta ro‘yxatdan o‘ta olmaydi va keyingi HEMIS yuklashda ham olinmaydi. Kerak bo‘lsa, «O‘chirilganlar» ro‘yxatidan qaytarish mumkin, lekin hisobi qayta tiklanmaydi.")
+      : t("Talabaning hisobi, test natijalari va ro‘yxatdagi yozuvi o‘chiriladi. Bu amalni ortga qaytarib bo‘lmaydi. Anonim tahliliy ma’lumotlar saqlanadi. Vaqtincha to‘xtatish uchun «Faollikni cheklash»dan foydalaning."))
+    : t("Hisobga kirish yopiladi, ochiq seanslar tugatiladi. Ma’lumotlari saqlanadi va istalgan vaqtda cheklovni olish mumkin.");
+  modal(`<h3>${esc(title)}</h3><p class="${del ? "explain crit" : "muted"}">${esc(note)}</p>
+    <div class="field"><label for="par">${t("Sabab")}</label><input id="par" maxlength="300" value="${kind === "xodim" ? esc(t("HEMIS’da faol emas (ishdan ketgan)")) : ""}" placeholder="${t("Masalan: akademik ta’tilda, chetlatilgan")}"></div>
+    <div class="err" id="pae"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button>
+    <button class="btn ${del ? "danger" : ""}" id="pao">${del ? t("O‘chirish") : kind === "xodim" ? t("Bloklash") : t("Cheklash")}</button></div>`, bg => {
+    bg.querySelector("#pao").onclick = async () => {
+      bg.querySelector("#pao").disabled = true;
+      try { const r = await api(url, { method: "POST", body: { ids, action, reason: bg.querySelector("#par").value.trim() } }); bg.remove();
+        toast(del ? t("{0} ta o‘chirildi", r.done) : t("{0} ta cheklandi, {1} ta hisob yopildi", r.done, r.accounts)); after(); }
+      catch (e) { bg.querySelector("#pae").textContent = e.message; bg.querySelector("#pao").disabled = false; }
+    };
+  });
+}
+async function removedList(kind, after) {
+  const rows = await api("/api/removed?kind=" + kind);
+  modal(`<h3>${t("O‘chirilganlar")} (${rows.length})</h3><p class="muted">${t("Bu shaxslar qayta ro‘yxatdan o‘ta olmaydi va HEMIS faylidan olinmaydi. «Qaytarish» bossangiz, keyingi yuklashda yana ro‘yxatga olinadi.")}</p>
+    <div class="tbl-wrap" style="max-height:60vh"><table class="t"><tr><th>${t("F.I.Sh.")}</th><th>${t("Ma’lumot")}</th><th>${t("Sabab")}</th><th>${t("Kim, qachon")}</th><th></th></tr>
+    ${rows.map(r => `<tr><td><b>${esc(r.full_name || "")}</b></td><td>${esc(r.info || "")}</td><td>${esc(r.reason || "")}</td><td class="muted">${esc(r.by_name || "")}<br>${fdate(r.at)}</td><td><button class="btn ghost small" data-rr="${r.id}">${t("Qaytarish")}</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">${t("Hech kim yo‘q")}</td></tr>`}</table></div>
+    <div class="row mt"><span class="spacer"></span><button class="btn ghost" data-close>${t("Yopish")}</button></div>`, bg => {
+    bg.querySelectorAll("[data-rr]").forEach(b => b.onclick = async () => { try { await api(`/api/removed/${b.dataset.rr}/restore`, { method: "POST", body: {} }); toast(t("Qaytarildi")); bg.remove(); after(); } catch (e) { toast(e.message, "bad"); } });
+  });
+}
 async function download(path, fname) {
   try {
     const b = await api(path + (path.includes("?") ? "&" : "?") + "lang=" + LANG + "&base=" + encodeURIComponent(location.origin + location.pathname));

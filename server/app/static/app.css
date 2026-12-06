@@ -525,3 +525,6 @@ table.t td.num,table.t th.num{white-space:nowrap}
 .vp-sum th{width:40%;text-align:left}
 [data-theme=dark] .verify-page{background:#0b0f19}
 .vp-brand .logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;font-weight:800}
+.chip.bad{background:#fee2e2;color:#991b1b;border-color:#fecaca;white-space:nowrap}
+:root[data-theme="dark"] .chip.bad{background:#450a0a;color:#fecaca;border-color:#7f1d1d}
+tr.is-blocked td{opacity:.75}

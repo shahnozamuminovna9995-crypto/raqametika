@@ -559,8 +559,11 @@ PAGES.jadval = async c => {
 
 /* ------------------------------------------------------------ xodimlar ro‘yxati (rahbariyat, admin) */
 PAGES.xodimlar = async c => {
-  const k = svParam("k") || "", p = svParam("p") || "", q = svParam("q") || "";
-  const d = await api(`/api/staff?kafedra=${encodeURIComponent(k)}&position=${encodeURIComponent(p)}&q=${encodeURIComponent(q)}`);
+  const k = svParam("k") || "", p = svParam("p") || "", q = svParam("q") || "", st = svParam("s") || "";
+  const adm = ST.me.role === "admin";
+  const [d, cl] = await Promise.all([api(`/api/staff?kafedra=${encodeURIComponent(k)}&position=${encodeURIComponent(p)}&q=${encodeURIComponent(q)}&status=${st}`),
+    adm ? api("/api/staff/cleanup").catch(() => null) : null]);
+  const again = () => PAGES.xodimlar(c);
   c.innerHTML = `<div class="grid g23"><div class="card"><h3>${t("HEMIS’dan yuklash")}</h3>
       <p class="sub">${t("HEMIS → Xodimlar → Excel faylini yuklang (o‘qituvchilar va boshqa xodimlar alohida fayl bo‘lsa, ikkalasini ham yuklang). Faqat F.I.Sh., fakultet, kafedra/bo‘lim, lavozim, ilmiy daraja va unvon, mehnat shakli, stavka olinadi. Pasport, JSHSHIR, tug‘ilgan sana, telefon, e-pochta va manzil saqlanmaydi (T3). Xodim ID psevdonimga aylantiriladi.")}</p>
       <div class="field"><label for="xf">${t("Fayl")}</label><input type="file" id="xf" accept=".xlsx,.xlsm,.csv"></div><div class="err" id="xe"></div><button class="btn" id="xu">${t("Yuklash")}</button>
@@ -568,19 +571,46 @@ PAGES.xodimlar = async c => {
     <div class="card"><h3>${t("Umumiy")}</h3><div class="grid g3" style="gap:10px">${kpi(t("Xodimlar"), d.total, d.updated ? t("yangilangan: {0}", fdate(d.updated)) : t("ro‘yxat yuklanmagan"))}${kpi(t("Professor-o‘qituvchilar"), d.teachers)}${kpi(t("Platformada"), d.registered, t("ro‘yxatdan o‘tganlar"))}</div>
       <div class="grid g2 mt" style="gap:10px"><div><h4>${t("Lavozimlar")}</h4>${svBars(d.positions.map(x => x.name || "—"), d.positions.map(x => x.n), d.positions.map(x => d.total ? 100 * x.n / d.total : 0))}</div>
       <div><h4>${t("Ilmiy daraja (o‘qituvchilar)")}</h4>${svBars(d.degrees.map(x => x.name), d.degrees.map(x => x.n), d.degrees.map(x => d.teachers ? 100 * x.n / d.teachers : 0))}</div></div></div></div>
+    ${adm && cl ? `<div class="card mt" id="xcl"><h3>🧹 ${t("Keraksiz xodimlarni tozalash (super admin)")}</h3>
+      <p class="sub">${t("HEMIS’da ishdan ketgan xodimda faqat «Foydalanuvchi» roli qoladi yoki hech qanday rol bo‘lmaydi. HEMIS’dan xodimlar rollari ko‘rsatilgan ro‘yxatni (ustunlar: Xodim ID yoki F.I.Sh. va «Rollar») Excel qilib yuklang – dastur shunday xodimlarni topadi. Keyin ularni bloklang yoki tizimdan o‘chiring.")}</p>
+      <div class="row" style="flex-wrap:wrap;gap:8px;align-items:flex-end"><div class="field" style="margin:0"><label for="xrf">${t("Rollar fayli")}</label><input type="file" id="xrf" accept=".xlsx,.xlsm,.csv"></div>
+        <label class="row" style="gap:6px"><input type="checkbox" id="xra"> ${t("Faylda umuman yo‘q xodimlarni ham «rolsiz» deb hisoblash")}</label>
+        <button class="btn" id="xru">${t("Rollarni yuklash")}</button></div><div class="err" id="xre"></div>
+      <p class="muted">${t("Rollari ma’lum xodimlar: {0} / {1}", cl.known_roles, cl.total)}${d.removed ? ` · <a href="#" id="xrm">${t("O‘chirilganlar")}: ${d.removed}</a>` : ""}</p>
+      ${cl.rows.length ? `<div class="explain warn">${t("{0} ta keraksiz xodim topildi", cl.rows.length)}</div>
+      <div class="tbl-wrap mt" style="max-height:420px"><table class="t"><tr><th><input type="checkbox" id="xca" checked aria-label="${t("Hammasi")}"></th><th>${t("F.I.Sh.")}</th><th>${t("Kafedra / bo‘lim")}</th><th>${t("Lavozim")}</th><th>${t("HEMIS rollari")}</th><th>${t("Sabab")}</th><th>${t("Hisobi")}</th></tr>
+      ${cl.rows.map(r => `<tr><td><input type="checkbox" class="xcb" value="${r.id}" checked></td><td><b>${esc(r.full_name)}</b></td><td>${esc(r.kafedra || "")}</td><td>${esc(r.position || "")}</td><td>${esc(r.roles || "—")}</td><td>${esc(t(r.reason))}</td><td>${r.accounts ? "✓" : ""}</td></tr>`).join("")}</table></div>
+      <div class="row mt" style="gap:8px"><span class="spacer"></span><button class="btn" id="xcbk">⛔ ${t("Tanlanganlarni bloklash")}</button><button class="btn danger" id="xcdl">🗑 ${t("Tanlanganlarni tizimdan o‘chirish")}</button></div>`
+      : cl.known_roles ? `<p class="explain good">✓ ${t("Keraksiz xodim topilmadi")}</p>` : ""}</div>` : ""}
     <div class="card mt"><h3>${t("Kafedra va bo‘limlar")}</h3><div class="tbl-wrap"><table class="t"><tr><th>${t("Fakultet")}</th><th>${t("Kafedra / bo‘lim")}</th><th class="num">${t("Xodimlar")}</th><th class="num">${t("Platformada")}</th></tr>
       ${d.kafedras.map(x => `<tr><td>${esc(x.faculty)}</td><td><a href="#/xodimlar?k=${encodeURIComponent(x.name || "")}">${esc(x.name || "—")}</a></td><td class="num">${x.n}</td><td class="num">${x.registered}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">${t("Ro‘yxat yuklanmagan")}</td></tr>`}</table></div></div>
     <div class="card mt"><div class="row" style="gap:8px"><h3 style="margin:0">${t("Xodimlar")}</h3><span class="spacer"></span>
       <select id="xk"><option value="">${t("Barcha kafedra va bo‘limlar")}</option>${d.kafedras.map(x => `<option ${x.name === k ? "selected" : ""}>${esc(x.name || "")}</option>`).join("")}</select>
       <select id="xp"><option value="">${t("Barcha lavozimlar")}</option>${d.positions.map(x => `<option ${x.name === p ? "selected" : ""}>${esc(x.name || "")}</option>`).join("")}</select>
+      <select id="xs"><option value="">${t("Hammasi")}</option><option value="active" ${st === "active" ? "selected" : ""}>${t("Faol")}</option><option value="blocked" ${st === "blocked" ? "selected" : ""}>${t("Bloklangan")} (${d.blocked})</option></select>
       <input id="xq" value="${esc(q)}" placeholder="${t("F.I.Sh. bo‘yicha qidirish")}" style="max-width:200px"></div>
-      <div class="tbl-wrap mt"><table class="t"><tr><th>№</th><th>${t("F.I.Sh.")}</th><th>${t("Fakultet")}</th><th>${t("Kafedra / bo‘lim")}</th><th>${t("Lavozim")}</th><th>${t("Ilmiy daraja")}</th><th>${t("Mehnat shakli")}</th><th>${t("Stavka")}</th><th>${t("Platformada")}</th></tr>
-      ${d.rows.map((r, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(r.full_name)}</b></td><td>${esc(r.faculty || "")}</td><td>${esc(r.kafedra || "")}</td><td>${esc(r.positions || r.position || "")}</td><td>${esc([r.degree, r.title].filter(Boolean).join(", "))}</td><td>${esc(r.work_form || "")}</td><td>${esc(r.rate || "")}</td><td>${r.registered ? "✓" : ""}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">${t("Topilmadi")}</td></tr>`}</table></div></div>`;
-  const go = () => { location.hash = `#/xodimlar?k=${encodeURIComponent($("#xk").value)}&p=${encodeURIComponent($("#xp").value)}&q=${encodeURIComponent($("#xq").value.trim())}`; };
-  $("#xk").onchange = go; $("#xp").onchange = go; $("#xq").onchange = go;
+      <div class="tbl-wrap mt"><table class="t"><tr><th>№</th><th>${t("F.I.Sh.")}</th><th>${t("Fakultet")}</th><th>${t("Kafedra / bo‘lim")}</th><th>${t("Lavozim")}</th><th>${t("Ilmiy daraja")}</th><th>${t("Mehnat shakli")}</th><th>${t("Stavka")}</th><th>${t("Platformada")}</th>${adm ? `<th>${t("HEMIS rollari")}</th><th></th>` : ""}</tr>
+      ${d.rows.map((r, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(r.full_name)}</b></td><td>${esc(r.faculty || "")}</td><td>${esc(r.kafedra || "")}</td><td>${esc(r.positions || r.position || "")}</td><td>${esc([r.degree, r.title].filter(Boolean).join(", "))}</td><td>${esc(r.work_form || "")}</td><td>${esc(r.rate || "")}</td><td>${r.blocked ? `<span class="chip bad" title="${esc(r.block_reason || "")}">⛔ ${t("Bloklangan")}</span>` : r.registered ? "✓" : ""}</td>${adm ? `<td>${esc(r.hemis_roles ?? "")}</td><td style="white-space:nowrap">${r.blocked ? `<button class="btn ghost small" data-xa="unblock" data-id="${r.id}" title="${t("Blokdan chiqarish")}">✓</button>` : `<button class="btn ghost small" data-xa="block" data-id="${r.id}" title="${t("Bloklash")}">⛔</button>`} <button class="btn ghost small" data-xa="delete" data-id="${r.id}" title="${t("Tizimdan o‘chirish")}">🗑</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="11" class="muted">${t("Topilmadi")}</td></tr>`}</table></div></div>`;
+  const go = () => { location.hash = `#/xodimlar?k=${encodeURIComponent($("#xk").value)}&p=${encodeURIComponent($("#xp").value)}&q=${encodeURIComponent($("#xq").value.trim())}&s=${$("#xs").value}`; };
+  $("#xk").onchange = go; $("#xp").onchange = go; $("#xq").onchange = go; $("#xs").onchange = go;
+  c.querySelectorAll("[data-xa]").forEach(b => b.onclick = () => peopleAct("/api/staff/action", [+b.dataset.id], b.dataset.xa, again, "xodim"));
+  if (adm) {
+    const sel = () => [...c.querySelectorAll(".xcb:checked")].map(x => +x.value);
+    if ($("#xca")) $("#xca").onchange = e => c.querySelectorAll(".xcb").forEach(x => x.checked = e.target.checked);
+    if ($("#xcbk")) $("#xcbk").onclick = () => peopleAct("/api/staff/action", sel(), "block", again, "xodim");
+    if ($("#xcdl")) $("#xcdl").onclick = () => peopleAct("/api/staff/action", sel(), "delete", again, "xodim");
+    if ($("#xrm")) $("#xrm").onclick = e => { e.preventDefault(); removedList("xodim", again); };
+    if ($("#xru")) $("#xru").onclick = async () => {
+      const f = $("#xrf").files[0]; if (!f) { $("#xre").textContent = t("Faylni tanlang"); return; }
+      const fd = new FormData(); fd.append("file", f); $("#xru").disabled = true;
+      try { const r = await api("/api/staff/roles-import?absent=" + ($("#xra").checked ? 1 : 0), { method: "POST", body: fd });
+        toast(t("Rollar yuklandi: {0} ta xodim mos keldi, {1} ta keraksiz topildi", r.matched, r.unneeded)); again(); }
+      catch (e) { $("#xre").textContent = e.message; $("#xru").disabled = false; }
+    };
+  }
   $("#xu").onclick = async () => {
     const f = $("#xf").files[0]; if (!f) { $("#xe").textContent = t("Faylni tanlang"); return; }
     const fd = new FormData(); fd.append("file", f); $("#xu").disabled = true;
-    try { const r = await api("/api/staff/import", { method: "POST", body: fd }); toast(t("Xodimlar saqlandi: {0} ta yangi, {1} ta yangilandi", r.added, r.updated)); PAGES.xodimlar(c); } catch (e) { $("#xe").textContent = e.message; $("#xu").disabled = false; }
+    try { const r = await api("/api/staff/import", { method: "POST", body: fd }); toast(t("Xodimlar saqlandi: {0} ta yangi, {1} ta yangilandi", r.added, r.updated) + (r.removed ? " · " + t("{0} ta o‘chirilgan xodim olinmadi", r.removed) : "") + (r.unneeded ? " · " + t("{0} ta keraksiz xodim topildi", r.unneeded) : "")); PAGES.xodimlar(c); } catch (e) { $("#xe").textContent = e.message; $("#xu").disabled = false; }
   };
 };
