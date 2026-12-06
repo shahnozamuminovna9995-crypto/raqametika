@@ -2625,6 +2625,7 @@ def _survey_row(con, s, aud_n=None):
     if aud_n is not None:
         d["audience"] = aud_n
     d["is_open"] = _survey_open(s)
+    d["diss"] = bool(con.execute("""SELECT 1 FROM survey_questions WHERE survey_id=? AND extra LIKE '%"block": "C"%' LIMIT 1""", (s["id"],)).fetchone())
     return d
 
 
@@ -2644,7 +2645,9 @@ def surveys_meta(u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
             "faculties": [dict(r) for r in con.execute("SELECT id, name FROM faculties ORDER BY name")] if mine is None else [],
             "kafedras": [r["kafedra"] for r in con.execute("SELECT DISTINCT kafedra FROM users WHERE kafedra IS NOT NULL AND kafedra<>'' UNION SELECT DISTINCT kafedra FROM staff WHERE kafedra IS NOT NULL ORDER BY 1")] if mine is None else [],
             "positions": [r["p"] for r in con.execute("SELECT DISTINCT position p FROM users WHERE position IS NOT NULL UNION SELECT DISTINCT position FROM staff WHERE position IS NOT NULL ORDER BY 1")] if mine is None else [],
-            "templates": [{"key": k, "title": v["title"], "description": v["description"], "questions": len(v["questions"])} for k, v in SV.TEMPLATES.items()],
+            "templates": sorted([{"key": k, "title": v["title"], "description": v["description"], "goal": v.get("goal") or "",
+                                  "anonymous": bool(v.get("anonymous")), "diss": k.startswith("diss_"), "questions": len(v["questions"])}
+                                 for k, v in SV.TEMPLATES.items()], key=lambda x: not x["diss"]),
             "teacher": u["role"] == "oqituvchi"}
 
 
@@ -2673,6 +2676,8 @@ def survey_create(b: SurveyIn, request: Request, u=Depends(role(*SURVEY_EDITORS)
     if tpl:
         for i, q in enumerate(tpl["questions"]):
             _add_q(con, sid, SV.clean_question(q), i)
+        con.execute("UPDATE surveys SET goal=COALESCE(goal,?), description=COALESCE(description,?), anonymous=MAX(anonymous,?) WHERE id=?",
+                    (tpl.get("goal"), tpl.get("description"), int(bool(tpl.get("anonymous"))), sid))
     con.commit()
     SEC.audit(con, u, "sorovnoma_yaratildi", {"id": sid, "shablon": b.template}, ip(request))
     return {"id": sid}
@@ -3161,6 +3166,21 @@ def _survey_report(con, s):
     rp = SH.build(sd, qs, rs, len(aud), len(done & {x[0]["id"] for x in aud}) if aud else len(rs), mn)
     rp["questions"], rp["responses"] = qs, rs
     return rp
+
+
+@app.get("/api/diss/summary", tags=["So‘rovnomalar"])
+def diss_summary(u=Depends(role(*SURVEY_EDITORS)), con=Depends(get_con)):
+    """Dissertatsiya so‘rovnomalari: har biri bo‘yicha n, REI₀, tamoyillar K_i (II bob uchun umumiy ko‘rinish)."""
+    out = []
+    for s in con.execute("SELECT * FROM surveys WHERE deleted_at IS NULL ORDER BY id DESC"):
+        if not _survey_visible(u, s) or not _survey_row(con, s)["diss"]:
+            continue
+        d = _survey_report(con, s).get("diss") or {}
+        out.append({"id": s["id"], "title": s["title"], "status": s["status"], "created_at": _local(s["created_at"]), "n": d.get("n", 0),
+                    "rei0": d.get("rei0"), "level": d.get("rei0_level"), "principles": d.get("principles", []),
+                    "kind": "talaba" if any(p.get("B") is not None for p in d.get("principles", [])) else "oqituvchi",
+                    "alpha": {x["scale"][:1]: x["alpha"] for x in d.get("reliability", []) if x["scale"][:1] in "CDE"}})
+    return {"surveys": out, "templates": [{"key": k, "title": v["title"], "questions": len(v["questions"])} for k, v in SV.TEMPLATES_DISS.items()]}
 
 
 @app.get("/api/surveys/{sid}/report", tags=["So‘rovnomalar"])

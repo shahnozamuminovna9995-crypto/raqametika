@@ -248,20 +248,23 @@ const MENUS = () => {
   const RS = [["tajriba", "⚗", t("Tajriba-sinov")], ["xolislik", "⚖", t("Xolislik auditi")], ["sifat", "✓", t("Sifat va ishonchlilik")],
     ["jarayon", "⇢", t("Algoritm va T1–T8")], ["metodika", "∑", t("Metodika va arxitektura")], ["sus", "☆", t("Platformani baholash (SUS)")]];
   const EDU = [["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["sorovnoma", "☑", t("So‘rovnomalar")], ["jadval", "▤", t("Dars jadvali")]];
+  const TQ = ["tadqiqot", "🎓", t("Dissertatsiya tadqiqoti")];
   return {
-    talaba: [[t("Talaba"), [["kabinet", "⌂", t("Mening sahifam")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlarim")], ["sorovlar", "☑", t("So‘rovnomalar")], ["murojaat", "✉", t("Murojaatlarim")]]],
-      [t("Raqamli etika"), [["natija", "◎", t("Mening natijam")], ["diagnostika", "✎", t("Diagnostika")], ["tavsiyalar", "★", t("Tavsiyalar")], ["rozilik", "⛨", t("Rozilik va ma’lumotlarim")], ["sus", "☆", t("Platformani baholash (SUS)")]]]],
-    oqituvchi: [[t("O‘qituvchi"), [["bosh", "⌂", t("Bosh sahifa")], ["guruhlar", "▦", t("Guruhlarim")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["sorovnoma", "☑", t("So‘rovnomalar")],
-      ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")], ["murojaat", "✉", t("Murojaatlarim")]]],
-      [t("Raqamli etika"), [["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobot")], ["sus", "☆", t("Platformani baholash (SUS)")]]]],
-    rahbariyat: [[t("Rahbariyat"), [["bosh", "⌂", t("Bosh sahifa")], ["murojaat", "✉", t("Murojaatlar")]]],
-      [t("Ta’lim jarayoni"), EDU.concat([["tolovlar", "🧾", t("To‘lovlar (3-qaydnoma)")], ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")]])],
-      [t("Ro‘yxatlar"), [["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")]]],
-      [t("Raqamli etika tahlili"), [["panel", "▦", t("Umumiy panel")]].concat(AN)], [t("Ilmiy-tadqiqot"), RS]],
-    admin: [[t("Boshqaruv"), [["admin", "⌂", t("Holat")], ["foydalanuvchilar", "☺", t("Foydalanuvchilar")], ["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")],
-      ["guruhlar-a", "▤", t("Guruhlar")], ["davrlar", "◷", t("O‘lchov davrlari")], ["import", "⇪", t("Ma’lumot importi")], ["sozlamalar", "⚙", t("Sozlamalar va AHP")], ["statistika", "▥", t("Statistika")], ["jurnal", "≣", t("Harakatlar jurnali")]]],
+    talaba: [[t("Talaba"), [["kabinet", "⌂", t("Mening sahifam")]]],
+      [t("Raqamli etika"), [["diagnostika", "✎", t("Diagnostika")], ["natija", "◎", t("Mening natijam")], ["tavsiyalar", "★", t("Tavsiyalar")], ["sorovlar", "☑", t("So‘rovnomalar")], ["rozilik", "⛨", t("Rozilik va ma’lumotlarim")], ["sus", "☆", t("Platformani baholash (SUS)")]]],
+      [t("O‘quv jarayoni"), [["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlarim")], ["murojaat", "✉", t("Murojaatlarim")]]]],
+    oqituvchi: [[t("O‘qituvchi"), [["bosh", "⌂", t("Bosh sahifa")]]],
+      [t("Raqamli etika"), [TQ, ["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobot")], ["sorovnoma", "☑", t("So‘rovnomalar")], ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")], ["sus", "☆", t("Platformani baholash (SUS)")]]],
+      [t("O‘quv jarayoni"), [["guruhlar", "▦", t("Guruhlarim")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["murojaat", "✉", t("Murojaatlarim")]]]],
+    rahbariyat: [[t("Rahbariyat"), [["bosh", "⌂", t("Bosh sahifa")]]],
+      [t("Raqamli etika tahlili"), [TQ, ["panel", "▦", t("Umumiy panel")]].concat(AN)], [t("Ilmiy-tadqiqot"), RS],
+      [t("Ta’lim jarayoni"), EDU.concat([["murojaat", "✉", t("Murojaatlar")], ["tolovlar", "🧾", t("To‘lovlar (3-qaydnoma)")], ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")]])],
+      [t("Ro‘yxatlar"), [["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")]]]],
+    admin: [[t("Boshqaruv"), [["admin", "⌂", t("Holat")]]],
+      [t("Raqamli etika tahlili"), [TQ, ["panel", "▦", t("Umumiy panel")]].concat(AN)], [t("Ilmiy-tadqiqot"), RS.concat([["apikalit", "⚿", t("API kalitlari")]])],
       [t("Ta’lim jarayoni"), EDU.concat([["murojaat", "✉", t("Murojaatlar")]])],
-      [t("Raqamli etika tahlili"), [["panel", "▦", t("Umumiy panel")]].concat(AN)], [t("Ilmiy-tadqiqot"), RS.concat([["apikalit", "⚿", t("API kalitlari")]])]],
+      [t("Tizim"), [["foydalanuvchilar", "☺", t("Foydalanuvchilar")], ["talabalar", "☷", t("Talabalar ro‘yxati")], ["xodimlar", "☺", t("Xodimlar ro‘yxati")],
+        ["guruhlar-a", "▤", t("Guruhlar")], ["davrlar", "◷", t("O‘lchov davrlari")], ["import", "⇪", t("Ma’lumot importi")], ["sozlamalar", "⚙", t("Sozlamalar va AHP")], ["statistika", "▥", t("Statistika")], ["jurnal", "≣", t("Harakatlar jurnali")]]]],
   };
 };
 const COMMON = () => [["qollanma", "▶", t("Video qo‘llanma")]];

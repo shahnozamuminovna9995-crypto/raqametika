@@ -27,7 +27,7 @@ function homeChart(days, series) {
     <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("14 kunlik faollik")}">${g}</svg>`;
 }
 PAGES.admin = async c => {
-  const d = await api("/api/admin/home"), R = d.roles || {}, users = Object.values(R).reduce((a, b) => a + b, 0);
+  const [d, ds] = await Promise.all([api("/api/admin/home"), api("/api/diss/summary").catch(() => null)]), R = d.roles || {}, users = Object.values(R).reduce((a, b) => a + b, 0);
   const todayL = d.logins[d.logins.length - 1], todayA = d.attempts[d.attempts.length - 1];
   const att = [];
   if (d.appeals_new) att.push(["crit", "✉", t("{0} ta yangi murojaat javob kutmoqda", d.appeals_new), "#/murojaat", t("Javob berish")]);
@@ -51,6 +51,7 @@ PAGES.admin = async c => {
      <div class="hh-stats">
        <div><b>${todayL}</b><span>${t("bugun kirishlar")}</span></div><div><b>${todayA}</b><span>${t("bugun test urinishlari")}</span></div>
        <div><b>${d.appeals_new}</b><span>${t("yangi murojaat")}</span></div></div></section>
+    ${typeof homeEthics === "function" ? homeEthics(ds, true) : ""}
    <div class="grid g32 mt" style="align-items:start">
      <div class="card"><h3>⚡ ${t("Diqqat talab qiladi")}</h3>${att.length ? `<div class="att-list">${att.map(([k, ic, tx, href, btn]) => `<a class="att k-${k}" href="${href}"><span class="att-ic">${ic}</span><span class="att-tx">${tx}</span><span class="att-go">${btn} →</span></a>`).join("")}</div>`
        : `<div class="okbox">✓ ${t("Hammasi joyida: kutilayotgan ish yo‘q.")}</div>`}</div>

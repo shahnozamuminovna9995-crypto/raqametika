@@ -110,6 +110,14 @@ def clean_question(q: dict) -> dict:
                     extra[k] = float(ex[k])
             except (TypeError, ValueError):
                 pass
+    if ex.get("principle") in ("I1", "I2", "I3", "I4", "I5"):  # dissertatsiya instrumenti: tamoyil, blok, omil, teskari savol
+        extra["principle"] = ex["principle"]
+    if str(ex.get("block") or "") in ("A", "B", "C", "D", "E", "F"):
+        extra["block"] = ex["block"]
+    if ex.get("factor") in ("shaxsiy", "pedagogik", "institutsional", "texnologik", "ijtimoiy", "meyoriy"):
+        extra["factor"] = ex["factor"]
+    if ex.get("reverse") and t in ("scale", "rating"):
+        extra["reverse"] = 1
     if t in ("single", "multi", "vote", "quiz") and len(opts) < 2:
         raise ValueError(f"«{text[:40]}»: kamida 2 ta variant kerak")
     if t in ("scale", "matrix"):
@@ -375,6 +383,143 @@ TEMPLATES = {
         ]},
 }
 
+# ------------------------------------------------------------------ dissertatsiya instrumenti (2.3-paragraf, 1-ilova)
+FREQ5 = ["Hech qachon", "Kamdan-kam", "Ba’zan", "Tez-tez", "Doimo"]
+PRINCIPLES = {"I1": "Maxfiylik va ma’lumotlar himoyasi", "I2": "Akademik halollik", "I3": "Sun’iy intellektdan mas’uliyatli foydalanish",
+              "I4": "Raqamli muloqot madaniyati", "I5": "Raqamli farovonlik"}
+BLOCKS = {"A": "A. Ijtimoiy-demografik", "B": "B. Bilim", "C": "C. Xulq-atvor", "D": "D. Munosabat", "E": "E. Omillar", "F": "F. Ochiq savollar"}
+FACTORS = {"shaxsiy": "Shaxsiy", "pedagogik": "Pedagogik", "institutsional": "Institutsional", "texnologik": "Texnologik",
+           "ijtimoiy": "Ijtimoiy-madaniy", "meyoriy": "Me’yoriy-huquqiy"}
+
+
+def _d(text, opts, block="A", req=1):
+    return {"text": text, "type": "single", "options": opts, "required": req, "swot": None, "section": BLOCKS[block], "extra": {"block": block}}
+
+
+def _b(text, opts, correct, p):
+    return {"text": text, "type": "quiz", "options": opts, "required": 1, "swot": None, "section": f"{BLOCKS['B']} · {p}",
+            "extra": {"block": "B", "principle": p, "correct": correct}}
+
+
+def _c(text, p, reverse=False):
+    return {"text": text, "type": "scale", "options": FREQ5, "required": 1, "swot": None, "section": f"{BLOCKS['C']} · {p}",
+            "extra": {"block": "C", "principle": p, **({"reverse": 1} if reverse else {})}}
+
+
+def _m(text, p, block="D"):
+    return {"text": text, "type": "scale", "options": SCALE5, "required": 1, "swot": None, "section": f"{BLOCKS[block]} · {p}",
+            "extra": {"block": block, "principle": p}}
+
+
+def _f(text, factor, block="E"):
+    return {"text": text, "type": "scale", "options": SCALE5, "required": 1, "swot": "tashqi", "section": f"{BLOCKS[block]} · {FACTORS[factor]}",
+            "extra": {"block": block, "factor": factor}}
+
+
+def _o(text):
+    return {"text": text, "type": "text", "options": [], "required": 0, "swot": None, "section": BLOCKS["F"], "extra": {"block": "F"}}
+
+
+TEMPLATES_DISS = {
+    "diss_talaba": {
+        "title": "Raqamli etika: talabalar so‘rovnomasi (dissertatsiya instrumenti)",
+        "description": "O‘quv jarayonida raqamli etika tamoyillariga amal qilish holati. So‘rovnoma anonim; javoblar faqat umumlashtirilgan holda, "
+                       "ilmiy maqsadda ishlatiladi. Ishtirok ixtiyoriy.",
+        "goal": "Talabalarning besh tamoyil (I1–I5) bo‘yicha raqamli etik kompetensiyasini bilim (B), xulq-atvor (C) va munosabat (D) "
+                "komponentlarida o‘lchash, ta’sir etuvchi omillarni (E) aniqlash va REI₀ boshlang‘ich qiymatini hisoblash (2.3-paragraf).",
+        "anonymous": True,
+        "questions": [
+            _d("Kursingiz", ["1-kurs", "2-kurs", "3-kurs", "4-kurs", "Magistratura"]),
+            _d("Jinsingiz", ["Erkak", "Ayol"]),
+            _d("Ta’lim shaklingiz", ["Kunduzgi", "Sirtqi", "Kechki", "Masofaviy"]),
+            _d("Kuniga o‘qish uchun raqamli qurilmalardan necha soat foydalanasiz?", ["2 soatdan kam", "2–4 soat", "4–6 soat", "6 soatdan ko‘p"]),
+            _d("Sun’iy intellekt vositalaridan (ChatGPT va h.k.) o‘qishda qanchalik tez-tez foydalanasiz?", FREQ5),
+            _b("Guruhdoshingiz parolini so‘radi: «Bir martaga kirib, topshiriqni yuklab qo‘yaman». To‘g‘ri yo‘l qaysi?",
+               ["Parolni beraman, u ishonchli odam", "Parolni bermayman, topshiriqni o‘zim yuklashga yordam beraman", "Parolni beraman, keyin o‘zgartiraman"], 1, "I1"),
+            _b("Universitet talabalarning onlayn faolligini tahlil qilmoqchi. Etik jihatdan qaysi shart eng muhim?",
+               ["Tahlil natijasini ijtimoiy tarmoqda e’lon qilish", "Talabalarni xabardor qilish va ularning roziligini olish", "Faqat a’lochilarni tahlil qilish"], 1, "I1"),
+            _b("Mustaqil ishda internetdagi maqoladan bir xatboshi oldingiz. Nima qilish kerak?",
+               ["So‘zlarini biroz o‘zgartirsam bo‘ldi", "Iqtibos qilib, manbaga havola beraman", "Hech narsa, internet hammaniki"], 1, "I2"),
+            _b("Onlayn test paytida javoblarni guruh chatida almashish nimani buzadi?",
+               ["Faqat chat qoidalarini", "Akademik halollikni va baholash adolatini", "Hech narsani, bu jamoaviy ish"], 1, "I2"),
+            _b("Referatning bir qismini sun’iy intellekt yordamida yozdingiz. To‘g‘ri yo‘l qaysi?",
+               ["SI ishtirokini ko‘rsataman va matnni tekshirib, o‘zim tahrirlayman", "Hech kimga aytmayman", "Butun referatni SI yozdirgani ma’qul"], 0, "I3"),
+            _b("SI bergan statistik ma’lumotni ishingizda ishlatmoqchisiz. Avval nima qilasiz?",
+               ["Darhol qo‘shaman, SI xato qilmaydi", "Ishonchli manbadan tekshiraman", "Raqamlarni yaxlitlab qo‘yaman"], 1, "I3"),
+            _b("Guruh chatida bir talabaning xatosi ustidan kulishmoqda. Raqamli muloqot madaniyatiga mos javob qaysi?",
+               ["Men ham qo‘shilaman", "Hurmat bilan to‘xtatishni so‘rayman yoki shaxsan qo‘llab-quvvatlayman", "Skrinshot olib boshqa chatga tarqataman"], 1, "I4"),
+            _b("O‘qituvchiga elektron xat yozayotganda qaysi biri to‘g‘ri?",
+               ["Mavzusiz, salomlashmasdan yozish", "Mavzu, salomlashish, aniq savol va imzo bilan yozish", "Faqat ovozli xabar yuborish"], 1, "I4"),
+            _b("Kechasi soat 01:00 da ham topshiriq ustida ekranda o‘tirish odatiy holga aylandi. Raqamli farovonlik nuqtai nazaridan to‘g‘ri yo‘l?",
+               ["Ish vaqtini rejalashtirib, uyqu va ekran vaqtiga chegara qo‘yaman", "Energetik ichimlik ichib davom etaman", "Bu muammo emas"], 0, "I5"),
+            _b("Doimiy bildirishnomalar diqqatingizni chalg‘itmoqda. Eng samarali yo‘l?",
+               ["Telefonni butunlay tashlab yuborish", "O‘qish vaqtida bildirishnomalarni o‘chirish yoki «Diqqat» rejimini yoqish", "Har bir bildirishnomaga darhol javob berish"], 1, "I5"),
+            _c("Turli tizimlar uchun turli parollardan foydalanaman", "I1"),
+            _c("Guruhdoshlarimning surati yoki xabarlarini ularning roziligisiz tarqatmayman", "I1"),
+            _c("Mustaqil ishlarda foydalangan manbalarimga havola beraman", "I2"),
+            _c("Test va topshiriqlarni boshqalarning yordamisiz, mustaqil bajaraman", "I2"),
+            _c("SI vositasidan foydalanganimda buni ishda ochiq ko‘rsataman", "I3"),
+            _c("SI bergan ma’lumotni boshqa manbalar orqali tekshiraman", "I3"),
+            _c("Guruh chatida boshqalarning fikrini hurmat bilan qabul qilaman", "I4"),
+            _c("Onlayn muloqotda haqoratli yoki kamsituvchi so‘zlardan saqlanaman", "I4"),
+            _c("O‘qish bilan bog‘liq raqamli ishlarni soat 23:00 dan keyin bajaraman", "I5", reverse=True),
+            _c("O‘qish vaqtida ijtimoiy tarmoqlar va bildirishnomalarni cheklayman", "I5"),
+            _m("Ta’lim muassasasi talabalar haqidagi ma’lumotlarni faqat ularning roziligi bilan tahlil qilishi kerak", "I1"),
+            _m("Shaxsiy ma’lumotlarimni himoya qilish o‘zimning ham mas’uliyatim", "I1"),
+            _m("Boshqa birovning ishini o‘zimniki sifatida topshirish baholash adolatini buzadi", "I2"),
+            _m("Akademik halollik qoidalariga hatto nazorat bo‘lmaganda ham amal qilish kerak", "I2"),
+            _m("SI yordamida tayyorlangan ishda SI ishtirokini ko‘rsatish halollik belgisidir", "I3"),
+            _m("SI vositalaridan foydalanish qoidalarini bilish har bir talaba uchun zarur", "I3"),
+            _m("Onlayn muloqotda ham oflayn muloqotdagi kabi odob qoidalariga amal qilish kerak", "I4"),
+            _m("Raqamli muhitda boshqalarning fikrini hurmat qilish ta’lim sifatiga ta’sir qiladi", "I4"),
+            _m("Raqamli qurilmalardan foydalanish vaqtini o‘zim nazorat qilishim muhim", "I5"),
+            _m("Raqamli farovonlik (uyqu, dam olish, ekran vaqti) o‘qish natijalariga ta’sir qiladi", "I5"),
+            _f("Universitetning raqamli etika va akademik halollik qoidalari bilan tanishman", "institutsional"),
+            _f("Universitetda shaxsiy ma’lumotlar qanday himoya qilinishi haqida aniq ma’lumot berilgan", "institutsional"),
+            _f("O‘qituvchilar topshiriqlarda manbaga havola va SI ishtirokini ko‘rsatishni talab qiladi", "pedagogik"),
+            _f("O‘qituvchilar raqamli etika masalalarini darsda muhokama qiladi", "pedagogik"),
+            _f("Guruhdoshlarim orasida ko‘chirmachilik qoralanadi", "ijtimoiy"),
+            _f("Ta’lim platformalari (HEMIS, LMS) xavfsiz va qulay ishlaydi", "texnologik"),
+            _f("Raqamli etika bo‘yicha qonun va me’yoriy hujjatlar talablari menga tushunarli", "meyoriy"),
+            _f("Raqamli etikaga oid bilimlarni oshirishga shaxsan qiziqaman", "shaxsiy"),
+            _o("O‘qish jarayonida qanday raqamli etik muammolarga duch kelgansiz?"),
+            _o("Raqamli etikani o‘quv jarayoniga joriy etish bo‘yicha takliflaringiz"),
+        ]},
+    "diss_oqituvchi": {
+        "title": "Raqamli etika: o‘qituvchilar so‘rovnomasi (dissertatsiya instrumenti)",
+        "description": "O‘qituvchilarning raqamli etika tamoyillarini o‘quv jarayoniga joriy etish amaliyoti va ehtiyojlari. So‘rovnoma anonim.",
+        "goal": "O‘qituvchilarning besh tamoyil (I1–I5) bo‘yicha amaliyoti (C) va munosabatini (D), institutsional omillar (E) hamda "
+                "metodik ehtiyojlarni aniqlash; natijalarni talabalar so‘rovnomasi bilan solishtirish (2.3-paragraf).",
+        "anonymous": True,
+        "questions": [
+            _d("Pedagogik stajingiz", ["5 yilgacha", "5–10 yil", "10–20 yil", "20 yildan ortiq"]),
+            _d("Lavozimingiz", ["Stajer-o‘qituvchi / assistent", "Katta o‘qituvchi", "Dotsent", "Professor"]),
+            _d("Sun’iy intellekt vositalaridan dars tayyorlashda qanchalik tez-tez foydalanasiz?", FREQ5),
+            _c("Talabalar ma’lumotlarini (baho, shaxsiy ma’lumot) faqat ruxsat etilgan kanallar orqali ulashaman", "I1"),
+            _c("Talabalar bilan ishlashda ularning shaxsiy ma’lumotlari maxfiyligini ta’minlayman", "I1"),
+            _c("Topshiriqlarda manbaga havola berishni talab qilaman va tekshiraman", "I2"),
+            _c("Ko‘chirmachilik holatlarida aniq va adolatli tartibni qo‘llayman", "I2"),
+            _c("Topshiriqlarda SI vositalaridan foydalanish qoidalarini oldindan tushuntiraman", "I3"),
+            _c("Talabalardan SI ishtirokini ochiq ko‘rsatishni talab qilaman", "I3"),
+            _c("Onlayn muloqotda (chat, LMS) talabalarga hurmat bilan va o‘z vaqtida javob beraman", "I4"),
+            _c("Guruh chatlarida muloqot qoidalarini belgilab qo‘yaman", "I4"),
+            _c("Talabalarga kechki va tungi vaqtda topshiriq yoki xabar yuboraman", "I5", reverse=True),
+            _c("Topshiriq hajmi va muddatini talabalarning raqamli farovonligini hisobga olib belgilayman", "I5"),
+            _m("Raqamli etikani o‘qitish har bir fan o‘qituvchisining vazifasi", "I1"),
+            _m("SI davrida akademik halollik qoidalarini qayta ko‘rib chiqish zarur", "I2"),
+            _m("SI vositalaridan mas’uliyatli foydalanishni o‘rgatish ta’limning muhim qismi", "I3"),
+            _m("O‘qituvchining onlayn muloqot uslubi talabalar uchun namuna bo‘ladi", "I4"),
+            _m("Talabalarning raqamli farovonligi ta’lim sifatiga ta’sir qiladi", "I5"),
+            _f("Universitetda raqamli etika bo‘yicha yozma qoidalar (siyosat) mavjud va menga ma’lum", "institutsional"),
+            _f("Raqamli etika bo‘yicha malaka oshirish imkoniyatlari yetarli", "institutsional"),
+            _f("Ko‘chirmachilikni aniqlash va SI ishtirokini baholash uchun ishonchli vositalar mavjud", "texnologik"),
+            _f("Hamkasblarim raqamli etika talablariga amal qiladi", "ijtimoiy"),
+            _f("Raqamli etika bo‘yicha me’yoriy-huquqiy talablar menga tushunarli", "meyoriy"),
+            _o("Raqamli etika bo‘yicha qanday metodik yordam kerak?"),
+            _o("Talabalar orasida eng ko‘p uchraydigan raqamli etik muammolar"),
+        ]},
+}
+TEMPLATES.update(TEMPLATES_DISS)
 
 # ------------------------------------------------------------------ maqsadli auditoriya
 TARGET_KEYS = ("roles", "users", "groups", "directions", "courses", "faculties", "kafedras", "positions")
@@ -508,7 +653,10 @@ def q_score(q, values) -> float | None:
         return None
     if q["type"] in ("scale", "rating", "reaction"):
         k = len(q["options"])
-        return round((statistics.mean(values) / (k - 1)) * 100, 1) if k > 1 else None
+        if k <= 1:
+            return None
+        v = round((statistics.mean(values) / (k - 1)) * 100, 1)
+        return round(100 - v, 1) if (q.get("extra") or {}).get("reverse") else v
     if q["type"] == "quiz":
         c = (q.get("extra") or {}).get("correct")
         return round(100 * sum(1 for v in values if v == c) / len(values), 1)

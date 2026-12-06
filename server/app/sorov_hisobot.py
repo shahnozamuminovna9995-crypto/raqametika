@@ -12,6 +12,7 @@ from collections import Counter
 
 from . import sorovnoma as SV
 from . import tavsiya as TV
+from . import diss_tahlil as DT
 
 DIMS = [("course", "Kurs"), ("group", "Guruh"), ("gender", "Jins"), ("age_band", "Yosh"), ("direction", "Yo‘nalish"),
         ("faculty", "Fakultet"), ("role", "Rol")]
@@ -133,7 +134,10 @@ def build(survey: dict, questions: list, responses: list, audience: int, done: i
                      "action": "Natijalar yaxshi. Kuchli tomonlarni saqlash uchun yarim yilda bir marta qayta o‘lchang va ijobiy tajribani boshqa guruhlarga yoyish."})
 
     texts = [t for q in an["questions"] if q.get("texts") for t in q["texts"]]
-    return {"survey": survey, "analysis": an, "n": n, "audience": audience, "done": done, "coverage": cov,
+    diss = DT.analyze(questions, responses, min_n)
+    if diss:
+        concl = diss["conclusions"] + concl
+    return {"diss": diss, "survey": survey, "analysis": an, "n": n, "audience": audience, "done": done, "coverage": cov,
             "completeness": completeness, "sample": sample, "usefulness": useful, "useful_level": SV.level(useful),
             "best": [{"text": q["text"], "score": q["score"]} for q in best],
             "worst": [{"text": q["text"], "score": q["score"]} for q in worst],
@@ -342,6 +346,8 @@ def to_xlsx(rep: dict, questions: list, responses: list, sw: dict, anonymous: bo
         ws5.append([])
         for st in sw["strategies"]:
             ws5.append([st["code"], st["text"] + " Masalan: " + " + ".join(st["pair"])])
+    if rep.get("diss"):
+        DT.add_sheets(wb, rep["diss"], head, box, F)
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

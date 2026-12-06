@@ -45,11 +45,13 @@ PAGES.sorovnoma = async c => {
     <div class="field"><label>${t("Nomi")}</label><input id="sn_t" maxlength="200"></div>
     <div class="field"><label>${t("Maqsadi (natija qanday qarorga xizmat qiladi)")} <span class="err">*</span></label><textarea id="sn_g" rows="2" maxlength="1000" placeholder="${t("Masalan: 1-kurs talabalarining raqamli etika bo‘yicha bilimini aniqlash va kurator soatlari mavzusini tanlash")}"></textarea></div>
     <div class="field"><label>${t("Izoh (respondentga ko‘rinadi)")}</label><textarea id="sn_d" rows="2" maxlength="2000"></textarea></div>
-    <div class="field"><label>${t("Boshlash")}</label><select id="sn_tpl"><option value="">${t("Bo‘sh shakl (savollarni o‘zim qo‘shaman yoki fayldan yuklayman)")}</option>${meta.templates.map(x => `<option value="${x.key}">${t("Shablon")}: ${esc(x.title)} (${x.questions})</option>`).join("")}</select></div>
+    <div class="field"><label>${t("Boshlash")}</label><select id="sn_tpl"><option value="">${t("Bo‘sh shakl (savollarni o‘zim qo‘shaman yoki fayldan yuklayman)")}</option>${meta.templates.map(x => `<option value="${x.key}">${x.diss ? "🎓 " : t("Shablon") + ": "}${esc(x.title)} (${x.questions})</option>`).join("")}</select></div>
     <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="sn_a"> ${t("Anonim so‘rovnoma (ism saqlanmaydi, faqat guruh/fakultet kesimi)")}</label>
     <label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" id="sn_dm" checked> ${t("Jins va yoshni so‘rash (ro‘yxatda bo‘lmasa) – kesimlar uchun")}</label>
     <div class="err" id="sn_e"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="sn_ok">${t("Yaratish")}</button></div>`, bg => {
-    bg.querySelector("#sn_tpl").onchange = e => { const x = meta.templates.find(y => y.key === e.target.value); if (x && !bg.querySelector("#sn_t").value) { bg.querySelector("#sn_t").value = x.title; bg.querySelector("#sn_d").value = x.description; } };
+    bg.querySelector("#sn_tpl").onchange = e => { const x = meta.templates.find(y => y.key === e.target.value); if (x && !bg.querySelector("#sn_t").value) { bg.querySelector("#sn_t").value = x.title; bg.querySelector("#sn_d").value = x.description; }
+      if (x && x.goal && bg.querySelector("#sn_g") && !bg.querySelector("#sn_g").value) bg.querySelector("#sn_g").value = x.goal;
+      if (x && x.anonymous) bg.querySelector("#sn_a").checked = true; };
     bg.querySelector("#sn_ok").onclick = async () => {
       const goal = bg.querySelector("#sn_g").value.trim();
       if (goal.length < 10) { bg.querySelector("#sn_e").textContent = t("So‘rovnoma maqsadini aniq yozing (kamida 10 belgi)."); return; }
@@ -398,6 +400,22 @@ document.addEventListener("click", async e => {
 });
 
 /* ------------------------------------------------------------ to‘liq hisobot (PDF uchun) */
+/* dissertatsiya instrumenti: tamoyillar bo‘yicha K_i, REI₀, ishonchlilik, kesimlar, omillar (II bob) */
+function dissHtml(d) {
+  const L = { yuqori: t("Yuqori"), orta: t("O‘rta"), past: t("Past") }, f = v => v == null ? "—" : Number(v).toFixed(2);
+  return `<div class="rp-sec diss"><h3>🎓 ${t("Dissertatsiya tahlili (II bob)")}</h3>
+    <div class="diss-top"><div class="diss-rei"><b>${d.rei0 ?? "—"}</b><span>REI₀</span>${d.rei0_level ? svLvl(d.rei0_level) : ""}</div>
+      <div class="muted" style="flex:1">${esc(d.formula)}<br>${t("Javoblar")}: <b>${d.n}</b>. ${t("Darajalar: K ≥ 0,75 yuqori; 0,50–0,74 o‘rta; < 0,50 past.")}</div></div>
+    <div class="tbl-wrap mt"><table class="t"><tr><th>${t("Tamoyil")}</th><th class="num">B</th><th class="num">N</th><th class="num">M</th><th class="num">K<sub>i</sub></th><th>${t("Daraja")}</th><th style="width:30%"></th></tr>
+    ${d.principles.map(x => `<tr><td><b>${x.code}</b> ${esc(t(x.name))}</td><td class="num">${f(x.B)}</td><td class="num">${f(x.N)}</td><td class="num">${f(x.M)}</td><td class="num"><b>${f(x.K)}</b></td><td>${x.level ? `<span class="lvl ${x.level}">${L[x.level]}</span>` : "—"}</td><td><div class="bar"><i style="width:${x.K == null ? 0 : Math.round(x.K * 100)}%"></i></div></td></tr>`).join("")}</table></div>
+    <div class="grid g2 mt" style="gap:14px"><div><h4>${t("Ishonchlilik (Kronbax α)")}</h4><div class="tbl-wrap"><table class="t"><tr><th>${t("Shkala")}</th><th class="num">${t("Bandlar")}</th><th class="num">α</th><th>${t("Baho")}</th></tr>
+      ${d.reliability.map(x => `<tr><td>${esc(x.scale)}</td><td class="num">${x.items}</td><td class="num">${f(x.alpha)}</td><td>${esc(x.verdict ? t(x.verdict) : t("n yetarli emas"))}</td></tr>`).join("")}</table></div></div>
+      <div><h4>${t("Omillar (E blok)")}</h4><div class="tbl-wrap"><table class="t"><tr><th>${t("Omil")}</th><th class="num">${t("O‘rtacha (1–5)")}</th><th class="num">r (K)</th></tr>
+      ${d.factors.map(x => `<tr><td>${esc(t(x.factor))}</td><td class="num">${f(x.mean)}</td><td class="num">${f(x.r_K)}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">—</td></tr>`}</table></div></div></div>
+    ${d.groups.length ? `<h4 class="mt">${t("Kesimlar bo‘yicha kompetensiya (K, 0–100)")}</h4><div class="grid g2" style="gap:14px">${d.groups.map(g => `<div class="tbl-wrap"><table class="t"><tr><th>${esc(g.question)}</th><th class="num">n</th><th class="num">K</th><th class="num">SD</th></tr>
+      ${g.rows.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${x.n}</td><td class="num">${x.hidden ? `<span class="muted" title="${t("anonimlik: n < {0}", d.min_n)}">🔒</span>` : x.mean ?? "—"}</td><td class="num">${x.sd ?? ""}</td></tr>`).join("")}</table></div>`).join("")}</div>` : ""}
+    <p class="muted">${t("Statistik ahamiyatlilik (t-test, ANOVA, regressiya) Excel’dagi «Javoblar» varag‘i asosida SPSS yoki JASP’da tekshiriladi. Excel faylida «II bob» varaqlari tayyor jadval sifatida beriladi.")}</p></div>`;
+}
 async function svReport(body, s) {
   const r = await api(`/api/surveys/${s.id}/report`), a = r.analysis, S = r.survey;
   const pctOr = v => v == null ? "—" : fmtNum(v, 1) + "%";
@@ -411,6 +429,7 @@ async function svReport(body, s) {
       <div class="rp-meta"><span>${t("Muallif")}: <b>${esc(S.created_by_name || "—")}</b> (${ROLE()[S.creator_role] || ""})</span><span>${t("Tuzilgan")}: <b>${esc(S.created_at || "")}</b></span><span>${S.anonymous ? "🔒 " + t("anonim") : "👤 " + t("ismli")}</span><span>${t("Holat")}: <b>${SVS()[S.status]}</b></span><span>${t("Hisobot sanasi")}: <b>${fdate(new Date().toISOString())}</b></span></div></div>
     <div class="rp-kpis">${tile(t("Javoblar"), r.n)}${tile(t("Auditoriya"), r.audience)}${tile(t("Qamrov"), pctOr(r.coverage), `${r.done} / ${r.audience}`, "c2")}${tile(t("Umumiy indeks"), pctOr(a.index), a.index != null ? LVN()[a.level] : "", "c3")}${tile(t("Foydalilik"), pctOr(r.usefulness), r.useful_level && LVN()[r.useful_level] || "", "c4")}${tile(t("To‘liqlik"), pctOr(r.completeness), "", "c5")}</div>
     <div class="rp-sec"><h3>📌 ${t("Asosiy xulosalar")}</h3><ul class="rp-list">${r.conclusions.map(x => `<li>${esc(t(x))}</li>`).join("")}</ul></div>
+    ${r.diss ? dissHtml(r.diss) : ""}
     <div class="rp-sec"><h3>👥 ${t("Ishtirokchilar tarkibi")}</h3>${r.dims.length ? `<div class="rp-dims">${r.dims.map(dimHtml).join("")}</div>` : `<p class="muted">${t("Hali javob yo‘q")}</p>`}</div>
     ${r.best.length ? `<div class="rp-sec rp-two"><div><h3>💪 ${t("Kuchli jihatlar")}</h3><ol>${r.best.map(x => `<li>${esc(x.text)} – <b>${pctOr(x.score)}</b></li>`).join("")}</ol></div><div><h3>⚠️ ${t("E’tibor talab qiladi")}</h3><ol>${r.worst.map(x => `<li>${esc(x.text)} – <b>${pctOr(x.score)}</b></li>`).join("")}</ol></div></div>` : ""}
     <div class="rp-sec"><h3>📊 ${t("Savollar bo‘yicha natijalar")}</h3>${a.questions.map((q, i) => `<div class="rp-q"><div class="row"><b>${i + 1}. ${esc(q.text)}</b><span class="spacer"></span>${q.score != null ? `${svLvl(q.level)} <b>${svPct(q.score)}</b>` : ""}</div>${svQRes(q, s.id)}</div>`).join("")}</div>
@@ -494,12 +513,13 @@ function schedTable(items, today) {
 }
 
 PAGES.kabinet = async c => {
-  const d = await api("/api/student/cabinet");
+  const [d, ov] = await Promise.all([api("/api/student/cabinet"), api("/api/student/overview").catch(() => null)]);
   const me = d.me, todays = d.schedule.filter(x => x.weekday === d.today);
   c.innerHTML = `<section class="home-hero mb"><div><div class="hh-eb">${esc(ST.meta.institution || "")} · ${homeDate()}</div>
       <h2>${homeGreet()}, ${esc((me.name || "").split(" ").slice(1, 2).join("") || me.name || "")}!</h2><p>${todays.length ? t("Bugun {0} ta darsingiz bor.", todays.length) : t("Bugun dars yo‘q.")} ${d.tests_open ? t("Sizga {0} ta test ochiq.", d.tests_open) : ""}${d.tests_pay ? ` <a href="#/fantest" style="color:inherit;text-decoration:underline">${t("{0} ta test uchun 3-qaydnoma to‘lov cheki kerak.", d.tests_pay)}</a>` : ""}</p></div>
     <div class="hh-stats"><a href="#/fantest"><b>${d.tests_open}</b><span>${t("ochiq test")}</span></a><a href="#/sorovlar"><b>${d.surveys_pending}</b><span>${t("so‘rovnoma kutmoqda")}</span></a>
       <a href="#/murojaat"><b>${d.appeals.answered}</b><span>${t("yangi javob")}</span></a></div></section>
+    ${kabEthics(ov, d)}
     <div class="card kab-hero"><div class="avatar big">${esc((me.name || "?")[0])}</div><div><h2 style="margin:0">${esc(me.name || "")}</h2>
       <div class="kab-info">${[[t("Guruh"), me.group], [t("Kurs"), me.course ? me.course + "-kurs" : null], [t("Yo‘nalish"), me.direction], [t("Fakultet"), me.faculty], [t("Ta’lim shakli"), me.edu_form], [t("Ta’lim tili"), me.edu_lang], [t("Login"), me.login]].filter(x => x[1]).map(([l, v]) => `<span>${l}: <b>${esc(String(v))}</b></span>`).join("")}</div></div></div>
     <div class="grid g2 mt"><div class="card"><h3>${t("Bugungi darslar")} · ${esc(d.today_name)}</h3>${todays.length ? schedTable(todays, d.today) : `<p class="muted">${d.schedule.length ? t("Bugun dars yo‘q") : t("Dars jadvali hali yuklanmagan")}</p>`}</div>
@@ -509,6 +529,20 @@ PAGES.kabinet = async c => {
     <div class="card mt"><h3>${t("Haftalik dars jadvali")}</h3>${schedTable(d.schedule, d.today)}</div>`;
   c.querySelectorAll("[data-izoh]").forEach(b => b.onclick = () => testAppealModal(+b.dataset.izoh));
 };
+
+/* talaba bosh sahifasining markazi – raqamli etika: REI, tamoyillar, diagnostika va dissertatsiya so‘rovnomasi */
+function kabEthics(ov, d) {
+  const L = ov && ov.periods && ov.periods.length ? ov.periods[ov.periods.length - 1] : null;
+  const pr = ST.meta.principles || [];
+  return `<div class="card kab-ethics mb"><div class="ke-head"><div><div class="hh-eb">🛡 ${t("Raqamli etika")}</div>
+      <h3 style="margin:2px 0">${L && L.REI != null ? t("Raqamli etika indeksingiz (REI)") : t("Raqamli etika darajangizni aniqlang")}</h3>
+      <p class="muted" style="margin:0">${t("Besh tamoyil: maxfiylik, akademik halollik, sun’iy intellektdan mas’uliyatli foydalanish, raqamli muloqot va raqamli farovonlik.")}</p></div>
+      ${L && L.REI != null ? `<div class="ke-rei"><b>${fx(L.REI)}</b>${badge(L.level)}</div>` : ""}</div>
+    ${L ? `<div class="ke-pr">${(L.I || []).map((v, i) => `<div><span>${esc((pr[i] || {}).short || "I" + (i + 1))}</span><div class="bar"><i style="width:${v == null ? 0 : Math.round(v * 100)}%"></i></div><b>${v == null ? "—" : fx(v)}</b></div>`).join("")}</div>` : ""}
+    <div class="row mt" style="gap:8px;flex-wrap:wrap"><a class="btn" href="#/diagnostika">✎ ${L ? t("Diagnostikani qayta topshirish") : t("Diagnostikadan o‘tish")}</a>
+      ${L ? `<a class="btn ghost" href="#/natija">◎ ${t("Batafsil natija")}</a><a class="btn ghost" href="#/tavsiyalar">★ ${t("Tavsiyalarim")}</a>` : ""}
+      ${d.surveys_pending ? `<a class="btn ghost" href="#/sorovlar">☑ ${t("{0} ta so‘rovnoma kutmoqda", d.surveys_pending)}</a>` : ""}</div></div>`;
+}
 
 function testAppealModal(aid, qno) {
   modal(`<h3>${t("Test natijasiga izoh yoki e’tiroz")}</h3><p class="sub">${t("Izohingiz test muallifi (o‘qituvchi) va rahbariyatga boradi. Javob «Test izohlarim» bo‘limida ko‘rinadi.")}</p>
@@ -613,4 +647,43 @@ PAGES.xodimlar = async c => {
     const fd = new FormData(); fd.append("file", f); $("#xu").disabled = true;
     try { const r = await api("/api/staff/import", { method: "POST", body: fd }); toast(t("Xodimlar saqlandi: {0} ta yangi, {1} ta yangilandi", r.added, r.updated) + (r.removed ? " · " + t("{0} ta o‘chirilgan xodim olinmadi", r.removed) : "") + (r.unneeded ? " · " + t("{0} ta keraksiz xodim topildi", r.unneeded) : "")); PAGES.xodimlar(c); } catch (e) { $("#xe").textContent = e.message; $("#xu").disabled = false; }
   };
+};
+
+/* ------------------------------------------------------------ dissertatsiya tadqiqoti: raqamli etika so‘rovnomalari */
+PAGES.tadqiqot = async c => {
+  const [d, meta] = await Promise.all([api("/api/diss/summary"), api("/api/surveys/meta")]);
+  const lead = ST.me.role !== "oqituvchi", f = v => v == null ? "—" : Number(v).toFixed(2);
+  const L = { yuqori: t("Yuqori"), orta: t("O‘rta"), past: t("Past") };
+  const last = (d.surveys.find(x => x.n > 0 && x.kind === "talaba") || d.surveys.find(x => x.n > 0));
+  c.innerHTML = `<section class="home-hero mb"><div><div class="hh-eb">🎓 ${t("Dissertatsiya tadqiqoti")} · ${esc(ST.meta.institution || "")}</div>
+      <h2>${t("O‘quv jarayonida raqamli etika")}</h2>
+      <p>${t("Talabalar va o‘qituvchilardan dissertatsiya instrumenti (2.3-paragraf) bo‘yicha so‘rovnoma oling. Natijalar besh tamoyil (I1–I5) bo‘yicha K_i, REI₀ va Kronbax α ko‘rinishida avtomatik hisoblanadi; Excel’da II bob uchun tayyor jadvallar beriladi.")}</p></div>
+      <div class="hh-stats"><a href="#/tadqiqot"><b>${last && last.rei0 != null ? last.rei0 : "—"}</b><span>REI₀</span></a><a href="#/tadqiqot"><b>${d.surveys.reduce((a, x) => a + x.n, 0)}</b><span>${t("javob")}</span></a><a href="#/tadqiqot"><b>${d.surveys.length}</b><span>${t("so‘rovnoma")}</span></a></div></section>
+    <div class="grid g2"><div class="card"><h3>👩‍🎓 ${t("Talabalar so‘rovnomasi")}</h3>
+      <p class="sub">${t("A – demografiya, B – bilim (vaziyatli test), C – xulq-atvor, D – munosabat, E – omillar, F – ochiq savollar. 45 savol, anonim, 10–12 daqiqa.")}</p>
+      <button class="btn" data-ds="diss_talaba">🚀 ${lead ? t("Barcha talabalarga yuborish") : t("Guruhlarimga yuborish")}</button></div>
+      ${lead ? `<div class="card"><h3>👩‍🏫 ${t("O‘qituvchilar so‘rovnomasi")}</h3>
+      <p class="sub">${t("Raqamli etikani o‘qitish amaliyoti (C), munosabat (D), institutsional omillar (E) va metodik ehtiyojlar. 25 savol, anonim.")}</p>
+      <button class="btn" data-ds="diss_oqituvchi">🚀 ${t("Barcha o‘qituvchilarga yuborish")}</button></div>` : ""}</div>
+    <div class="card mt"><h3>${t("Tadqiqot natijalari")}</h3><div class="tbl-wrap"><table class="t"><tr><th>${t("So‘rovnoma")}</th><th>${t("Holat")}</th><th class="num">n</th><th class="num">REI₀</th>
+      ${["I1", "I2", "I3", "I4", "I5"].map(p => `<th class="num">K·${p}</th>`).join("")}<th class="num">α C</th><th class="num">α D</th><th></th></tr>
+      ${d.surveys.map(s => `<tr><td><b>${esc(s.title)}</b><div class="muted">${esc(s.created_at || "")}</div></td><td>${SVS()[s.status] || s.status}</td><td class="num">${s.n}</td>
+        <td class="num">${s.rei0 != null ? `<b>${s.rei0}</b> ${s.level ? `<span class="lvl ${s.level}">${L[s.level]}</span>` : ""}` : "—"}</td>
+        ${["I1", "I2", "I3", "I4", "I5"].map(p => { const x = s.principles.find(y => y.code === p); return `<td class="num">${x ? f(x.K) : "—"}</td>`; }).join("")}
+        <td class="num">${f(s.alpha.C)}</td><td class="num">${f(s.alpha.D)}</td>
+        <td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn ghost small" href="#/sorovnoma?s=${s.id}&tab=h">📄 ${t("Hisobot")}</a><button class="btn ghost small" data-dx="${s.id}">⇩ Excel</button><a class="btn ghost small" href="#/sorovnoma?s=${s.id}&tab=s">${t("Yuborish")}</a></div></td></tr>`).join("") || `<tr><td colspan="12" class="muted">${t("Hali dissertatsiya so‘rovnomasi yuborilmagan – yuqoridagi tugmani bosing.")}</td></tr>`}</table></div>
+      <p class="muted">${t("K_i = (B + N + M) / 3 – bilim, ko‘nikma (xulq-atvor) va munosabat komponentlari; REI₀ = Σ 0,20·K_i·100. Darajalar: ≥ 0,75 yuqori, 0,50–0,74 o‘rta, < 0,50 past. Kichik guruhlar (n < {0}) anonimlik uchun ko‘rsatilmaydi.", ST.meta.min_group_n)}</p></div>
+    <div class="grid g3 mt">${[["panel", "panel", "▦", t("Umumiy panel (REI)"), t("Talabalar diagnostikasi natijalari: tamoyillar, guruhlar, dinamika")], ["signallar", "signallar", "⚑", t("Signallar"), t("Xavf belgilari va qarorlar (T6)")], ["kesimlar", "kesimlar", "☰", t("Kesimlar"), t("Guruh, kurs, fakultet bo‘yicha REI")]]
+      .filter(x => lead || x[0] === "signallar").map(x => `<a class="card tile" href="#/${x[1]}"><b>${x[2]} ${x[3]}</b><div class="muted">${x[4]}</div></a>`).join("")}</div>`;
+  c.querySelectorAll("[data-dx]").forEach(b => b.onclick = () => download(`/api/surveys/${b.dataset.dx}/export`, `dissertatsiya_sorovnoma_${b.dataset.dx}.xlsx`));
+  c.querySelectorAll("[data-ds]").forEach(b => b.onclick = () => {
+    const tp = d.templates.find(x => x.key === b.dataset.ds), stud = b.dataset.ds === "diss_talaba";
+    const targets = stud ? (lead ? { roles: ["talaba"] } : { groups: meta.groups.map(g => g.id) }) : { roles: ["oqituvchi"] };
+    confirmBox(tp.title, t("So‘rovnoma ({0} savol, anonim) yaratiladi va darhol {1} yuboriladi. Keyin «Yuborish» bo‘limida auditoriya va muddatni o‘zgartirish mumkin.", tp.questions,
+      stud ? (lead ? t("barcha talabalarga") : t("guruhlaringiz talabalariga")) : t("barcha o‘qituvchilarga")), t("Yuborish"), async () => {
+      const r = await api("/api/surveys", { method: "POST", body: { title: tp.title, template: tp.key, anonymous: true } });
+      await api(`/api/surveys/${r.id}`, { method: "PATCH", body: { targets, status: "open" } });
+      toast(t("So‘rovnoma yuborildi")); PAGES.tadqiqot(c);
+    }, false);
+  });
 };

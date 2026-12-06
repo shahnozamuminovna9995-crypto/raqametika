@@ -71,8 +71,18 @@ PAGES.qollanma = async c => {
 };
 
 /* ---------------------------------------------------------------- bosh sahifa (rahbariyat, o‘qituvchi): bajariladigan ishlar */
+function homeEthics(ds, lead) {
+  if (!ds) return "";
+  const last = (ds.surveys.find(x => x.n > 0 && x.kind === "talaba") || ds.surveys.find(x => x.n > 0)), L = { yuqori: t("Yuqori"), orta: t("O‘rta"), past: t("Past") };
+  return `<div class="card kab-ethics mt"><div class="ke-head"><div><div class="hh-eb">🎓 ${t("Raqamli etika – dissertatsiya tadqiqoti")}</div>
+      <h3 style="margin:2px 0">${last ? esc(last.title) : t("Talabalardan raqamli etika bo‘yicha so‘rovnoma oling")}</h3>
+      <p class="muted" style="margin:0">${last ? t("{0} ta javob · besh tamoyil bo‘yicha kompetensiya (K_i) va REI₀", last.n) : t("Dissertatsiya instrumenti (A–F bloklar, I1–I5) bir bosishda yuboriladi; natijalar II bob jadvallari ko‘rinishida hisoblanadi.")}</p></div>
+      ${last && last.rei0 != null ? `<div class="ke-rei"><b>${last.rei0}</b>${last.level ? `<span class="lvl ${last.level}">${L[last.level]}</span>` : ""}<span class="muted">REI₀</span></div>` : ""}</div>
+    ${last ? `<div class="ke-pr">${last.principles.map(x => `<div><span>${x.code} · ${esc(t(x.name))}</span><div class="bar"><i style="width:${x.K == null ? 0 : Math.round(x.K * 100)}%"></i></div><b>${x.K == null ? "—" : Number(x.K).toFixed(2)}</b></div>`).join("")}</div>` : ""}
+    <div class="row mt" style="gap:8px;flex-wrap:wrap"><a class="btn" href="#/tadqiqot">🎓 ${last ? t("Tadqiqot natijalari") : t("So‘rovnomani yuborish")}</a>${lead ? `<a class="btn ghost" href="#/panel">▦ ${t("Umumiy panel (REI)")}</a>` : `<a class="btn ghost" href="#/signallar">⚑ ${t("Signallar")}</a>`}</div></div>`;
+}
 PAGES.bosh = async c => {
-  const d = await api("/api/home"), lead = d.role === "rahbariyat";
+  const [d, ds] = await Promise.all([api("/api/home"), api("/api/diss/summary").catch(() => null)]), lead = d.role === "rahbariyat";
   const att = [];
   if (lead && d.payments_new) att.push(["crit", "🧾", t("{0} ta 3-qaydnoma to‘lov cheki tasdiq kutmoqda", d.payments_new), "#/tolovlar", t("Tekshirish")]);
   if (lead && d.appeals_new) att.push(["crit", "✉", t("{0} ta yangi murojaat javob kutmoqda", d.appeals_new), "#/murojaat", t("Javob berish")]);
@@ -81,27 +91,30 @@ PAGES.bosh = async c => {
   if (lead && !d.roster) att.push(["warn", "☷", t("Talabalar ro‘yxati yuklanmagan"), "#/talabalar", t("Yuklash")]);
   if (!d.tests_total) att.push(["info", "✍", t("Hali test yaratilmagan"), "#/fantest", t("Test yaratish")]);
   const tiles = lead ? [
+    ["tadqiqot", "🎓", t("Dissertatsiya tadqiqoti"), t("Raqamli etika so‘rovnomalari, REI₀"), "blue"],
+    ["panel", "▦", t("Raqamli etika tahlili"), t("REI, kesimlar, signallar"), "teal"],
     ["fantest", "✍", t("Fan testlari"), t("{0} ta ochiq / {1} ta jami", d.tests_active, d.tests_total), "orange"],
     ["tolovlar", "🧾", t("To‘lovlar (3-qaydnoma)"), t("{0} ta chek kutilmoqda", d.payments_new), "pink"],
     ["sorovnoma", "☑", t("So‘rovnomalar"), t("{0} ta ochiq", d.surveys_open), "green"],
     ["murojaat", "✉", t("Murojaatlar"), t("{0} ta ochiq", d.appeals_open), "blue"],
     ["talabalar", "☷", t("Talabalar ro‘yxati"), t("{0} ta talaba, {1} ta guruh", d.roster, d.groups), "teal"],
     ["xodimlar", "☺", t("Xodimlar ro‘yxati"), t("{0} ta xodim", d.staff), "violet"],
-    ["jadval", "▤", t("Dars jadvali"), t("Guruhlar jadvalini yuklash"), "slate"],
-    ["panel", "▦", t("Raqamli etika tahlili"), t("REI, kesimlar, signallar"), "blue"]]
-    : [["guruhlar", "▦", t("Guruhlarim"), t("{0} ta guruh", d.groups), "teal"],
+    ["jadval", "▤", t("Dars jadvali"), t("Guruhlar jadvalini yuklash"), "slate"]]
+    : [["tadqiqot", "🎓", t("Dissertatsiya tadqiqoti"), t("Raqamli etika so‘rovnomasini guruhlarimga yuborish"), "blue"],
+    ["signallar", "⚑", t("Signallar"), t("Guruhlarim bo‘yicha xavf belgilari"), "slate"],
+    ["guruhlar", "▦", t("Guruhlarim"), t("{0} ta guruh", d.groups), "teal"],
     ["fantest", "✍", t("Fan testlari"), t("{0} ta ochiq / {1} ta jami", d.tests_active, d.tests_total), "orange"],
     ["testizoh", "✎", t("Test izohlari"), t("{0} ta yangi e’tiroz", d.test_appeals_new), "pink"],
     ["sorovnoma", "☑", t("So‘rovnomalar"), t("{0} ta ochiq", d.surveys_open), "green"],
     ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar"), t("{0} ta kutilmoqda", d.surveys_for_me), "violet"],
     ["murojaat", "✉", t("Murojaatlarim"), t("{0} ta ochiq", d.appeals_open), "blue"],
-    ["signallar", "⚑", t("Signallar"), t("Guruhlarim bo‘yicha xavf belgilari"), "slate"],
     ["qollanma", "▶", t("Video qo‘llanma"), t("O‘qituvchi uchun qo‘llanma"), "blue"]];
   c.innerHTML = `<section class="home-hero"><div><div class="hh-eb">${esc(d.institution)} · ${homeDate()}</div>
       <h2>${homeGreet()}, ${esc(d.name)}!</h2><p>${lead ? t("Dekanat, registrator ofisi va rahbariyat uchun bugungi ishlar.") : t("Guruhlaringiz, testlaringiz va so‘rovnomalaringiz bo‘yicha bugungi ishlar.")}</p></div>
     <div class="hh-stats"><div><b>${d.attempts_today}</b><span>${t("bugun test urinishlari")}</span></div>
       ${lead ? `<div><b>${d.payments_new}</b><span>${t("tekshiriladigan chek")}</span></div><div><b>${d.appeals_new}</b><span>${t("yangi murojaat")}</span></div>`
         : `<div><b>${d.test_appeals_new}</b><span>${t("yangi e’tiroz")}</span></div><div><b>${d.groups}</b><span>${t("guruhim")}</span></div>`}</div></section>
+   ${homeEthics(ds, lead)}
    <div class="grid g32 mt" style="align-items:start">
      <div class="card"><h3>⚡ ${t("Diqqat talab qiladi")}</h3>${att.length ? `<div class="att-list">${att.map(([k, ic, tx, href, btn]) => `<a class="att k-${k}" href="${href}"><span class="att-ic">${ic}</span><span class="att-tx">${tx}</span><span class="att-go">${btn} →</span></a>`).join("")}</div>`
        : `<div class="okbox">✓ ${t("Hammasi joyida: kutilayotgan ish yo‘q.")}</div>`}</div>
