@@ -1,0 +1,2427 @@
+/* Rus va ingliz tarjimalari: DICT["o‘zbekcha matn"] = [ruscha, inglizcha]. */
+"use strict";
+Object.assign(DICT, {
+"Ariza o‘chiriladi. Bu amalni qaytarib bo‘lmaydi.": ["Заявка будет удалена. Это действие нельзя отменить.", "The application will be deleted. This cannot be undone."],
+"Ariza qabul qilindi": ["Заявка принята", "Application received"],
+"Ariza rad etildi": ["Заявка отклонена", "Application rejected"],
+"Arizani rad etish": ["Отклонить заявку", "Reject application"],
+"Hisob tasdiqlandi": ["Учётная запись подтверждена", "Account approved"],
+"Hisobingiz yaratildi va administrator tasdig‘ini kutmoqda. Tasdiqlangach shu login va parol bilan kira olasiz.": ["Учётная запись создана и ожидает подтверждения администратора. После подтверждения вы сможете войти с этим логином и паролем.", "Your account has been created and is awaiting administrator approval. Once approved, you can sign in with this login and password."],
+"Hisobingiz yo‘qmi?": ["Нет учётной записи?", "No account?"],
+"Izoh": ["Комментарий", "Note"],
+"Izoh (ixtiyoriy: fakultet, kafedra)": ["Комментарий (необязательно: факультет, кафедра)", "Note (optional: faculty, department)"],
+"Kirish sahifasiga qaytish": ["Вернуться ко входу", "Back to sign in"],
+"Login (lotin harflari, raqam, _ . -)": ["Логин (латинские буквы, цифры, _ . -)", "Login (Latin letters, digits, _ . -)"],
+"Ochiq: talaba va o‘qituvchilar o‘zi ro‘yxatdan o‘tadi, hisob administrator tasdig‘idan keyin faollashadi.": ["Открыта: студенты и преподаватели регистрируются сами, учётная запись активируется после подтверждения администратором.", "Open: students and teachers sign up themselves; accounts become active after administrator approval."],
+"Ochish": ["Открыть", "Open"],
+"Parol (kamida 8 belgi, harf va raqam)": ["Пароль (не менее 8 символов, буквы и цифры)", "Password (at least 8 characters, letters and digits)"],
+"Parollar mos emas": ["Пароли не совпадают", "Passwords do not match"],
+"Parolni takrorlang": ["Повторите пароль", "Repeat password"],
+"Rad etish": ["Отклонить", "Reject"],
+"Ro‘yxatdan o‘tish": ["Регистрация", "Sign up"],
+"Ro‘yxatdan o‘tish hozircha yopiq. Administratorga murojaat qiling.": ["Регистрация пока закрыта. Обратитесь к администратору.", "Registration is currently closed. Please contact the administrator."],
+"Talaba raqami psevdonimga aylantiriladi va ochiq holda saqlanmaydi (T2). Shaxsiy ma’lumotlar faqat rozilik asosida tahlil qilinadi (T1).": ["Номер студента превращается в псевдоним и не хранится в открытом виде (T2). Персональные данные анализируются только с согласия (T1).", "The student number is turned into a pseudonym and is not stored in plain form (T2). Personal data is analysed only with consent (T1)."],
+"Talaba yoki o‘qituvchi sifatida hisob oching. Hisob administrator tasdiqlagandan keyin faollashadi.": ["Создайте учётную запись студента или преподавателя. Она активируется после подтверждения администратором.", "Create a student or teacher account. It becomes active after administrator approval."],
+"Tasdiq kutayotgan arizalar yo‘q.": ["Заявок, ожидающих подтверждения, нет.", "No applications awaiting approval."],
+"Yopiq: yangi hisoblarni faqat administrator yaratadi.": ["Закрыта: новые учётные записи создаёт только администратор.", "Closed: only the administrator creates new accounts."],
+"Yopish": ["Закрыть", "Close"],
+"tasdiq kutilmoqda": ["ожидает подтверждения", "awaiting approval"],
+"Testlar": ["Тесты", "Tests"],
+"javob: indekslar, grafiklar, tavsiyalar": ["ответ: индексы, графики, рекомендации", "response: indices, charts, recommendations"],
+"Yuqori": [
+"Высокий",
+"High"
+],
+"O‘rta": [
+"Средний",
+"Medium"
+],
+"Past": [
+"Низкий",
+"Low"
+],
+"Yetarli emas": [
+"Недостаточно данных",
+"Insufficient data"
+],
+"Raqamli etika tamoyillarini yaxshi biladi va amalda qo‘llaydi": [
+"Хорошо знает принципы цифровой этики и применяет их на практике",
+"Knows digital ethics principles well and applies them in practice"
+],
+"Asosiy qoidalarni biladi, ammo ayrim kamchiliklarga ega": [
+"Знает основные правила, но имеет отдельные недостатки",
+"Knows the basic rules but has some gaps"
+],
+"Raqamli etika bo‘yicha bilim va ko‘nikmalari yetarli emas": [
+"Знаний и навыков в области цифровой этики недостаточно",
+"Digital ethics knowledge and skills are insufficient"
+],
+"Hisoblash uchun ma’lumot yetarli emas": [
+"Недостаточно данных для расчёта",
+"Not enough data to calculate"
+],
+"Talaba": [
+"Студент",
+"Student"
+],
+"O‘qituvchi": [
+"Преподаватель",
+"Teacher"
+],
+"Rahbariyat": [
+"Руководство",
+"Management"
+],
+"Administrator": [
+"Администратор",
+"Administrator"
+],
+"Yangi": [
+"Новый",
+"New"
+],
+"Ko‘rib chiqilmoqda": [
+"На рассмотрении",
+"Under review"
+],
+"Yopildi": [
+"Закрыт",
+"Closed"
+],
+"Server bilan aloqa yo‘q. Dastur ishga tushirilganini tekshiring.": [
+"Нет связи с сервером. Проверьте, что программа запущена.",
+"No connection to the server. Check that the application is running."
+],
+"Sessiya tugadi, qayta kiring": [
+"Сессия истекла, войдите снова",
+"Session expired, please sign in again"
+],
+"Bekor qilish": [
+"Отмена",
+"Cancel"
+],
+"SINTETIK (DEMO) MA’LUMOTLAR.": [
+"СИНТЕТИЧЕСКИЕ (ДЕМО) ДАННЫЕ.",
+"SYNTHETIC (DEMO) DATA."
+],
+"Ushbu sahifadagi barcha raqamlar platforma imkoniyatlarini namoyish qilish uchun tasodifiy yaratilgan va tadqiqot natijasi emas. Haqiqiy ishga o‘tish uchun administrator demo ma’lumotlarni tozalab, o‘z ma’lumotlarini import qiladi.": [
+"Все числа на этой странице сгенерированы случайно для демонстрации возможностей платформы и не являются результатами исследования. Для реальной работы администратор удаляет демо-данные и импортирует собственные.",
+"All numbers on this page were randomly generated to demonstrate the platform and are not research results. For real use, the administrator clears the demo data and imports their own."
+],
+"Natijangiz yuqori. Bilimlaringizni boshqalar bilan bo‘lishing va shu darajani saqlang.": [
+"Ваш результат высокий. Делитесь знаниями с другими и сохраняйте этот уровень.",
+"Your result is high. Share your knowledge with others and keep up this level."
+],
+"Yuqori daraja: qo‘llab-quvvatlovchi tadbirlar yetarli, ijobiy tajribani tarqatish tavsiya etiladi.": [
+"Высокий уровень: поддерживающих мероприятий достаточно, рекомендуется распространять положительный опыт.",
+"High level: supportive activities are sufficient; sharing good practice is recommended."
+],
+"Natijangiz o‘rta. Quyidagi eng past tamoyillar bo‘yicha tavsiyalarni bajaring – yuqori darajaga yetish mumkin.": [
+"Ваш результат средний. Выполните рекомендации по самым низким принципам – высокий уровень достижим.",
+"Your result is medium. Follow the recommendations for your lowest principles – a high level is within reach."
+],
+"O‘rta daraja: eng past tamoyillar bo‘yicha maqsadli ta’limiy tadbirlar tavsiya etiladi.": [
+"Средний уровень: рекомендуются целевые учебные мероприятия по самым низким принципам.",
+"Medium level: targeted learning activities on the lowest principles are recommended."
+],
+"Natijangiz past. Bu jazo yoki baho emas – tavsiyalar bo‘limidagi qisqa mashg‘ulotlardan boshlang.": [
+"Ваш результат низкий. Это не наказание и не оценка – начните с коротких занятий в разделе рекомендаций.",
+"Your result is low. This is not a penalty or a grade – start with the short activities in the recommendations section."
+],
+"Past daraja: o‘quv tadbiri (trening, seminar) va kuratorlik yordami tavsiya etiladi. Qarorni mas’ul xodim qabul qiladi (T6).": [
+"Низкий уровень: рекомендуются учебные мероприятия (тренинг, семинар) и поддержка куратора. Решение принимает ответственный сотрудник (T6).",
+"Low level: learning activities (training, seminar) and tutor support are recommended. A responsible staff member makes the decision (T6)."
+],
+"Natija hisoblanmadi: kamida 3 ta tamoyil bo‘yicha ma’lumot kerak.": [
+"Результат не рассчитан: нужны данные минимум по 3 принципам.",
+"Result not calculated: data on at least 3 principles is required."
+],
+"Eng kuchli tamoyil: <b>{0}</b> ({1}).": [
+"Самый сильный принцип: <b>{0}</b> ({1}).",
+"Strongest principle: <b>{0}</b> ({1})."
+],
+"Eng zaif tamoyil: <b>{0}</b> ({1}) – birinchi navbatda shu yo‘nalishda ishlash tavsiya etiladi.": [
+"Самый слабый принцип: <b>{0}</b> ({1}) – рекомендуется работать в первую очередь над ним.",
+"Weakest principle: <b>{0}</b> ({1}) – work on this area first."
+],
+"Signal chegarasidan ({0}) past: {1}.": [
+"Ниже порога сигнала ({0}): {1}.",
+"Below the signal threshold ({0}): {1}."
+],
+"Guruh o‘rtachasidan yuqori: {0}.": [
+"Выше среднего по группе: {0}.",
+"Above the group average: {0}."
+],
+"Guruh o‘rtachasidan past: {0}.": [
+"Ниже среднего по группе: {0}.",
+"Below the group average: {0}."
+],
+"Til": [
+"Язык",
+"Language"
+],
+"Kunduzgi / tungi rejim": [
+"Дневной / ночной режим",
+"Light / dark mode"
+],
+"raqamli etika tahliliy platformasi": [
+"аналитическая платформа цифровой этики",
+"digital ethics analytics platform"
+],
+"Raqamli etika tahliliy platformasi": [
+"Аналитическая платформа цифровой этики",
+"Digital Ethics Analytics Platform"
+],
+"O‘quv jarayonida raqamli etika tamoyillariga amal qilinish darajasini Raqamli etika indeksi (REI) orqali o‘lchash, xavflarni erta aniqlash va ma’lumotlarga asoslangan pedagogik qarorlarni qo‘llab-quvvatlash.": [
+"Измерение уровня соблюдения принципов цифровой этики в учебном процессе с помощью Индекса цифровой этики (REI), раннее выявление рисков и поддержка педагогических решений на основе данных.",
+"Measuring adherence to digital ethics principles in the learning process through the Digital Ethics Index (REI), detecting risks early and supporting data-informed pedagogical decisions."
+],
+"Platformaning o‘zi raqamli etika talablariga javob beradi: ongli rozilik, psevdonimlashtirish, n ≥ {0} anonimlik chegarasi, inson nazorati, harakatlar jurnali (T1–T8).": [
+"Сама платформа соответствует требованиям цифровой этики: информированное согласие, псевдонимизация, порог анонимности n ≥ {0}, человеческий контроль, журнал действий (T1–T8).",
+"The platform itself meets digital ethics requirements: informed consent, pseudonymisation, an anonymity threshold of n ≥ {0}, human oversight and an audit log (T1–T8)."
+],
+"Tizimga kirish": [
+"Вход в систему",
+"Sign in"
+],
+"Login": [
+"Логин",
+"Username"
+],
+"Parol": [
+"Пароль",
+"Password"
+],
+"Kirish": [
+"Войти",
+"Sign in"
+],
+"Demo hisoblar (sintetik ma’lumotlar):": [
+"Демо-аккаунты (синтетические данные):",
+"Demo accounts (synthetic data):"
+],
+"Umumiy panel": [
+"Общая панель",
+"Overview"
+],
+"Kesimlar": [
+"Срезы",
+"Breakdowns"
+],
+"Algoritm va T1–T8": [
+"Алгоритм и T1–T8",
+"Algorithm & T1–T8"
+],
+"Tajriba-sinov": [
+"Педагогический эксперимент",
+"Experiment"
+],
+"Xolislik auditi": [
+"Аудит беспристрастности",
+"Fairness audit"
+],
+"Sifat va ishonchlilik": [
+"Качество и надёжность",
+"Quality & reliability"
+],
+"Signallar": [
+"Сигналы",
+"Signals"
+],
+"Hisobotlar": [
+"Отчёты",
+"Reports"
+],
+"Mening natijam": [
+"Мой результат",
+"My result"
+],
+"Diagnostika": [
+"Диагностика",
+"Diagnostics"
+],
+"Tavsiyalar": [
+"Рекомендации",
+"Recommendations"
+],
+"Rozilik va ma’lumotlarim": [
+"Согласие и мои данные",
+"Consent & my data"
+],
+"Guruhlarim": [
+"Мои группы",
+"My groups"
+],
+"Algoritm izi": [
+"Трассировка алгоритма",
+"Algorithm trace"
+],
+"Hisobot": [
+"Отчёт",
+"Report"
+],
+"Boshqaruv": [
+"Управление",
+"Administration"
+],
+"Holat": [
+"Состояние",
+"Status"
+],
+"Ma’lumot importi": [
+"Импорт данных",
+"Data import"
+],
+"O‘lchov davrlari": [
+"Периоды измерения",
+"Measurement periods"
+],
+"Foydalanuvchilar": [
+"Пользователи",
+"Users"
+],
+"Guruhlar": [
+"Группы",
+"Groups"
+],
+"Sozlamalar va AHP": [
+"Настройки и AHP",
+"Settings & AHP"
+],
+"API kalitlari": [
+"API-ключи",
+"API keys"
+],
+"Harakatlar jurnali": [
+"Журнал действий",
+"Audit log"
+],
+"Tahlil": [
+"Анализ",
+"Analytics"
+],
+"Metodika va arxitektura": [
+"Методика и архитектура",
+"Methodology & architecture"
+],
+"Platformani baholash (SUS)": [
+"Оценка платформы (SUS)",
+"Rate the platform (SUS)"
+],
+"Umumiy": [
+"Общее",
+"General"
+],
+"Menyu": [
+"Меню",
+"Menu"
+],
+"Parolni o‘zgartirish": [
+"Сменить пароль",
+"Change password"
+],
+"Chiqish": [
+"Выйти",
+"Sign out"
+],
+"Joriy parol": [
+"Текущий пароль",
+"Current password"
+],
+"Yangi parol (kamida 8 belgi, harf va raqam)": [
+"Новый пароль (не менее 8 символов, буквы и цифры)",
+"New password (at least 8 characters, letters and digits)"
+],
+"Saqlash": [
+"Сохранить",
+"Save"
+],
+"Parol o‘zgartirildi": [
+"Пароль изменён",
+"Password changed"
+],
+"O‘lchov davri": [
+"Период измерения",
+"Measurement period"
+],
+"Yuklanmoqda…": [
+"Загрузка…",
+"Loading…"
+],
+"Foydalanuvchi kompyuter, noutbuk yoki mobil telefondan veb-platformaga kiradi": [
+"Пользователь входит на веб-платформу с компьютера, ноутбука или мобильного телефона",
+"The user accesses the web platform from a computer, laptop or mobile phone"
+],
+"Autentifikatsiya va rolga asoslangan kirish tekshiriladi (T8)": [
+"Проверяется аутентификация и ролевой доступ (T8)",
+"Authentication and role-based access are checked (T8)"
+],
+"Rozilik moduli: rozilik = 1 bo‘lsa ma’lumot qayta ishlanadi (T2)": [
+"Модуль согласия: данные обрабатываются, если согласие = 1 (T2)",
+"Consent module: data is processed only if consent = 1 (T2)"
+],
+"LMS, bilim testlari va so‘rovnoma ma’lumotlari API / CSV orqali qabul qilinadi": [
+"Данные LMS, тестов знаний и анкет поступают через API / CSV",
+"LMS, knowledge test and survey data are received via API / CSV"
+],
+"REI tahlil yadrosi: anonimlashtirish, me’yorlash (3.1), I_k (3.2), REI (3.3)": [
+"Ядро анализа REI: анонимизация, нормализация (3.1), I_k (3.2), REI (3.3)",
+"REI analysis core: anonymisation, normalisation (3.1), I_k (3.2), REI (3.3)"
+],
+"Natijalar rolga mos boshqaruv paneliga uzatiladi": [
+"Результаты передаются на панель, соответствующую роли",
+"Results are passed to the role-specific dashboard"
+],
+"Natija va tavsiya foydalanuvchiga qaytariladi": [
+"Результат и рекомендация возвращаются пользователю",
+"The result and recommendation are returned to the user"
+],
+"Inson nazorati: mas’ul xodim tavsiyani ko‘rib chiqib qaror qabul qiladi (T6)": [
+"Человеческий контроль: ответственный сотрудник рассматривает рекомендацию и принимает решение (T6)",
+"Human oversight: a responsible staff member reviews the recommendation and decides (T6)"
+],
+"Rahbariyat / administrator": [
+"Руководство / администратор",
+"Management / administrator"
+],
+"Qurilmalar": [
+"Устройства",
+"Devices"
+],
+"Kompyuter": [
+"Компьютер",
+"Computer"
+],
+"Noutbuk": [
+"Ноутбук",
+"Laptop"
+],
+"Mobil telefon": [
+"Мобильный телефон",
+"Mobile phone"
+],
+"Autentifikatsiya, rolga asoslangan kirish (T8)": [
+"Аутентификация, ролевой доступ (T8)",
+"Authentication, role-based access (T8)"
+],
+"veb-platformasi": [
+"веб-платформа",
+"web platform"
+],
+"Rozilik moduli (T2)": [
+"Модуль согласия (T2)",
+"Consent module (T2)"
+],
+"rozilik = 1 bo‘lsa davom": [
+"продолжить, если согласие = 1",
+"continue if consent = 1"
+],
+"REI tahlil yadrosi": [
+"Ядро анализа REI",
+"REI analysis core"
+],
+"Anonimlashtirish (T4)": [
+"Анонимизация (T4)",
+"Anonymisation (T4)"
+],
+"0–1 oralig‘iga me’yorlash (1)": [
+"Нормализация в диапазон 0–1 (1)",
+"Normalisation to the 0–1 range (1)"
+],
+"I_k hisoblash (2)": [
+"Расчёт I_k (2)",
+"Computing I_k (2)"
+],
+"Ma’lumot manbalari": [
+"Источники данных",
+"Data sources"
+],
+"LMS (Moodle) ko‘rsatkichlari": [
+"Показатели LMS (Moodle)",
+"LMS (Moodle) indicators"
+],
+"Bilim testlari bazasi": [
+"База тестов знаний",
+"Knowledge test bank"
+],
+"So‘rovnoma (Likert) bazasi": [
+"База анкет (Лайкерт)",
+"Survey (Likert) bank"
+],
+"Anonim agregatlar va harakatlar jurnali (T8)": [
+"Анонимные агрегаты и журнал действий (T8)",
+"Anonymous aggregates and audit log (T8)"
+],
+"Boshqaruv panellari": [
+"Панели управления",
+"Dashboards"
+],
+"Talaba: o‘z REI va tavsiyalari (T5)": [
+"Студент: свой REI и рекомендации (T5)",
+"Student: own REI and recommendations (T5)"
+],
+"O‘qituvchi: guruh agregati": [
+"Преподаватель: агрегат группы",
+"Teacher: group aggregate"
+],
+"Rahbariyat: anonim kesimlar (n ≥ {0})": [
+"Руководство: анонимные срезы (n ≥ {0})",
+"Management: anonymous breakdowns (n ≥ {0})"
+],
+"Inson nazorati (T6): mas’ul xodim tavsiyani ko‘rib chiqib qaror qabul qiladi": [
+"Человеческий контроль (T6): ответственный сотрудник рассматривает рекомендацию и принимает решение",
+"Human oversight (T6): a responsible staff member reviews the recommendation and decides"
+],
+"Natija va tavsiya rolga mos ravishda foydalanuvchiga qaytadi": [
+"Результат и рекомендация возвращаются пользователю в соответствии с ролью",
+"The result and recommendation are returned to the user according to their role"
+],
+"Taqdimot qatlami": [
+"Уровень представления",
+"Presentation layer"
+],
+"Rolga mos boshqaruv panellari · grafiklar · CSV/XLSX hisobot": [
+"Панели по ролям · графики · отчёт CSV/XLSX",
+"Role-based dashboards · charts · CSV/XLSX report"
+],
+"Tahlil qatlami": [
+"Уровень анализа",
+"Analysis layer"
+],
+"REI hisoblash · guruhlar kesimida taqqoslash · dinamika · tavsiyalar": [
+"Расчёт REI · сравнение по группам · динамика · рекомендации",
+"REI calculation · group comparison · trends · recommendations"
+],
+"Ishlov berish qatlami": [
+"Уровень обработки",
+"Processing layer"
+],
+"0–1 oralig‘iga me’yorlash · anonimlashtirish · agregatsiya (n ≥ {0})": [
+"Нормализация 0–1 · анонимизация · агрегирование (n ≥ {0})",
+"0–1 normalisation · anonymisation · aggregation (n ≥ {0})"
+],
+"Ma’lumotlarni yig‘ish qatlami": [
+"Уровень сбора данных",
+"Data collection layer"
+],
+"Bilim testi · so‘rovnoma (Likert) · LMS ko‘rsatkichlari · rozilik moduli": [
+"Тест знаний · анкета (Лайкерт) · показатели LMS · модуль согласия",
+"Knowledge test · survey (Likert) · LMS indicators · consent module"
+],
+"Etik cheklovlar": [
+"Этические ограничения",
+"Ethical constraints"
+],
+"Ma’lumot qabul qilish": [
+"Приём данных",
+"Data intake"
+],
+"Test natijalari": [
+"Результаты тестов",
+"Test results"
+],
+"So‘rovnoma javoblari": [
+"Ответы анкет",
+"Survey responses"
+],
+"LMS eksporti (CSV/XLSX, API)": [
+"Экспорт LMS (CSV/XLSX, API)",
+"LMS export (CSV/XLSX, API)"
+],
+"Etik filtr": [
+"Этический фильтр",
+"Ethics filter"
+],
+"Rozilik tekshiruvi (T2)": [
+"Проверка согласия (T2)",
+"Consent check (T2)"
+],
+"Minimallashtirish (T3)": [
+"Минимизация (T3)",
+"Minimisation (T3)"
+],
+"Tahlil moduli": [
+"Модуль анализа",
+"Analysis module"
+],
+"Me’yorlash (1)": [
+"Нормализация (1)",
+"Normalisation (1)"
+],
+"I_k va REI (2)–(3)": [
+"I_k и REI (2)–(3)",
+"I_k and REI (2)–(3)"
+],
+"Xolislik auditi (T7)": [
+"Аудит беспристрастности (T7)",
+"Fairness audit (T7)"
+],
+"Hisobot generatsiyasi": [
+"Генерация отчётов",
+"Report generation"
+],
+"Rolga mos panel": [
+"Панель по роли",
+"Role-based dashboard"
+],
+"Tavsiyalar (qarorni inson qabul qiladi)": [
+"Рекомендации (решение принимает человек)",
+"Recommendations (a human makes the decision)"
+],
+"CSV / XLSX hisobot eksporti": [
+"Экспорт отчёта CSV / XLSX",
+"CSV / XLSX report export"
+],
+"Foydalanuvchi interfeysi (veb, mobil brauzer)": [
+"Пользовательский интерфейс (веб, мобильный браузер)",
+"User interface (web, mobile browser)"
+],
+"yo‘q": [
+"нет",
+"no"
+],
+"Boshlash": [
+"Начало",
+"Start"
+],
+"Ma’lumotlarni yuklash (CSV / LMS API)": [
+"Загрузка данных (CSV / LMS API)",
+"Load data (CSV / LMS API)"
+],
+"{0} talaba, {1} qiymat": [
+"{0} студ., {1} значений",
+"{0} students, {1} values"
+],
+"Keyingi talaba yozuvini olish": [
+"Взять следующую запись студента",
+"Take the next student record"
+],
+"rozilik = 1 ?": [
+"согласие = 1 ?",
+"consent = 1 ?"
+],
+"ha: {0}": [
+"да: {0}",
+"yes: {0}"
+],
+"Hisobdan chiqarish (T2)": [
+"Исключить из расчёта (T2)",
+"Exclude from calculation (T2)"
+],
+"teskari": [
+"обратный",
+"reverse"
+],
+"{0} qiymat me’yorlandi": [
+"нормализовано значений: {0}",
+"{0} values normalised"
+],
+"{0} talaba": [
+"{0} студ.",
+"{0} students"
+],
+"{0} talaba (to‘liq emas: {1})": [
+"{0} студ. (неполные: {1})",
+"{0} students (incomplete: {1})"
+],
+"Yozuvlar tugadimi?": [
+"Записи закончились?",
+"All records processed?"
+],
+"keyingi yozuvga qaytish": [
+"вернуться к следующей записи",
+"go back to the next record"
+],
+"Guruhlar bo‘yicha agregatsiya": [
+"Агрегирование по группам",
+"Aggregation by group"
+],
+"{0} guruh": [
+"групп: {0}",
+"{0} groups"
+],
+"guruhda n ≥ {0} ?": [
+"в группе n ≥ {0} ?",
+"group n ≥ {0} ?"
+],
+"Guruh yashiriladi (T4)": [
+"Группа скрывается (T4)",
+"Group is hidden (T4)"
+],
+"Panel va tavsiyalarni chiqarish (T5)": [
+"Вывод панели и рекомендаций (T5)",
+"Output dashboard and recommendations (T5)"
+],
+"{0} signal": [
+"сигналов: {0}",
+"{0} signals"
+],
+"Inson qarori (T6) → Tugash": [
+"Решение человека (T6) → Конец",
+"Human decision (T6) → End"
+],
+"{0} ochiq, {1} yopilgan": [
+"{0} открыто, {1} закрыто",
+"{0} open, {1} closed"
+],
+"qisman": [
+"частично",
+"partial"
+],
+"to‘liq": [
+"полностью",
+"full"
+],
+"Taklif etilgan platforma": [
+"Предлагаемая платформа",
+"Proposed platform"
+],
+"Hali natija yo‘q": [
+"Результатов пока нет",
+"No results yet"
+],
+"Diagnostika (bilim testi va o‘zini baholash) topshiring yoki LMS ma’lumotlari import qilinishini kuting.": [
+"Пройдите диагностику (тест знаний и самооценку) или дождитесь импорта данных LMS.",
+"Complete the diagnostics (knowledge test and self-assessment) or wait for LMS data to be imported."
+],
+"Diagnostikani boshlash": [
+"Начать диагностику",
+"Start diagnostics"
+],
+"Raqamli etika indeksi (REI)": [
+"Индекс цифровой этики (REI)",
+"Digital Ethics Index (REI)"
+],
+"REI – besh tamoyil bo‘yicha qisman indekslarning vaznli yig‘indisi, (3.3) formula. 0 – eng past, 1 – eng yuqori.": [
+"REI – взвешенная сумма частных индексов по пяти принципам, формула (3.3). 0 – минимум, 1 – максимум.",
+"REI is the weighted sum of the partial indices for the five principles, formula (3.3). 0 is the lowest, 1 the highest."
+],
+"oldingi davrga nisbatan": [
+"по сравнению с предыдущим периодом",
+"compared with the previous period"
+],
+"Guruh": [
+"Группа",
+"Group"
+],
+"Psevdonim": [
+"Псевдоним",
+"Pseudonym"
+],
+"Ismingiz hisobotlarda ko‘rsatilmaydi (T4).": [
+"Ваше имя не отображается в отчётах (T4).",
+"Your name is not shown in reports (T4)."
+],
+"Tamoyillar profili": [
+"Профиль по принципам",
+"Principle profile"
+],
+"Sizning natijangiz va guruh o‘rtachasi (n = {0})": [
+"Ваш результат и среднее по группе (n = {0})",
+"Your result and the group average (n = {0})"
+],
+"Sizning natijangiz": [
+"Ваш результат",
+"Your result"
+],
+"Guruh o‘rtachasi": [
+"Среднее по группе",
+"Group average"
+],
+"Tamoyillar bo‘yicha qisman indekslar I<sub>k</sub>": [
+"Частные индексы по принципам I<sub>k</sub>",
+"Partial indices by principle I<sub>k</sub>"
+],
+"Qora chiziq – guruh o‘rtachasi": [
+"Чёрная линия – среднее по группе",
+"Black line – group average"
+],
+"Guruhda n < {0}, guruh o‘rtachasi ko‘rsatilmaydi (T4)": [
+"В группе n < {0}, среднее по группе не показывается (T4)",
+"Group n < {0}; the group average is not shown (T4)"
+],
+"Natijangiz nimani anglatadi": [
+"Что означает ваш результат",
+"What your result means"
+],
+"Shaxsiy tavsiyalarni ko‘rish →": [
+"Смотреть личные рекомендации →",
+"See personal recommendations →"
+],
+"Davrlar bo‘yicha o‘zgarish": [
+"Изменение по периодам",
+"Change over periods"
+],
+"REI va tamoyillar dinamikasi": [
+"Динамика REI и принципов",
+"REI and principle trends"
+],
+"Natijangiz oldingi davrga nisbatan yaxshilangan (+{0}).": [
+"Ваш результат улучшился по сравнению с предыдущим периодом (+{0}).",
+"Your result improved compared with the previous period (+{0})."
+],
+"Natijangiz oldingi davrga nisbatan pasaygan ({0}). Tavsiyalarga e’tibor bering.": [
+"Ваш результат снизился по сравнению с предыдущим периодом ({0}). Обратите внимание на рекомендации.",
+"Your result decreased compared with the previous period ({0}). Pay attention to the recommendations."
+],
+"Natijangiz oldingi davr bilan deyarli bir xil.": [
+"Ваш результат почти не изменился.",
+"Your result is almost unchanged."
+],
+"Natijangiz qanday hisoblandi (shaffoflik, T5)": [
+"Как рассчитан ваш результат (прозрачность, T5)",
+"How your result was calculated (transparency, T5)"
+],
+"Har bir indikator (3.1) formula bo‘yicha [0; 1] oralig‘iga me’yorlanadi, tamoyil indeksi (3.2) – o‘rtacha, REI (3.3) – vaznli yig‘indi.": [
+"Каждый индикатор нормализуется в диапазон [0; 1] по формуле (3.1), индекс принципа (3.2) – среднее, REI (3.3) – взвешенная сумма.",
+"Each indicator is normalised to [0; 1] using formula (3.1); the principle index (3.2) is the mean, and REI (3.3) is the weighted sum."
+],
+"Vaznlar": [
+"Веса",
+"Weights"
+],
+"{0} ta indikator bo‘yicha ma’lumot yo‘q – tamoyil indeksi mavjud indikatorlar o‘rtachasi sifatida hisoblandi (m<sub>k</sub> = mavjudlar soni).": [
+"Нет данных по {0} индикаторам – индекс принципа рассчитан как среднее доступных индикаторов (m<sub>k</sub> = число доступных).",
+"No data for {0} indicators – the principle index was computed as the mean of the available ones (m<sub>k</sub> = number available)."
+],
+"Tamoyil": [
+"Принцип",
+"Principle"
+],
+"Indikator": [
+"Индикатор",
+"Indicator"
+],
+"Manba": [
+"Источник",
+"Source"
+],
+"Qiymat": [
+"Значение",
+"Value"
+],
+"Oraliq": [
+"Диапазон",
+"Range"
+],
+"Nima uchun yig‘iladi (T1)": [
+"Зачем собирается (T1)",
+"Why it is collected (T1)"
+],
+"Ma’lumotlarni qayta ishlashga rozilik (T2)": [
+"Согласие на обработку данных (T2)",
+"Consent to data processing (T2)"
+],
+"Natijalaringiz faqat roziligingiz bilan hisoblanadi. Rozilik bermasangiz, ma’lumotlaringiz tahlildan chiqariladi va hech qanday salbiy oqibat bo‘lmaydi.": [
+"Ваши результаты рассчитываются только с вашего согласия. Если вы не дадите согласие, ваши данные будут исключены из анализа без каких-либо негативных последствий.",
+"Your results are calculated only with your consent. If you do not consent, your data is excluded from the analysis with no negative consequences."
+],
+"Qaysi ma’lumotlar va nima uchun yig‘iladi (T1)": [
+"Какие данные и зачем собираются (T1)",
+"What data is collected and why (T1)"
+],
+"Maqsadi": [
+"Цель",
+"Purpose"
+],
+"Roziman": [
+"Согласен(на)",
+"I agree"
+],
+"Rozi emasman": [
+"Не согласен(на)",
+"I do not agree"
+],
+"Versiya": [
+"Версия",
+"Version"
+],
+"Rozilik qayd etildi": [
+"Согласие зарегистрировано",
+"Consent recorded"
+],
+"Qaroringiz qayd etildi. Ma’lumotlaringiz tahlil qilinmaydi.": [
+"Ваше решение зарегистрировано. Ваши данные не будут анализироваться.",
+"Your decision has been recorded. Your data will not be analysed."
+],
+"Javoblarni yuborish": [
+"Отправка ответов",
+"Submit answers"
+],
+"Barcha 5 tamoyil bo‘yicha test va so‘rovnoma to‘ldirildi. Natijalar «{0}» davriga yoziladi.": [
+"Тест и анкета по всем 5 принципам заполнены. Результаты будут записаны в период «{0}».",
+"The test and survey for all 5 principles are complete. Results will be saved to the period “{0}”."
+],
+"Natijalar faqat sizga va umumlashtirilgan holda (kamida {0} kishilik guruh) o‘qituvchi va rahbariyatga ko‘rinadi. Alohida javoblaringizni hech kim ko‘rmaydi.": [
+"Результаты видны только вам, а преподавателю и руководству – в обобщённом виде (группа не менее {0} человек). Ваши отдельные ответы никто не видит.",
+"Results are visible only to you, and to teachers and management only in aggregated form (groups of at least {0}). Nobody sees your individual answers."
+],
+"Bilim testi (B)": [
+"Тест знаний (B)",
+"Knowledge test (B)"
+],
+"Har bir savolga bitta to‘g‘ri javobni tanlang.": [
+"Выберите один правильный ответ на каждый вопрос.",
+"Choose one correct answer for each question."
+],
+"O‘zini o‘zi baholash (S)": [
+"Самооценка (S)",
+"Self-assessment (S)"
+],
+"Har bir fikrga qanchalik qo‘shilishingizni belgilang.": [
+"Отметьте, насколько вы согласны с каждым утверждением.",
+"Indicate how much you agree with each statement."
+],
+"Yuborish": [
+"Отправить",
+"Submit"
+],
+"Test": [
+"Тест",
+"Test"
+],
+"So‘rovnoma": [
+"Анкета",
+"Survey"
+],
+"Qadam {0} / 11": [
+"Шаг {0} / 11",
+"Step {0} / 11"
+],
+"Orqaga": [
+"Назад",
+"Back"
+],
+"Keyingi": [
+"Далее",
+"Next"
+],
+"Natijalar saqlandi": [
+"Результаты сохранены",
+"Results saved"
+],
+"Barcha savollarga javob bering": [
+"Ответьте на все вопросы",
+"Please answer all questions"
+],
+"Javoblaringiz saqlandi. Quyida test natijasi va to‘g‘ri javoblar tahlili.": [
+"Ваши ответы сохранены. Ниже – результат теста и разбор правильных ответов.",
+"Your answers have been saved. Below are your test results and a review of the correct answers."
+],
+"Diagnostika natijasi": [
+"Результат диагностики",
+"Diagnostic result"
+],
+"B – bilim testi (0–100), S – o‘zini o‘zi baholash (1–5). Daraja me’yorlangan qiymat bo‘yicha (3.1).": [
+"B – тест знаний (0–100), S – самооценка (1–5). Уровень – по нормализованному значению (3.1).",
+"B – knowledge test (0–100), S – self-assessment (1–5). Level is based on the normalised value (3.1)."
+],
+"Daraja": [
+"Уровень",
+"Level"
+],
+"Umumiy natijamni ko‘rish (REI)": [
+"Посмотреть общий результат (REI)",
+"See my overall result (REI)"
+],
+"Savollar tahlili": [
+"Разбор вопросов",
+"Question review"
+],
+"Xato javoblar ostida to‘g‘ri javob ko‘rsatilgan – bu o‘rganish uchun.": [
+"Под неверными ответами показан правильный – это для обучения.",
+"For wrong answers the correct one is shown – this is for learning."
+],
+"Sizning javobingiz": [
+"Ваш ответ",
+"Your answer"
+],
+"To‘g‘ri javob": [
+"Правильный ответ",
+"Correct answer"
+],
+"Tavsiyalar oxirgi davrdagi qisman indekslaringiz (I<sub>k</sub> &lt; 0,75) asosida, eng past natijadan boshlab tartiblangan. Bu – ta’limiy yordam, baholash yoki jazo emas (T6).": [
+"Рекомендации основаны на ваших частных индексах за последний период (I<sub>k</sub> &lt; 0,75) и упорядочены от самого низкого результата. Это учебная поддержка, а не оценка или наказание (T6).",
+"Recommendations are based on your partial indices for the latest period (I<sub>k</sub> &lt; 0.75), ordered from the lowest result. This is learning support, not a grade or a penalty (T6)."
+],
+"Birinchi navbatdagi yo‘nalish": [
+"Приоритетное направление",
+"Top priority"
+],
+"{0}-navbat": [
+"{0}-я очередь",
+"Priority {0}"
+],
+"Barcha tamoyillar bo‘yicha natijangiz yuqori darajada. Shu tarzda davom eting!": [
+"Ваш результат по всем принципам высокий. Продолжайте в том же духе!",
+"Your result is high on all principles. Keep it up!"
+],
+"Tavsiyalar diagnostikadan keyin paydo bo‘ladi.": [
+"Рекомендации появятся после диагностики.",
+"Recommendations will appear after the diagnostics."
+],
+"platforma": [
+"платформа",
+"platform"
+],
+"import": [
+"импорт",
+"import"
+],
+"Joriy holat": [
+"Текущее состояние",
+"Current status"
+],
+"Rozilik berilgan": [
+"Согласие дано",
+"Consent given"
+],
+"Rozilik berilmagan": [
+"Согласие не дано",
+"Consent not given"
+],
+"Roziligingizni istalgan vaqtda qaytarib olishingiz mumkin. Shundan so‘ng ma’lumotlaringiz tahlil va hisobotlarga kiritilmaydi.": [
+"Вы можете отозвать согласие в любое время. После этого ваши данные не будут включаться в анализ и отчёты.",
+"You can withdraw consent at any time. After that, your data will not be included in analyses or reports."
+],
+"Roziligimni qaytarib olaman": [
+"Отозвать согласие",
+"Withdraw my consent"
+],
+"Rozilik berish": [
+"Дать согласие",
+"Give consent"
+],
+"Rozilik tarixi": [
+"История согласия",
+"Consent history"
+],
+"Sana": [
+"Дата",
+"Date"
+],
+"berilgan": [
+"дано",
+"given"
+],
+"qaytarib olingan / yo‘q": [
+"отозвано / нет",
+"withdrawn / none"
+],
+"Mening ma’lumotlarim": [
+"Мои данные",
+"My data"
+],
+"Platformada saqlanayotgan barcha ma’lumotlaringizni yuklab olishingiz yoki o‘chirishni talab qilishingiz mumkin (“Shaxsga doir ma’lumotlar to‘g‘risida”gi Qonun).": [
+"Вы можете скачать все ваши данные, хранящиеся на платформе, или потребовать их удаления (Закон «О персональных данных»).",
+"You can download all your data stored on the platform or request its deletion (Law “On Personal Data”)."
+],
+"Ma’lumotlarimni yuklab olish (JSON)": [
+"Скачать мои данные (JSON)",
+"Download my data (JSON)"
+],
+"Ma’lumotlarimni o‘chirish.": [
+"Удаление моих данных.",
+"Delete my data."
+],
+"Barcha o‘lchov natijalaringiz o‘chiriladi va rozilik qaytarib olinadi. Bu amalni ortga qaytarib bo‘lmaydi.": [
+"Все ваши результаты измерений будут удалены, а согласие отозвано. Это действие необратимо.",
+"All your measurement results will be deleted and consent withdrawn. This cannot be undone."
+],
+"Ma’lumotlarimni o‘chirish": [
+"Удалить мои данные",
+"Delete my data"
+],
+"Rozilik matni": [
+"Текст согласия",
+"Consent text"
+],
+"Ma’lumotlaringiz tahlil va hisobotlarga kiritilmaydi. Keyinroq yana rozilik berishingiz mumkin.": [
+"Ваши данные не будут включаться в анализ и отчёты. Позже вы сможете снова дать согласие.",
+"Your data will not be included in analyses or reports. You can give consent again later."
+],
+"Tasdiqlash": [
+"Подтвердить",
+"Confirm"
+],
+"Rozilik qaytarib olindi": [
+"Согласие отозвано",
+"Consent withdrawn"
+],
+"Ma’lumotlarni o‘chirishni tasdiqlang": [
+"Подтвердите удаление данных",
+"Confirm data deletion"
+],
+"Barcha o‘lchov natijalaringiz o‘chiriladi.": [
+"Все ваши результаты измерений будут удалены.",
+"All your measurement results will be deleted."
+],
+"O‘chirish": [
+"Удалить",
+"Delete"
+],
+"Ma’lumotlaringiz o‘chirildi": [
+"Ваши данные удалены",
+"Your data has been deleted"
+],
+"REI taqsimoti": [
+"Распределение REI",
+"REI distribution"
+],
+"{0} nafar": [
+"{0} чел.",
+"{0} people"
+],
+"signal: {0}": [
+"сигнал: {0}",
+"signal: {0}"
+],
+"signal yo‘q": [
+"сигналов нет",
+"no signals"
+],
+"talabalarning {0} qismi past darajada": [
+"{0} студентов на низком уровне",
+"{0} of students at the low level"
+],
+"Guruhlar bo‘yicha xulosa": [
+"Вывод по группам",
+"Summary by group"
+],
+"{0} ta guruh n < {1} sababli ko‘rsatilmadi (T4).": [
+"Не показано групп из-за n < {1}: {0} (T4).",
+"{0} groups not shown because n < {1} (T4)."
+],
+"Guruhlarim bo‘yicha REI": [
+"REI по моим группам",
+"REI for my groups"
+],
+"Faqat ko‘rsatilgan guruhlardagi rozilik bergan talabalar bo‘yicha o‘rtacha REI.": [
+"Средний REI только по давшим согласие студентам показанных групп.",
+"Mean REI only for consenting students in the shown groups."
+],
+"Tahlilga kirgan talabalar": [
+"Студентов в анализе",
+"Students analysed"
+],
+"faqat rozilik berganlar (T2)": [
+"только давшие согласие (T2)",
+"consenting students only (T2)"
+],
+"Ko‘rsatilgan guruhlar": [
+"Показанные группы",
+"Groups shown"
+],
+"n < {0} guruhlar yashiriladi (T4)": [
+"группы с n < {0} скрываются (T4)",
+"groups with n < {0} are hidden (T4)"
+],
+"Ochiq signallar": [
+"Открытые сигналы",
+"Open signals"
+],
+"Ko‘rib chiqish →": [
+"Рассмотреть →",
+"Review →"
+],
+"Guruhda biror I_k signal chegarasidan past bo‘lsa yaratiladi; yopish uchun yozma qaror kerak (T6).": [
+"Создаётся, если какой-либо I_k группы ниже порога сигнала; для закрытия требуется письменное решение (T6).",
+"Created when any group I_k falls below the signal threshold; closing requires a written decision (T6)."
+],
+"Guruhlar va tamoyillar": [
+"Группы и принципы",
+"Groups and principles"
+],
+"Qisman indekslar I<sub>k</sub>; ▼ – 0,50 dan past (signal)": [
+"Частные индексы I<sub>k</sub>; ▼ – ниже 0,50 (сигнал)",
+"Partial indices I<sub>k</sub>; ▼ – below 0.50 (signal)"
+],
+"REI darajalari": [
+"Уровни REI",
+"REI levels"
+],
+"Barcha ko‘rsatilgan guruhlar bo‘yicha": [
+"По всем показанным группам",
+"Across all shown groups"
+],
+"Guruhlarni solishtirish": [
+"Сравнение групп",
+"Group comparison"
+],
+"Tamoyillar bo‘yicha o‘rtacha qiymatlar": [
+"Средние значения по принципам",
+"Mean values by principle"
+],
+"Guruhlar jadvali": [
+"Таблица групп",
+"Group table"
+],
+"Rozilik bergan talabalar soni {0} dan kam – natija anonimlik maqsadida ko‘rsatilmaydi (T4)": [
+"Число давших согласие студентов меньше {0} – результат не показывается ради анонимности (T4)",
+"Fewer than {0} consenting students – the result is hidden to protect anonymity (T4)"
+],
+"O‘qituvchi alohida talabaning javoblari va natijalarini ko‘rmaydi – faqat guruh agregatlari (3.5-jadval).": [
+"Преподаватель не видит ответы и результаты отдельных студентов – только агрегаты групп (табл. 3.5).",
+"Teachers do not see individual students' answers or results – only group aggregates (Table 3.5)."
+],
+"Inson nazorati (T6).": [
+"Человеческий контроль (T6).",
+"Human oversight (T6)."
+],
+"Signal guruhda biror tamoyil bo‘yicha qisman indeks {0} dan past bo‘lganda qoidaga asoslangan holda yaratiladi. Platforma faqat tekshirishni tavsiya qiladi: yakuniy xulosani va chorani mas’ul xodim belgilaydi, avtomatik intizomiy chora qo‘llanilmaydi.": [
+"Сигнал создаётся по правилу, когда частный индекс группы по какому-либо принципу ниже {0}. Платформа лишь рекомендует проверку: окончательный вывод и меры определяет ответственный сотрудник, автоматические дисциплинарные меры не применяются.",
+"A signal is created by rule when a group's partial index for any principle falls below {0}. The platform only recommends a review: the final conclusion and action are decided by a responsible staff member; no automatic disciplinary measures are applied."
+],
+"Yopildi (qaror qabul qilingan)": [
+"Закрыт (решение принято)",
+"Closed (decision made)"
+],
+"Fakultet": [
+"Факультет",
+"Faculty"
+],
+"Qaror / chora": [
+"Решение / мера",
+"Decision / action"
+],
+"Ko‘rib chiqish": [
+"Рассмотреть",
+"Review"
+],
+"Bu davr uchun signal yo‘q.": [
+"Для этого периода сигналов нет.",
+"No signals for this period."
+],
+"Signal": [
+"Сигнал",
+"Signal"
+],
+"Guruh o‘rtachasi I<sub>{0}</sub> = <b>{1}</b> (chegara {2})": [
+"Среднее по группе I<sub>{0}</sub> = <b>{1}</b> (порог {2})",
+"Group mean I<sub>{0}</sub> = <b>{1}</b> (threshold {2})"
+],
+"Tavsiya etilgan ta’limiy tadbir:": [
+"Рекомендуемое учебное мероприятие:",
+"Recommended learning activity:"
+],
+"Qabul qilingan qaror yoki chora (yopish uchun majburiy)": [
+"Принятое решение или мера (обязательно для закрытия)",
+"Decision or action taken (required to close)"
+],
+"Saqlandi": [
+"Сохранено",
+"Saved"
+],
+"Excel hisobot (XLSX)": [
+"Отчёт Excel (XLSX)",
+"Excel report (XLSX)"
+],
+"Natijalar, xolislik auditi, tajriba-sinov va indikatorlar varaqlari. Faqat anonim agregatlar.": [
+"Листы с результатами, аудитом беспристрастности, экспериментом и индикаторами. Только анонимные агрегаты.",
+"Sheets with results, fairness audit, experiment and indicators. Anonymous aggregates only."
+],
+"Natijalar va indikatorlar varaqlari. Faqat anonim agregatlar.": [
+"Листы с результатами и индикаторами. Только анонимные агрегаты.",
+"Sheets with results and indicators. Anonymous aggregates only."
+],
+"XLSX yuklab olish": [
+"Скачать XLSX",
+"Download XLSX"
+],
+"CSV jadval": [
+"Таблица CSV",
+"CSV table"
+],
+"Boshqa dasturlarda (SPSS, Excel) tahlil qilish uchun.": [
+"Для анализа в других программах (SPSS, Excel).",
+"For analysis in other software (SPSS, Excel)."
+],
+"CSV yuklab olish": [
+"Скачать CSV",
+"Download CSV"
+],
+"Chop etish / PDF": [
+"Печать / PDF",
+"Print / PDF"
+],
+"Rahbariyat uchun davriy tahliliy hisobot (brauzerda «PDF sifatida saqlash»).": [
+"Периодический аналитический отчёт для руководства (в браузере «Сохранить как PDF»).",
+"Periodic analytical report for management (use “Save as PDF” in the browser)."
+],
+"Hisobotni ochish": [
+"Открыть отчёт",
+"Open report"
+],
+"Davr": [
+"Период",
+"Period"
+],
+"Hisobot joriy interfeys tilida tuziladi. Har bir eksport harakatlar jurnaliga yoziladi (T8).": [
+"Отчёт формируется на текущем языке интерфейса. Каждый экспорт записывается в журнал действий (T8).",
+"The report is generated in the current interface language. Every export is recorded in the audit log (T8)."
+],
+"n < {0}: maxfiylik uchun ko‘rsatilmaydi (T4)": [
+"n < {0}: не показывается ради конфиденциальности (T4)",
+"n < {0}: hidden for privacy (T4)"
+],
+"{0}-kurs": [
+"{0} курс",
+"Year {0}"
+],
+"Talabalarning {0} qismi yuqori, {1} qismi o‘rta, {2} qismi past darajada.": [
+"{0} студентов на высоком, {1} на среднем и {2} на низком уровне.",
+"{0} of students are at the high level, {1} medium and {2} low."
+],
+"Eng past natija: <b>{0}</b> (REI {1}); eng yuqori: <b>{2}</b> (REI {3}).": [
+"Самый низкий результат: <b>{0}</b> (REI {1}); самый высокий: <b>{2}</b> (REI {3}).",
+"Lowest result: <b>{0}</b> (REI {1}); highest: <b>{2}</b> (REI {3})."
+],
+"{0} talaba rozilik bermagani uchun tahlilga kiritilmadi (T2).": [
+"Не включены в анализ из-за отсутствия согласия: {0} студ. (T2).",
+"{0} students were excluded from the analysis because they did not consent (T2)."
+],
+"{0} ta guruh n < {1} sababli yashirildi (T4).": [
+"Скрыто групп из-за n < {1}: {0} (T4).",
+"{0} groups were hidden because n < {1} (T4)."
+],
+"Tahliliy xulosa": [
+"Аналитический вывод",
+"Analytical summary"
+],
+"Platforma tavsiya beradi, qarorni inson qabul qiladi (T6).": [
+"Платформа даёт рекомендацию, решение принимает человек (T6).",
+"The platform recommends; a human decides (T6)."
+],
+"Integral indeks (REI)": [
+"Интегральный индекс (REI)",
+"Composite index (REI)"
+],
+"REI = Σ w_k·I_k (3.3). Darajalar: ≥ 0,75 yuqori; 0,50–0,75 o‘rta; < 0,50 past.": [
+"REI = Σ w_k·I_k (3.3). Уровни: ≥ 0,75 высокий; 0,50–0,75 средний; < 0,50 низкий.",
+"REI = Σ w_k·I_k (3.3). Levels: ≥ 0.75 high; 0.50–0.75 medium; < 0.50 low."
+],
+"Rozilik bergan talabalar": [
+"Студенты, давшие согласие",
+"Consenting students"
+],
+"jami yozuvlar: {0}, rozilik yo‘q: {1}": [
+"всего записей: {0}, без согласия: {1}",
+"total records: {0}, no consent: {1}"
+],
+"Faqat ongli rozilik bergan talabalar tahlilga kiradi (T2).": [
+"В анализ входят только студенты, давшие информированное согласие (T2).",
+"Only students who gave informed consent are analysed (T2)."
+],
+"yashirilgan (n < {0}): {1}": [
+"скрыто (n < {0}): {1}",
+"hidden (n < {0}): {1}"
+],
+"Rozilik bergan talabalar soni {0} dan kam guruhlar ko‘rsatilmaydi (T4).": [
+"Группы, где согласие дали менее {0} студентов, не показываются (T4).",
+"Groups with fewer than {0} consenting students are not shown (T4)."
+],
+"Eng zaif tamoyil": [
+"Самый слабый принцип",
+"Weakest principle"
+],
+"tavsiya: o‘quv tadbiri": [
+"рекомендация: учебное мероприятие",
+"recommendation: learning activity"
+],
+"Tamoyillar bo‘yicha indekslar (I₁–I₅)": [
+"Индексы по принципам (I₁–I₅)",
+"Indices by principle (I₁–I₅)"
+],
+"Muassasa bo‘yicha o‘rtacha": [
+"Среднее по учреждению",
+"Institution average"
+],
+"REI darajalari bo‘yicha taqsimot": [
+"Распределение по уровням REI",
+"Distribution by REI level"
+],
+"Talabalar soni va ulushi": [
+"Число и доля студентов",
+"Number and share of students"
+],
+"Guruhlar kesimida (anonim, agregat)": [
+"По группам (анонимно, агрегат)",
+"By group (anonymous, aggregated)"
+],
+"Hisobotni CSV ga eksport qilish": [
+"Экспортировать отчёт в CSV",
+"Export report to CSV"
+],
+"T4: rozilik bergan talabalar soni {0} dan kam guruhlar ko‘rsatilmaydi. T6: platforma faqat tavsiya beradi, qarorni inson qabul qiladi.": [
+"T4: группы, где согласие дали менее {0} студентов, не показываются. T6: платформа только рекомендует, решение принимает человек.",
+"T4: groups with fewer than {0} consenting students are not shown. T6: the platform only recommends; a human decides."
+],
+"Fakultetlar × tamoyillar": [
+"Факультеты × принципы",
+"Faculties × principles"
+],
+"Anonim agregatlar; ▼ – signal chegarasidan past": [
+"Анонимные агрегаты; ▼ – ниже порога сигнала",
+"Anonymous aggregates; ▼ – below the signal threshold"
+],
+"Dinamika": [
+"Динамика",
+"Trends"
+],
+"O‘lchov davrlari bo‘yicha REI va tamoyillar": [
+"REI и принципы по периодам измерения",
+"REI and principles by measurement period"
+],
+"Talabalar soni REI intervallari bo‘yicha": [
+"Число студентов по интервалам REI",
+"Number of students by REI interval"
+],
+"Fakultetlar bo‘yicha REI": [
+"REI по факультетам",
+"REI by faculty"
+],
+"O‘rtacha qiymat va darajasi": [
+"Среднее значение и уровень",
+"Mean value and level"
+],
+"Rahbariyat faqat anonim agregatlarni ko‘radi: guruh, fakultet, yo‘nalish va kurs kesimida, har birida kamida {0} nafar rozilik bergan talaba (3.5-jadval, T4).": [
+"Руководство видит только анонимные агрегаты: по группам, факультетам, направлениям и курсам, в каждом не менее {0} давших согласие студентов (табл. 3.5, T4).",
+"Management sees only anonymous aggregates by group, faculty, programme and year, each with at least {0} consenting students (Table 3.5, T4)."
+],
+"Yo‘nalishlar kesimida": [
+"По направлениям",
+"By programme"
+],
+"Yo‘nalish": [
+"Направление",
+"Programme"
+],
+"Kurslar kesimida": [
+"По курсам",
+"By year of study"
+],
+"Kurs": [
+"Курс",
+"Year"
+],
+"Fakultetlar kesimida": [
+"По факультетам",
+"By faculty"
+],
+"Guruhlar kesimida": [
+"По группам",
+"By group"
+],
+"{0} ta indikator, har birining maqsadi talabaga ko‘rsatiladi": [
+"Индикаторов: {0}; цель каждого показывается студенту",
+"{0} indicators; the purpose of each is shown to students"
+],
+"{0} talaba rozilik bergan; {1} talaba hisobdan chiqarilgan": [
+"Дали согласие: {0} студ.; исключены из расчёта: {1}",
+"{0} students consented; {1} excluded from the calculation"
+],
+"Bazada ism, e-pochta va talaba raqami saqlanmaydi; importda ortiqcha ustunlar tashlab yuboriladi": [
+"В базе не хранятся имя, e-mail и номер студента; лишние столбцы при импорте отбрасываются",
+"Names, e-mails and student numbers are not stored; extra columns are dropped on import"
+],
+"{0} ta psevdonim (HMAC); {1} ta guruh n < {2} sababli yashirilgan": [
+"Псевдонимов (HMAC): {0}; скрыто групп из-за n < {2}: {1}",
+"{0} pseudonyms (HMAC); {1} groups hidden because n < {2}"
+],
+"(3.1)–(3.3) formulalar, vaznlar va har bir indikator hissasi foydalanuvchiga ochiq": [
+"Формулы (3.1)–(3.3), веса и вклад каждого индикатора открыты пользователю",
+"Formulas (3.1)–(3.3), weights and each indicator's contribution are open to the user"
+],
+"{0} ochiq, {1} yopilgan signal; qarorsiz yopilgan: {2}": [
+"{0} открытых, {1} закрытых сигналов; закрыто без решения: {2}",
+"{0} open, {1} closed signals; closed without a decision: {2}"
+],
+"{0} kesim ANOVA bilan tekshirildi; tekshirish tavsiya etilgan: {1}": [
+"Срезов, проверенных ANOVA: {0}; рекомендована проверка: {1}",
+"{0} breakdowns tested with ANOVA; review recommended: {1}"
+],
+"Jurnalda {0} ta yozuv ({1} xil harakat); parollar PBKDF2, sessiya HttpOnly": [
+"В журнале {0} записей ({1} видов действий); пароли PBKDF2, сессия HttpOnly",
+"{0} log entries ({1} action types); passwords PBKDF2, HttpOnly session"
+],
+"Bu sahifa dissertatsiyadagi REI hisoblash algoritmi blok-sxemasini joriy davr ma’lumotlari bilan ko‘rsatadi: har bir bosqichdan nechta yozuv o‘tgani va qaysi etik cheklov qayerda ishlagani.": [
+"Эта страница показывает блок-схему алгоритма расчёта REI из диссертации на данных текущего периода: сколько записей прошло каждый шаг и где сработало каждое этическое ограничение.",
+"This page shows the dissertation's REI calculation flowchart with current-period data: how many records passed each step and where each ethical constraint applied."
+],
+"REI hisoblash algoritmi (jonli)": [
+"Алгоритм расчёта REI (в реальном времени)",
+"REI calculation algorithm (live)"
+],
+"Etik cheklovlar T1–T8: amaldagi dalillar": [
+"Этические ограничения T1–T8: фактические доказательства",
+"Ethical constraints T1–T8: live evidence"
+],
+"Har bir cheklov platformaning qaysi qismida va qanday bajarilayotgani": [
+"В какой части платформы и как выполняется каждое ограничение",
+"Where and how each constraint is enforced in the platform"
+],
+"bajarilmoqda": [
+"выполняется",
+"enforced"
+],
+"tekshirish kerak": [
+"требует проверки",
+"needs review"
+],
+"ko‘rish →": [
+"смотреть →",
+"view →"
+],
+"Bosqichlar bo‘yicha xulosa": [
+"Итоги по шагам",
+"Summary by step"
+],
+"Yuklangan: {0} talaba, {1} ta indikator qiymati.": [
+"Загружено: {0} студентов, {1} значений индикаторов.",
+"Loaded: {0} students, {1} indicator values."
+],
+"Rozilik filtri (T2): {0} talaba o‘tdi, {1} talaba chiqarildi.": [
+"Фильтр согласия (T2): прошли {0} студентов, исключены {1}.",
+"Consent filter (T2): {0} students passed, {1} excluded."
+],
+"REI hisoblandi: {0} talaba; ma’lumoti yetarli bo‘lmagani (3 tamoyildan kam): {1}.": [
+"REI рассчитан: {0} студентов; недостаточно данных (менее 3 принципов): {1}.",
+"REI computed: {0} students; insufficient data (fewer than 3 principles): {1}."
+],
+"Agregatsiya: {0} guruh, shundan {1} tasi ko‘rsatildi, {2} tasi yashirildi (T4).": [
+"Агрегирование: {0} групп, показано {1}, скрыто {2} (T4).",
+"Aggregation: {0} groups, {1} shown, {2} hidden (T4)."
+],
+"Inson nazorati (T6): {0} signal, {1} tasi ochiq, {2} tasi yozma qaror bilan yopilgan.": [
+"Человеческий контроль (T6): {0} сигналов, {1} открыто, {2} закрыто с письменным решением.",
+"Human oversight (T6): {0} signals, {1} open, {2} closed with a written decision."
+],
+"katta": [
+"большой",
+"large"
+],
+"o‘rta": [
+"средний",
+"medium"
+],
+"kichik": [
+"малый",
+"small"
+],
+"ahamiyatsiz": [
+"незначимый",
+"negligible"
+],
+"Tajriba va nazorat guruhlarida yetarli ma’lumot yo‘q (har birida n ≥ {0}).": [
+"Недостаточно данных в экспериментальной и контрольной группах (в каждой n ≥ {0}).",
+"Not enough data in the experimental and control groups (n ≥ {0} each)."
+],
+"Administrator «Guruhlar» bo‘limida guruhlarni tajriba/nazorat deb belgilaydi va boshlang‘ich hamda yakuniy davrlar ma’lumotini import qiladi.": [
+"Администратор в разделе «Группы» отмечает группы как экспериментальные/контрольные и импортирует данные начального и итогового периодов.",
+"In the Groups section the administrator marks groups as experimental/control and imports data for the baseline and final periods."
+],
+"Tajriba guruhi": [
+"Экспериментальная группа",
+"Experimental group"
+],
+"Nazorat guruhi": [
+"Контрольная группа",
+"Control group"
+],
+"Tajriba boshida guruhlar statistik jihatdan teng (p {0}) – taqqoslash to‘g‘ri.": [
+"В начале эксперимента группы статистически равны (p {0}) – сравнение корректно.",
+"At baseline the groups are statistically equivalent (p {0}) – the comparison is valid."
+],
+"Guruhlar boshidanoq farq qiladi (p {0}) – natijani talqin qilishda hisobga oling.": [
+"Группы различаются уже в начале (p {0}) – учитывайте это при интерпретации.",
+"The groups differ at baseline (p {0}) – take this into account when interpreting."
+],
+"Tajriba guruhida REI {0} ga, nazorat guruhida {1} ga o‘zgardi.": [
+"REI изменился на {0} в экспериментальной группе и на {1} в контрольной.",
+"REI changed by {0} in the experimental group and by {1} in the control group."
+],
+"Yakuniy farq statistik ahamiyatli (p {0}), ta’sir kuchi {1} (d = {2}). Platformaga asoslangan tadbirlar samarali deb baholanadi.": [
+"Итоговое различие статистически значимо (p {0}), величина эффекта {1} (d = {2}). Мероприятия на основе платформы оцениваются как эффективные.",
+"The final difference is statistically significant (p {0}), effect size {1} (d = {2}). Platform-based activities are judged effective."
+],
+"Yakuniy farq statistik ahamiyatli emas (p {0}); samaradorlik tasdiqlanmadi.": [
+"Итоговое различие статистически незначимо (p {0}); эффективность не подтверждена.",
+"The final difference is not statistically significant (p {0}); effectiveness is not confirmed."
+],
+"Tajriba va nazorat guruhlarida REI natijalari": [
+"Результаты REI в экспериментальной и контрольной группах",
+"REI results in the experimental and control groups"
+],
+"Dissertatsiya 3.12-jadvali shakli": [
+"Форма таблицы 3.12 диссертации",
+"Format of dissertation Table 3.12"
+],
+"REI (tajriba boshida)": [
+"REI (начало эксперимента)",
+"REI (baseline)"
+],
+"REI (tajriba oxirida)": [
+"REI (конец эксперимента)",
+"REI (post-test)"
+],
+"Farq": [
+"Разница",
+"Difference"
+],
+"t-mezon (juftlangan)": [
+"t-критерий (парный)",
+"t-test (paired)"
+],
+"Boshlang‘ich tenglik": [
+"Исходная эквивалентность",
+"Baseline equivalence"
+],
+"Uelch": [
+"Уэлч",
+"Welch"
+],
+"Yakuniy natijalar: tajriba vs nazorat": [
+"Итоговые результаты: эксперимент vs контроль",
+"Final results: experimental vs control"
+],
+"Koen": [
+"Коэн",
+"Cohen"
+],
+"O‘sishlar farqi": [
+"Разница приростов",
+"Difference in gains"
+],
+"Xulosa": [
+"Вывод",
+"Conclusion"
+],
+"REI: boshida va oxirida": [
+"REI: в начале и в конце",
+"REI: baseline and post-test"
+],
+"Tajriba boshida": [
+"Начало эксперимента",
+"Baseline"
+],
+"Tajriba oxirida": [
+"Конец эксперимента",
+"Post-test"
+],
+"Tamoyillar bo‘yicha o‘sish (oxiri − boshi)": [
+"Прирост по принципам (конец − начало)",
+"Gain by principle (post − baseline)"
+],
+"Statistik mezonlar: juftlangan Styudent t-mezoni (guruh ichidagi o‘zgarish), Uelch t-mezoni (guruhlararo farq), Koen d (ta’sir kuchi: 0,2 kichik, 0,5 o‘rta, 0,8 katta). Faqat ikkala davrda ham rozilik bergan va ma’lumoti bor talabalar hisobga olinadi.": [
+"Статистические критерии: парный t-критерий Стьюдента (изменение внутри группы), t-критерий Уэлча (различие между группами), d Коэна (величина эффекта: 0,2 малая, 0,5 средняя, 0,8 большая). Учитываются только студенты, давшие согласие и имеющие данные в обоих периодах.",
+"Statistical tests: paired Student's t-test (within-group change), Welch's t-test (between-group difference), Cohen's d (effect size: 0.2 small, 0.5 medium, 0.8 large). Only students who consented and have data in both periods are included."
+],
+"Xolislik auditi (T7).": [
+"Аудит беспристрастности (T7).",
+"Fairness audit (T7)."
+],
+"REI qiymatlarining fakultet, kurs va yo‘nalish kesimida tizimli farq qilishi bir omilli dispersion tahlil (ANOVA) bilan tekshiriladi. p < 0,05 va η² ≥ 0,06 (o‘rta ta’sir) bo‘lsa, farq sabablarini inson tekshirishi tavsiya etiladi.": [
+"Систематические различия REI по факультетам, курсам и направлениям проверяются однофакторным дисперсионным анализом (ANOVA). Если p < 0,05 и η² ≥ 0,06 (средний эффект), рекомендуется, чтобы причины проверил человек.",
+"Systematic REI differences by faculty, year and programme are tested with one-way ANOVA. If p < 0.05 and η² ≥ 0.06 (medium effect), a human review of the causes is recommended."
+],
+"Tekshirish kerak": [
+"Требует проверки",
+"Needs review"
+],
+"Me’yorda": [
+"В норме",
+"Normal"
+],
+"Taqqoslash uchun yetarli guruh yo‘q": [
+"Недостаточно групп для сравнения",
+"Not enough groups to compare"
+],
+"{0} ta kichik guruh chiqarilgan": [
+"исключено малых групп: {0}",
+"{0} small groups excluded"
+],
+"Ma’lumot qamrovi va rozilik ulushi": [
+"Охват данных и доля согласий",
+"Data coverage and consent rate"
+],
+"Rozilik va LMS ma’lumotlari ulushidagi katta farqlar tanlanma siljishiga olib kelishi mumkin": [
+"Большие различия в доле согласий и данных LMS могут приводить к смещению выборки",
+"Large differences in consent and LMS data rates can cause sampling bias"
+],
+"Rozilik ulushi": [
+"Доля согласий",
+"Consent rate"
+],
+"LMS ma’lumoti bor": [
+"Есть данные LMS",
+"Has LMS data"
+],
+"Talabalar": [
+"Студенты",
+"Students"
+],
+"LMS qamrovi": [
+"Охват LMS",
+"LMS coverage"
+],
+"A’lo (A)": [
+"Отлично (A)",
+"Excellent (A)"
+],
+"Yaxshi (o‘rtachadan yuqori)": [
+"Хорошо (выше среднего)",
+"Good (above average)"
+],
+"Qoniqarli": [
+"Удовлетворительно",
+"Acceptable"
+],
+"yaxshi": [
+"хорошая",
+"good"
+],
+"qabul qilinadi": [
+"приемлемая",
+"acceptable"
+],
+"shubhali (bandlarni ko‘rib chiqing)": [
+"сомнительная (пересмотрите пункты)",
+"questionable (review the items)"
+],
+"past": [
+"низкая",
+"low"
+],
+"So‘rovnoma shkalalarining ishonchliligi": [
+"Надёжность шкал анкеты",
+"Reliability of the survey scales"
+],
+"Kronbax alfasi, har bir tamoyil bo‘yicha 3 ta band (II bob 2.3)": [
+"Альфа Кронбаха, 3 пункта на каждый принцип (гл. II, 2.3)",
+"Cronbach's alpha, 3 items per principle (Chapter II, 2.3)"
+],
+"Baho": [
+"Оценка",
+"Rating"
+],
+"Mezon: α ≥ 0,70 – qabul qilinadigan ichki muvofiqlik. Bandlar soni kam (3) bo‘lganda α pastroq chiqishi tabiiy.": [
+"Критерий: α ≥ 0,70 – приемлемая внутренняя согласованность. При малом числе пунктов (3) α естественно ниже.",
+"Criterion: α ≥ 0.70 indicates acceptable internal consistency. With few items (3), a lower α is expected."
+],
+"Foydalanish qulayligi (SUS)": [
+"Удобство использования (SUS)",
+"Usability (SUS)"
+],
+"System Usability Scale, 0–100 (III bob 3.11-jadval)": [
+"System Usability Scale, 0–100 (гл. III, табл. 3.11)",
+"System Usability Scale, 0–100 (Chapter III, Table 3.11)"
+],
+"68 – o‘rtacha chegara, 80,3 dan yuqori – a’lo": [
+"68 – средний порог, выше 80,3 – отлично",
+"68 is the average benchmark; above 80.3 is excellent"
+],
+"SUS so‘rovnomasini to‘ldirish": [
+"Заполнить анкету SUS",
+"Fill in the SUS questionnaire"
+],
+"Raqamli etika holati bo‘yicha tahliliy hisobot": [
+"Аналитический отчёт о состоянии цифровой этики",
+"Analytical report on the state of digital ethics"
+],
+"tuzildi": [
+"составлен",
+"generated"
+],
+"Integral indeks": [
+"Интегральный индекс",
+"Composite index"
+],
+"tahlilga kirgan talabalar": [
+"студентов в анализе",
+"students analysed"
+],
+"rozilik bergan": [
+"дали согласие",
+"consented"
+],
+"Anonimlik chegarasi": [
+"Порог анонимности",
+"Anonymity threshold"
+],
+"vaznlar": [
+"веса",
+"weights"
+],
+"Boshida": [
+"В начале",
+"Baseline"
+],
+"Oxirida": [
+"В конце",
+"Post-test"
+],
+"Yakuniy REI farqi": [
+"Итоговая разница REI",
+"Final REI difference"
+],
+"Hisobot faqat anonim agregatlarni o‘z ichiga oladi. Platforma tavsiya beradi, qarorlarni mas’ul xodimlar qabul qiladi (T6).": [
+"Отчёт содержит только анонимные агрегаты. Платформа даёт рекомендации, решения принимают ответственные сотрудники (T6).",
+"The report contains only anonymous aggregates. The platform recommends; responsible staff make the decisions (T6)."
+],
+"REI formulalari": [
+"Формулы REI",
+"REI formulas"
+],
+"Arxitektura (1–8)": [
+"Архитектура (1–8)",
+"Architecture (1–8)"
+],
+"4 qatlamli model": [
+"4-уровневая модель",
+"4-layer model"
+],
+"Modullar": [
+"Модули",
+"Modules"
+],
+"Algoritm": [
+"Алгоритм",
+"Algorithm"
+],
+"T1–T8 taqqoslash": [
+"Сравнение T1–T8",
+"T1–T8 comparison"
+],
+"REI hisoblash algoritmi": [
+"Алгоритм расчёта REI",
+"REI calculation algorithm"
+],
+"Dissertatsiya III bob, 3.2-band; kompozit indekslar metodikasi (OECD/JRC)": [
+"Глава III диссертации, п. 3.2; методика композитных индексов (OECD/JRC)",
+"Dissertation Chapter III, section 3.2; composite index methodology (OECD/JRC)"
+],
+"1) Indikatorni me’yorlash:": [
+"1) Нормализация индикатора:",
+"1) Indicator normalisation:"
+],
+"teskari indikator uchun": [
+"для обратного индикатора",
+"for a reverse indicator"
+],
+"2) k-tamoyil bo‘yicha qisman indeks:": [
+"2) Частный индекс по k-му принципу:",
+"2) Partial index for principle k:"
+],
+"3) Integral indeks:": [
+"3) Интегральный индекс:",
+"3) Composite index:"
+],
+"Joriy vaznlar": [
+"Текущие веса",
+"Current weights"
+],
+"Tavsif (2.5-jadval)": [
+"Описание (табл. 2.5)",
+"Description (Table 2.5)"
+],
+"Agar talabada biror indikator bo‘lmasa, m<sub>k</sub> mavjud indikatorlar soniga teng olinadi; tamoyil bo‘yicha birorta indikator bo‘lmasa, vaznlar mavjud tamoyillar orasida qayta me’yorlanadi (kamida 3 ta tamoyil talab etiladi).": [
+"Если у студента нет какого-либо индикатора, m<sub>k</sub> принимается равным числу доступных индикаторов; если по принципу нет ни одного индикатора, веса перенормируются между доступными принципами (требуется не менее 3 принципов).",
+"If a student lacks an indicator, m<sub>k</sub> equals the number of available indicators; if a principle has no indicators, the weights are renormalised across the available principles (at least 3 principles required)."
+],
+"Platformaning etik cheklovlari": [
+"Этические ограничения платформы",
+"Ethical constraints of the platform"
+],
+"3.6-jadval: platformaning o‘zi raqamli etika talablariga javob beradi": [
+"Табл. 3.6: сама платформа соответствует требованиям цифровой этики",
+"Table 3.6: the platform itself meets digital ethics requirements"
+],
+"Cheklov": [
+"Ограничение",
+"Constraint"
+],
+"Platformada amalga oshirilishi": [
+"Реализация в платформе",
+"Implementation in the platform"
+],
+"Indikatorlar tizimi (3.4-jadval)": [
+"Система индикаторов (табл. 3.4)",
+"Indicator system (Table 3.4)"
+],
+"B – bilim testi, S – o‘zini o‘zi baholash so‘rovnomasi, X – LMS ko‘rsatkichlari. Forum va chat yozishmalari matni tahlil qilinmaydi (T3).": [
+"B – тест знаний, S – анкета самооценки, X – показатели LMS. Тексты сообщений форумов и чатов не анализируются (T3).",
+"B – knowledge test, S – self-assessment survey, X – LMS indicators. Forum and chat message texts are not analysed (T3)."
+],
+"Kod": [
+"Код",
+"Code"
+],
+"Maqsadi (T1)": [
+"Цель (T1)",
+"Purpose (T1)"
+],
+"Platformaning umumiy arxitekturasi": [
+"Общая архитектура платформы",
+"Overall platform architecture"
+],
+"Ma’lumotlar oqimi 1–8 bosqichda (3.3-jadval); dasturda har bir bosqich alohida modul sifatida ishlaydi": [
+"Поток данных в 8 шагов (табл. 3.3); в программе каждый шаг работает как отдельный модуль",
+"Data flow in 8 steps (Table 3.3); in the software each step runs as a separate module"
+],
+"Platformaning 4 qatlamli modeli va etik cheklovlar": [
+"4-уровневая модель платформы и этические ограничения",
+"The platform's 4-layer model and ethical constraints"
+],
+"Har bir qatlamga T1–T8 cheklovlari ta’sir qiladi": [
+"Ограничения T1–T8 действуют на каждый уровень",
+"Constraints T1–T8 apply to every layer"
+],
+"Platforma yadrosi modullari": [
+"Модули ядра платформы",
+"Platform core modules"
+],
+"Ma’lumot qabul qilish → etik filtr → tahlil → hisobot; pastda – dastur kodidagi fayl": [
+"Приём данных → этический фильтр → анализ → отчёт; внизу – файл в коде программы",
+"Data intake → ethics filter → analysis → report; below each, the source file"
+],
+"REI hisoblash algoritmi blok-sxemasi": [
+"Блок-схема алгоритма расчёта REI",
+"REI calculation flowchart"
+],
+"Joriy ma’lumotlar bilan ko‘rish →": [
+"Смотреть на текущих данных →",
+"View with current data →"
+],
+"Har bir talaba yozuvi shu bosqichlardan o‘tadi": [
+"Каждая запись студента проходит эти шаги",
+"Every student record passes through these steps"
+],
+"T1–T8 cheklovlarining xalqaro yondashuvlarda aks etishi": [
+"Отражение ограничений T1–T8 в международных подходах",
+"How international frameworks cover T1–T8"
+],
+"I bobdagi qiyosiy tahlil: to‘liq / qisman / aks etmagan": [
+"Сравнительный анализ гл. I: полностью / частично / не отражено",
+"Comparative analysis from Chapter I: full / partial / not covered"
+],
+"Platformadan foydalanish qulayligini baholang (SUS)": [
+"Оцените удобство платформы (SUS)",
+"Rate the platform's usability (SUS)"
+],
+"10 ta fikr; javobingiz anonim tarzda o‘rtacha ballga qo‘shiladi.": [
+"10 утверждений; ваш ответ анонимно добавляется к среднему баллу.",
+"10 statements; your answer is added anonymously to the average score."
+],
+"Barcha fikrlarga javob bering": [
+"Ответьте на все утверждения",
+"Please respond to all statements"
+],
+"Rahmat! Sizning SUS balingiz: <b>{0}</b> / 100.": [
+"Спасибо! Ваш балл SUS: <b>{0}</b> / 100.",
+"Thank you! Your SUS score: <b>{0}</b> / 100."
+],
+"Talabalar (psevdonim)": [
+"Студенты (псевдонимы)",
+"Students (pseudonyms)"
+],
+"Guruhlar / fakultetlar": [
+"Группы / факультеты",
+"Groups / faculties"
+],
+"Indikator qiymatlari": [
+"Значения индикаторов",
+"Indicator values"
+],
+"{0} ta o‘lchov davri": [
+"периодов измерения: {0}",
+"{0} measurement periods"
+],
+"{0} ta ochiq signal": [
+"открытых сигналов: {0}",
+"{0} open signals"
+],
+"Ishni boshlash tartibi": [
+"Порядок начала работы",
+"Getting started"
+],
+"<b>Demo ma’lumotlarni tozalang</b> (pastdagi tugma) – sintetik ma’lumotlar o‘chiriladi.": [
+"<b>Удалите демо-данные</b> (кнопка ниже) – синтетические данные будут удалены.",
+"<b>Clear the demo data</b> (button below) – the synthetic data will be removed."
+],
+"Demo ma’lumotlar tozalangan.": [
+"Демо-данные удалены.",
+"Demo data has been cleared."
+],
+"<a href=\"#/sozlamalar\">Sozlamalar</a>: muassasa nomi, vaznlar (yoki AHP), anonimlik chegarasi.": [
+"<a href=\"#/sozlamalar\">Настройки</a>: название учреждения, веса (или AHP), порог анонимности.",
+"<a href=\"#/sozlamalar\">Settings</a>: institution name, weights (or AHP), anonymity threshold."
+],
+"<a href=\"#/davrlar\">O‘lchov davri</a> yarating (masalan, «1-semestr boshi», turi – boshlang‘ich).": [
+"Создайте <a href=\"#/davrlar\">период измерения</a> (например, «начало 1-го семестра», тип – начальный).",
+"Create a <a href=\"#/davrlar\">measurement period</a> (e.g. “start of semester 1”, type – baseline)."
+],
+"<a href=\"#/import\">Ma’lumot importi</a>: LMS (Moodle/HEMIS) eksporti yoki shablon CSV/XLSX.": [
+"<a href=\"#/import\">Импорт данных</a>: экспорт LMS (Moodle/HEMIS) или шаблон CSV/XLSX.",
+"<a href=\"#/import\">Data import</a>: LMS (Moodle/HEMIS) export or the CSV/XLSX template."
+],
+"<a href=\"#/foydalanuvchilar\">Foydalanuvchilar</a>: o‘qituvchilarni guruhlarga biriktiring, talabalar hisobini yarating.": [
+"<a href=\"#/foydalanuvchilar\">Пользователи</a>: закрепите преподавателей за группами, создайте учётные записи студентов.",
+"<a href=\"#/foydalanuvchilar\">Users</a>: assign teachers to groups and create student accounts."
+],
+"<a href=\"#/guruhlar-a\">Guruhlar</a>: tajriba-sinov uchun tajriba/nazorat guruhlarini belgilang.": [
+"<a href=\"#/guruhlar-a\">Группы</a>: отметьте экспериментальные/контрольные группы для эксперимента.",
+"<a href=\"#/guruhlar-a\">Groups</a>: mark experimental/control groups for the experiment."
+],
+"Demo ma’lumotlar": [
+"Демо-данные",
+"Demo data"
+],
+"Sintetik ma’lumotlar faqat namoyish uchun. Tozalashda barcha talabalar, o‘lchovlar va admin bo‘lmagan foydalanuvchilar o‘chiriladi.": [
+"Синтетические данные только для демонстрации. При очистке удаляются все студенты, измерения и пользователи, кроме администраторов.",
+"Synthetic data is for demonstration only. Clearing removes all students, measurements and non-admin users."
+],
+"Demo ma’lumotlarni tozalash": [
+"Удалить демо-данные",
+"Clear demo data"
+],
+"Demo ma’lumotlarni yuklash": [
+"Загрузить демо-данные",
+"Load demo data"
+],
+"Oxirgi importlar": [
+"Последние импорты",
+"Recent imports"
+],
+"Fayl": [
+"Файл",
+"File"
+],
+"Qatorlar": [
+"Строки",
+"Rows"
+],
+"Xato": [
+"Ошибки",
+"Errors"
+],
+"Hali import qilinmagan": [
+"Импортов ещё не было",
+"No imports yet"
+],
+"Barcha talabalar, o‘lchovlar, guruhlar va admin bo‘lmagan foydalanuvchilar o‘chiriladi. Davom etasizmi?": [
+"Будут удалены все студенты, измерения, группы и пользователи, кроме администраторов. Продолжить?",
+"All students, measurements, groups and non-admin users will be deleted. Continue?"
+],
+"Tozalash": [
+"Очистить",
+"Clear"
+],
+"Tozalandi": [
+"Очищено",
+"Cleared"
+],
+"Demo ma’lumotlar yuklandi": [
+"Демо-данные загружены",
+"Demo data loaded"
+],
+"1. Faylni tanlang": [
+"1. Выберите файл",
+"1. Choose a file"
+],
+"CSV (vergul, nuqta-vergul yoki tab bilan) yoki Excel (XLSX). Moodle baholar jurnali, HEMIS yoki antiplagiat tizimi eksporti bo‘lishi mumkin – ustunlar keyingi qadamda moslashtiriladi. Ism-familiya kabi ortiqcha ustunlar bazaga yozilmaydi (T3), talaba raqami psevdonimga aylantiriladi (T4).": [
+"CSV (через запятую, точку с запятой или табуляцию) или Excel (XLSX). Это может быть журнал оценок Moodle, экспорт HEMIS или системы антиплагиата – столбцы сопоставляются на следующем шаге. Лишние столбцы, такие как ФИО, не записываются в базу (T3), номер студента преобразуется в псевдоним (T4).",
+"CSV (comma, semicolon or tab separated) or Excel (XLSX). It can be a Moodle gradebook, a HEMIS export or an anti-plagiarism system export – columns are mapped in the next step. Extra columns such as names are not stored (T3); the student number is converted to a pseudonym (T4)."
+],
+"Yuklash va ko‘rib chiqish": [
+"Загрузить и просмотреть",
+"Upload and preview"
+],
+"Shablon CSV": [
+"Шаблон CSV",
+"CSV template"
+],
+"Avval <a href=\"#/davrlar\">o‘lchov davri</a> yarating.": [
+"Сначала создайте <a href=\"#/davrlar\">период измерения</a>.",
+"First create a <a href=\"#/davrlar\">measurement period</a>."
+],
+"Fayl tanlang": [
+"Выберите файл",
+"Choose a file"
+],
+"tanlanmagan": [
+"не выбрано",
+"not selected"
+],
+"Talaba ID (majburiy)": [
+"ID студента (обязательно)",
+"Student ID (required)"
+],
+"Rozilik (1/0)": [
+"Согласие (1/0)",
+"Consent (1/0)"
+],
+"2. Ustunlarni moslashtirish": [
+"2. Сопоставление столбцов",
+"2. Map the columns"
+],
+"«{0}»: {1} qator. Avtomatik aniqlangan moslikni tekshirib chiqing.": [
+"«{0}»: {1} строк. Проверьте автоматически найденное сопоставление.",
+"“{0}”: {1} rows. Check the automatically detected mapping."
+],
+"Fayl ko‘rinishi (birinchi 5 qator)": [
+"Просмотр файла (первые 5 строк)",
+"File preview (first 5 rows)"
+],
+"Tekshirish (yozmasdan)": [
+"Проверить (без записи)",
+"Validate (dry run)"
+],
+"Import qilish": [
+"Импортировать",
+"Import"
+],
+"Tekshiruv natijasi (bazaga yozilmadi).": [
+"Результат проверки (в базу не записано).",
+"Validation result (nothing written)."
+],
+"Qatorlar: {0}; muvaffaqiyatli: <b>{1}</b>; xato: <b>{2}</b>; qiymatlar: {3}": [
+"Строк: {0}; успешно: <b>{1}</b>; ошибок: <b>{2}</b>; значений: {3}",
+"Rows: {0}; succeeded: <b>{1}</b>; errors: <b>{2}</b>; values: {3}"
+],
+"yangi signallar: {0}": [
+"новых сигналов: {0}",
+"new signals: {0}"
+],
+"E’tiborsiz qoldirilgan ustunlar (bazaga yozilmaydi, T3):": [
+"Проигнорированные столбцы (не записываются, T3):",
+"Ignored columns (not stored, T3):"
+],
+"{0}-qator": [
+"строка {0}",
+"row {0}"
+],
+"Import yakunlandi": [
+"Импорт завершён",
+"Import complete"
+],
+"Boshlang‘ich": [
+"Начальный",
+"Baseline"
+],
+"Yakuniy": [
+"Итоговый",
+"Final"
+],
+"Yangi o‘lchov davri": [
+"Новый период измерения",
+"New measurement period"
+],
+"Tajriba-sinov uchun bitta «boshlang‘ich» va bitta «yakuniy» davr kerak.": [
+"Для эксперимента нужен один «начальный» и один «итоговый» период.",
+"The experiment needs one “baseline” and one “final” period."
+],
+"Nomi": [
+"Название",
+"Name"
+],
+"Turi": [
+"Тип",
+"Type"
+],
+"Boshlanish sanasi (saqlash muddati uchun)": [
+"Дата начала (для срока хранения)",
+"Start date (for retention)"
+],
+"Qo‘shish": [
+"Добавить",
+"Add"
+],
+"Davrlar": [
+"Периоды",
+"Periods"
+],
+"Davr qo‘shildi": [
+"Период добавлен",
+"Period added"
+],
+"Davrni o‘chirish": [
+"Удалить период",
+"Delete period"
+],
+"Davrga tegishli barcha o‘lchovlar va signallar ham o‘chiriladi.": [
+"Все измерения и сигналы периода тоже будут удалены.",
+"All measurements and signals of the period will also be deleted."
+],
+"Yangi foydalanuvchi": [
+"Новый пользователь",
+"New user"
+],
+"Rol": [
+"Роль",
+"Role"
+],
+"F.I.Sh.": [
+"ФИО",
+"Full name"
+],
+"Boshlang‘ich parol (kamida 8 belgi, harf va raqam)": [
+"Начальный пароль (не менее 8 символов, буквы и цифры)",
+"Initial password (at least 8 characters, letters and digits)"
+],
+"Yaratish": [
+"Создать",
+"Create"
+],
+"Bog‘lanish": [
+"Привязка",
+"Linked to"
+],
+"faol": [
+"активен",
+"active"
+],
+"bloklangan": [
+"заблокирован",
+"blocked"
+],
+"Bloklash": [
+"Заблокировать",
+"Block"
+],
+"Faollashtirish": [
+"Активировать",
+"Activate"
+],
+"Talaba raqami (ID) – psevdonimga aylantiriladi, saqlanmaydi": [
+"Номер студента (ID) – преобразуется в псевдоним, не хранится",
+"Student number (ID) – converted to a pseudonym, not stored"
+],
+"Biriktiriladigan guruhlar": [
+"Закрепляемые группы",
+"Assigned groups"
+],
+"Foydalanuvchi yaratildi": [
+"Пользователь создан",
+"User created"
+],
+"Parolni tiklash": [
+"Сброс пароля",
+"Reset password"
+],
+"Yangi parol": [
+"Новый пароль",
+"New password"
+],
+"Parol yangilandi": [
+"Пароль обновлён",
+"Password updated"
+],
+"O‘qituvchi guruhlari": [
+"Группы преподавателя",
+"Teacher's groups"
+],
+"Tajriba-sinov uchun guruh turini belgilang. «Rozilik» – rozilik bergan talabalar soni; {0} dan kam bo‘lsa guruh natijalari ko‘rsatilmaydi.": [
+"Отметьте тип группы для эксперимента. «Согласие» – число давших согласие студентов; если меньше {0}, результаты группы не показываются.",
+"Set the group type for the experiment. “Consent” is the number of consenting students; below {0}, group results are hidden."
+],
+"Rozilik": [
+"Согласие",
+"Consent"
+],
+"Tajriba": [
+"Экспериментальная",
+"Experimental"
+],
+"Nazorat": [
+"Контрольная",
+"Control"
+],
+"Asosiy sozlamalar": [
+"Основные настройки",
+"Main settings"
+],
+"Muassasa nomi": [
+"Название учреждения",
+"Institution name"
+],
+"Tamoyil vaznlari w<sub>1</sub>…w<sub>5</sub> (Σ = 1)": [
+"Веса принципов w<sub>1</sub>…w<sub>5</sub> (Σ = 1)",
+"Principle weights w<sub>1</sub>…w<sub>5</sub> (Σ = 1)"
+],
+"Anonimlik chegarasi n (T4, ≥ 5)": [
+"Порог анонимности n (T4, ≥ 5)",
+"Anonymity threshold n (T4, ≥ 5)"
+],
+"Signal chegarasi (I<sub>k</sub> &lt;)": [
+"Порог сигнала (I<sub>k</sub> &lt;)",
+"Signal threshold (I<sub>k</sub> &lt;)"
+],
+"Saqlash muddati, kun (T8)": [
+"Срок хранения, дней (T8)",
+"Retention period, days (T8)"
+],
+"Rozilik matni versiyasi": [
+"Версия текста согласия",
+"Consent text version"
+],
+"Muddati o‘tgan ma’lumotlarni tozalash": [
+"Удалить данные с истёкшим сроком",
+"Purge expired data"
+],
+"Vaznlarni AHP usulida aniqlash": [
+"Определение весов методом AHP",
+"Determining weights with AHP"
+],
+"Iyerarxiyalar tahlili usuli (T. Saati): tamoyillarni juftlab solishtiring. 1 – teng ahamiyatli, 3 – biroz muhimroq, 5 – ancha muhimroq, 7 – juda muhimroq, 9 – mutlaqo muhimroq; teskari holatda 1/3, 1/5…": [
+"Метод анализа иерархий (Т. Саати): сравните принципы попарно. 1 – равнозначны, 3 – немного важнее, 5 – значительно важнее, 7 – очень важнее, 9 – абсолютно важнее; в обратном случае 1/3, 1/5…",
+"Analytic Hierarchy Process (T. Saaty): compare principles pairwise. 1 – equal, 3 – slightly more important, 5 – much more important, 7 – very much more important, 9 – extremely more important; reciprocals 1/3, 1/5… for the reverse."
+],
+"Hisoblash": [
+"Рассчитать",
+"Calculate"
+],
+"Vaznlarni qo‘llash": [
+"Применить веса",
+"Apply weights"
+],
+"Saqlash muddatidan eski davrlar va jurnal yozuvlari o‘chiriladi.": [
+"Периоды и записи журнала старше срока хранения будут удалены.",
+"Periods and log entries older than the retention period will be deleted."
+],
+"Tozalandi: {0} davr, {1} jurnal yozuvi ({2} gacha)": [
+"Очищено: {0} периодов, {1} записей журнала (до {2})",
+"Purged: {0} periods, {1} log entries (before {2})"
+],
+"AHP vaznlari": [
+"Веса AHP",
+"AHP weights"
+],
+"baholar muvofiq (CR < 0,10)": [
+"оценки согласованы (CR < 0,10)",
+"judgements are consistent (CR < 0.10)"
+],
+"baholar nomuvofiq, qayta ko‘rib chiqing": [
+"оценки несогласованы, пересмотрите",
+"judgements are inconsistent, please revise"
+],
+"AHP vaznlari qo‘llandi": [
+"Веса AHP применены",
+"AHP weights applied"
+],
+"Yangi API kaliti": [
+"Новый API-ключ",
+"New API key"
+],
+"LMS (Moodle, HEMIS) bilan avtomatik integratsiya uchun. Kalit faqat bir marta ko‘rsatiladi, bazada xesh holida saqlanadi.": [
+"Для автоматической интеграции с LMS (Moodle, HEMIS). Ключ показывается один раз и хранится в базе в виде хеша.",
+"For automatic integration with an LMS (Moodle, HEMIS). The key is shown once and stored as a hash."
+],
+"Kalitlar": [
+"Ключи",
+"Keys"
+],
+"Yaratilgan": [
+"Создан",
+"Created"
+],
+"bekor qilingan": [
+"отозван",
+"revoked"
+],
+"Foydalanish namunasi": [
+"Пример использования",
+"Usage example"
+],
+"To‘liq API hujjatlari (Swagger) →": [
+"Полная документация API (Swagger) →",
+"Full API documentation (Swagger) →"
+],
+"Vaqt (UTC)": [
+"Время (UTC)",
+"Time (UTC)"
+],
+"Foydalanuvchi": [
+"Пользователь",
+"User"
+],
+"Harakat": [
+"Действие",
+"Action"
+],
+"Tafsilot": [
+"Подробности",
+"Details"
+],
+"Harakatlar jurnali (T8)": [
+"Журнал действий (T8)",
+"Audit log (T8)"
+],
+"Kirish, rozilik, import, eksport va sozlamalar o‘zgarishi kabi barcha muhim harakatlar qayd etiladi.": [
+"Фиксируются все важные действия: вход, согласие, импорт, экспорт, изменение настроек.",
+"All important actions are recorded: sign-in, consent, import, export and settings changes."
+],
+"Qidirish: login yoki harakat": [
+"Поиск: логин или действие",
+"Search: username or action"
+],
+"Qidirish": [
+"Найти",
+"Search"
+],
+"past | o‘rta": [
+"низкий | средний",
+"low | medium"
+],
+"o‘rta | yuqori": [
+"средний | высокий",
+"medium | high"
+],
+"ma’lumot yo‘q": [
+"нет данных",
+"no data"
+],
+"Tamoyillar bo‘yicha indekslar": [
+"Индексы по принципам",
+"Indices by principle"
+],
+"Yuqori (≥0,75)": [
+"Высокий (≥0,75)",
+"High (≥0.75)"
+],
+"O‘rta (0,50–0,75)": [
+"Средний (0,50–0,75)",
+"Medium (0.50–0.75)"
+],
+"Past (<0,50)": [
+"Низкий (<0,50)",
+"Low (<0.50)"
+],
+"talaba": [
+"студ.",
+"students"
+],
+"Issiqlik xaritasi": [
+"Тепловая карта",
+"Heat map"
+],
+"signal chegarasidan past": [
+"ниже порога сигнала",
+"below the signal threshold"
+],
+"administrator": [
+"администратор",
+"administrator"
+],
+"rahbariyat": [
+"руководство",
+"management"
+],
+"o‘qituvchi": [
+"преподаватель",
+"teacher"
+],
+"Oraliq davr": [
+"Промежуточный",
+"Interim"
+]
+});

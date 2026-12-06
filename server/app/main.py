@@ -1,0 +1,1073 @@
+"""RaqamEtika – FastAPI ilovasi (REST API + veb-interfeys).
+
+Ishga tushirish:  python -m app   (yoki ishga_tushirish.bat)
+API hujjatlari:   http://127.0.0.1:8000/docs
+"""
+from __future__ import annotations
+
+import json
+import secrets
+from contextlib import asynccontextmanager
+import time
+from pathlib import Path
+from typing import Optional
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import __version__, analytics as A, config, db, demo, importer, instruments as INS
+from . import i18n as L, rei as R, reports as REP, security as SEC, stats as S
+from fastapi.exceptions import HTTPException as _HE
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+STATIC = Path(__file__).parent / "static"
+COOKIE = "re_session"
+
+@asynccontextmanager
+async def lifespan(_app):
+    _startup()
+    yield
+
+
+app = FastAPI(title="RaqamEtika API", version=__version__, lifespan=lifespan,
+              description="O‘quv jarayonida raqamli etika tamoyillarini joriy etish uchun tahliliy platforma. "
+                          "Barcha agregatlar etik filtrdan (rozilik, n ≥ 10) o‘tadi.")
+
+CONSTRAINTS = [
+    ("T1", "Maqsad aniqligi", "Har bir indikator nima uchun yig‘ilishi interfeysda ko‘rsatiladi"),
+    ("T2", "Ongli rozilik", "Rozilik moduli; rozilikni istalgan vaqtda qaytarib olish"),
+    ("T3", "Minimallashtirish", "Faqat zarur indikatorlar yig‘iladi; yozishmalar matni tahlil qilinmaydi"),
+    ("T4", "Anonimlashtirish", "Rahbariyat hisobotlari anonim; n < 10 guruhlar yashiriladi"),
+    ("T5", "Shaffoflik", "Talaba o‘z ko‘rsatkichlari va hisoblash usulini ko‘radi"),
+    ("T6", "Inson nazorati", "Platforma faqat tavsiya beradi, qarorni inson qabul qiladi"),
+    ("T7", "Xolislik auditi", "Guruhlar kesimida tizimli farqlar tekshiriladi"),
+    ("T8", "Xavfsizlik va hisobdorlik", "Rolga asoslangan kirish, harakatlar jurnali, saqlash muddati"),
+]
+
+CONSENT_TEXT = (
+    "Men «RaqamEtika» platformasi raqamli etika bo‘yicha bilim testi, o‘zini o‘zi baholash so‘rovnomasi va "
+    "LMS dan olinadigan umumlashtirilgan ko‘rsatkichlarimni (2FA dan foydalanish, o‘xshashlik me’yoridan oshmagan "
+    "ishlar ulushi, SI ishtiroki e’tirof etilgan ishlar ulushi, tasdiqlangan muloqot qoidabuzarliklari soni) "
+    "faqat ta’limiy maqsadda – raqamli etika indeksini hisoblash va menga tavsiyalar berish uchun qayta ishlashiga "
+    "roziman. Mening ismim hisobotlarda ko‘rsatilmaydi; o‘qituvchi va rahbariyat faqat kamida 10 nafar talabadan "
+    "iborat guruhlarning umumlashtirilgan natijalarini ko‘radi. Yozishmalarim matni tahlil qilinmaydi. "
+    "Natijalar asosida avtomatik intizomiy chora qo‘llanilmaydi. Roziligimni istalgan vaqtda qaytarib olishim "
+    "va ma’lumotlarimni o‘chirishni so‘rashim mumkin (“Shaxsga doir ma’lumotlar to‘g‘risida”gi Qonun).")
+
+
+# ------------------------------------------------------------------ infratuzilma
+def _startup():
+    con = db.connect()
+    db.init(con)
+    if config.AUTO_DEMO and con.execute("SELECT COUNT(*) c FROM users").fetchone()["c"] == 0:
+        demo.load(con)
+    elif con.execute("SELECT COUNT(*) c FROM users WHERE role='admin'").fetchone()["c"] == 0:
+        con.execute("INSERT INTO users(login,password_hash,role,full_name,created_at) VALUES(?,?,?,?,?)",
+                    ("admin", SEC.hash_password(config.ADMIN_PASSWORD or "Admin2026"), "admin", "Tizim administratori", db.now()))
+        con.commit()
+    con.close()
+
+
+def get_lang(request: Request) -> str:
+    return L.norm_lang(request.headers.get("x-lang") or request.query_params.get("lang"))
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    lang = L.norm_lang(request.headers.get("x-lang") or request.query_params.get("lang"))
+    return JSONResponse({"detail": L.tr_error(exc.detail, lang)}, status_code=exc.status_code,
+                        headers=getattr(exc, "headers", None))
+
+
+def get_con():
+    con = db.connect()
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    # CSRF himoyasi: API ga o‘zgartiruvchi so‘rovlar faqat ilova interfeysidan (maxsus sarlavha bilan)
+    if (request.url.path.startswith("/api/") and not request.url.path.startswith("/api/v1/")
+            and request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and request.headers.get("x-re") != "1"):
+        return JSONResponse({"detail": L.tr_error("So‘rov rad etildi (CSRF himoyasi)", L.norm_lang(request.headers.get("x-lang")))}, status_code=403)
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    if not request.url.path.startswith(("/docs", "/redoc", "/openapi")):
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+            "frame-ancestors 'none'")
+    if request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def ip(request: Request) -> str:
+    return request.client.host if request.client else "-"
+
+
+def current_user(request: Request, con=Depends(get_con)):
+    u = SEC.session_user(con, request.cookies.get(COOKIE))
+    if not u:
+        raise HTTPException(401, "Tizimga kiring")
+    return u
+
+
+def role(*roles):
+    def dep(u=Depends(current_user)):
+        if u["role"] not in roles:
+            raise HTTPException(403, "Sizning rolingiz uchun ruxsat yo‘q (T8)")
+        return u
+    return dep
+
+
+def latest_period(con, period_id: Optional[int]):
+    if period_id:
+        p = con.execute("SELECT * FROM periods WHERE id=?", (period_id,)).fetchone()
+    else:
+        p = con.execute("SELECT * FROM periods ORDER BY id DESC LIMIT 1").fetchone()
+    if not p:
+        raise HTTPException(404, "O‘lchov davri topilmadi. Administrator davr yaratishi kerak.")
+    return p
+
+
+def is_demo(con) -> bool:
+    return db.get_setting(con, "demo", "0") == "1"
+
+
+# ------------------------------------------------------------------ umumiy
+@app.get("/api/meta", tags=["Umumiy"])
+def meta(con=Depends(get_con), lang: str = Depends(get_lang)):
+    return {
+        "version": __version__, "demo": is_demo(con),
+        "institution": db.get_setting(con, "institution"),
+        "lang": lang, "principles": L.principles(lang),
+        "indicators": L.indicators(lang),
+        "sources": L.sources(lang),
+        "weights": db.weights(con), "levels": {"yuqori": R.HIGH, "orta": R.MID},
+        "min_group_n": A.min_n(con), "signal_threshold": float(db.get_setting(con, "signal_threshold", "0.5")),
+        "constraints": L.constraints(CONSTRAINTS, lang),
+        "consent_text": L.consent_text(CONSENT_TEXT, lang), "consent_version": db.get_setting(con, "consent_version"),
+        "periods": [dict(p) for p in con.execute("SELECT id,name,kind,start_date FROM periods ORDER BY id")],
+    }
+
+
+class LoginIn(BaseModel):
+    login: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+
+
+_fails: dict[str, list[float]] = {}
+
+
+@app.post("/api/auth/login", tags=["Autentifikatsiya"])
+def login(body: LoginIn, request: Request, response: Response, con=Depends(get_con)):
+    key = body.login.lower()
+    recent = [t for t in _fails.get(key, []) if time.time() - t < 300]
+    if len(recent) >= 5:
+        raise HTTPException(429, "Juda ko‘p noto‘g‘ri urinish. 5 daqiqadan so‘ng qayta urinib ko‘ring.")
+    u = con.execute("SELECT * FROM users WHERE lower(login)=?", (key,)).fetchone()
+    if u and not u["active"] and u["self_reg"] and SEC.verify_password(body.password, u["password_hash"]):
+        raise HTTPException(403, "Hisobingiz administrator tasdig‘ini kutmoqda. Tasdiqlangach kira olasiz.")
+    if u and not u["active"]:
+        u = None
+    if not u or not SEC.verify_password(body.password, u["password_hash"]):
+        _fails[key] = recent + [time.time()]
+        SEC.audit(con, None, "kirish_rad_etildi", {"login": body.login}, ip(request))
+        raise HTTPException(401, "Login yoki parol noto‘g‘ri")
+    _fails.pop(key, None)
+    tok = SEC.new_session(con, u["id"])
+    response.set_cookie(COOKIE, tok, httponly=True, samesite="strict", max_age=config.SESSION_HOURS * 3600)
+    SEC.audit(con, u, "kirish", None, ip(request))
+    return {"ok": True, "role": u["role"]}
+
+
+@app.post("/api/auth/logout", tags=["Autentifikatsiya"])
+def logout(request: Request, response: Response, con=Depends(get_con)):
+    u = SEC.session_user(con, request.cookies.get(COOKIE))
+    SEC.end_session(con, request.cookies.get(COOKIE))
+    if u:
+        SEC.audit(con, u, "chiqish", None, ip(request))
+    response.delete_cookie(COOKIE)
+    return {"ok": True}
+
+
+@app.get("/api/me", tags=["Autentifikatsiya"])
+def me(u=Depends(current_user), con=Depends(get_con)):
+    out = {"id": u["id"], "login": u["login"], "role": u["role"], "full_name": u["full_name"]}
+    if u["role"] == "talaba":
+        out["consent"] = A.consent_map(con).get(u["student_id"], False) if u["student_id"] else False
+        out["linked"] = bool(u["student_id"])
+    if u["role"] == "oqituvchi":
+        out["groups"] = [dict(r) for r in con.execute(
+            "SELECT g.id,g.name FROM teacher_groups t JOIN groups_ g ON g.id=t.group_id WHERE t.user_id=? ORDER BY g.name", (u["id"],))]
+    return out
+
+
+class PwIn(BaseModel):
+    old: str
+    new: str
+
+
+@app.post("/api/me/password", tags=["Autentifikatsiya"])
+def change_pw(body: PwIn, request: Request, u=Depends(current_user), con=Depends(get_con)):
+    if not SEC.verify_password(body.old, u["password_hash"]):
+        raise HTTPException(400, "Joriy parol noto‘g‘ri")
+    err = SEC.password_ok(body.new)
+    if err:
+        raise HTTPException(400, err)
+    con.execute("UPDATE users SET password_hash=? WHERE id=?", (SEC.hash_password(body.new), u["id"]))
+    con.commit()
+    SEC.audit(con, u, "parol_ozgartirildi", None, ip(request))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ ro'yxatdan o'tish
+class RegisterIn(BaseModel):
+    role: str
+    full_name: str = Field(min_length=3, max_length=120)
+    login: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.\-]+$")
+    password: str = Field(min_length=1, max_length=128)
+    student_number: Optional[str] = Field(default=None, max_length=40)
+    group: Optional[str] = Field(default=None, max_length=60)
+    note: Optional[str] = Field(default=None, max_length=300)
+
+
+_reg_hits: dict[str, list[float]] = {}
+
+
+@app.get("/api/auth/register-info", tags=["Autentifikatsiya"])
+def register_info(con=Depends(get_con)):
+    return {"open": db.get_setting(con, "registration_open", "1") == "1",
+            "groups": [r["name"] for r in con.execute("SELECT name FROM groups_ ORDER BY name")]}
+
+
+@app.post("/api/auth/register", tags=["Autentifikatsiya"])
+def register(body: RegisterIn, request: Request, con=Depends(get_con)):
+    if db.get_setting(con, "registration_open", "1") != "1":
+        raise HTTPException(403, "Ro‘yxatdan o‘tish hozircha yopiq. Administratorga murojaat qiling.")
+    who = ip(request)
+    recent = [t for t in _reg_hits.get(who, []) if time.time() - t < 600]
+    if len(recent) >= 10:
+        raise HTTPException(429, "Juda ko‘p urinish. 10 daqiqadan so‘ng qayta urinib ko‘ring.")
+    _reg_hits[who] = recent + [time.time()]
+    if body.role not in ("talaba", "oqituvchi"):
+        raise HTTPException(400, "Faqat talaba yoki o‘qituvchi sifatida ro‘yxatdan o‘tish mumkin")
+    err = SEC.password_ok(body.password)
+    if err:
+        raise HTTPException(400, err)
+    if con.execute("SELECT 1 FROM users WHERE lower(login)=?", (body.login.lower(),)).fetchone():
+        raise HTTPException(400, "Bunday login mavjud")
+    sid = None
+    if body.role == "talaba":
+        if not (body.student_number or "").strip():
+            raise HTTPException(400, "Talaba uchun talaba raqami (ID) kerak – u psevdonimga aylantiriladi")
+        groups = [r["name"] for r in con.execute("SELECT name FROM groups_")]
+        if groups and body.group not in groups:
+            raise HTTPException(400, "Guruhni ro‘yxatdan tanlang")
+        gid = importer.get_or_create(con, "groups_", body.group) if body.group else None
+        sid = importer.ensure_student(con, body.student_number.strip(), gid)
+        if con.execute("SELECT 1 FROM users WHERE student_id=?", (sid,)).fetchone():
+            raise HTTPException(400, "Bu talaba raqami bilan hisob allaqachon mavjud")
+    cur = con.execute("""INSERT INTO users(login,password_hash,role,full_name,student_id,active,created_at,self_reg,reg_note)
+        VALUES(?,?,?,?,?,0,?,1,?)""", (body.login, SEC.hash_password(body.password), body.role, body.full_name.strip(),
+                                         sid, db.now(), (body.note or "").strip() or None))
+    con.commit()
+    SEC.audit(con, None, "royxatdan_otish", {"login": body.login, "rol": body.role}, who)
+    return {"ok": True, "pending": True, "id": cur.lastrowid}
+
+
+class RegOpenIn(BaseModel):
+    open: bool
+
+
+# ------------------------------------------------------------------ talaba
+def _student(u):
+    if not u["student_id"]:
+        raise HTTPException(400, "Hisobingiz talaba yozuviga bog‘lanmagan. Administratorga murojaat qiling.")
+    return u["student_id"]
+
+
+class ConsentIn(BaseModel):
+    given: bool
+
+
+@app.post("/api/student/consent", tags=["Talaba"])
+def student_consent(body: ConsentIn, request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
+    sid = _student(u)
+    con.execute("INSERT INTO consents(student_id,given,version,source,created_at) VALUES(?,?,?,?,?)",
+                (sid, int(body.given), db.get_setting(con, "consent_version"), "platforma", db.now()))
+    con.commit()
+    SEC.audit(con, u, "rozilik_berildi" if body.given else "rozilik_qaytarib_olindi", None, ip(request))
+    return {"ok": True, "consent": body.given}
+
+
+@app.get("/api/student/overview", tags=["Talaba"])
+def student_overview(period_id: Optional[int] = None, u=Depends(role("talaba")), con=Depends(get_con),
+                     lang: str = Depends(get_lang)):
+    inds = {d["code"]: d for d in L.indicators(lang)}
+    sid = _student(u)
+    consent = A.consent_map(con).get(sid, False)
+    hist = con.execute("SELECT * FROM consents WHERE student_id=? ORDER BY id DESC LIMIT 10", (sid,)).fetchall()
+    base = {"consent": consent, "consent_history": [dict(h) for h in hist]}
+    if not consent:
+        return {**base, "consent_required": True}
+    meta_ = A.student_meta(con).get(sid, {})
+    w = db.weights(con)
+    mn = A.min_n(con)
+    periods = []
+    for p in con.execute("SELECT * FROM periods ORDER BY id"):
+        vals = {r["indicator"]: r["value"] for r in con.execute(
+            "SELECT indicator,value FROM measurements WHERE student_id=? AND period_id=?", (sid, p["id"]))}
+        if not vals:
+            continue
+        res = R.compute(vals, w)
+        detail = [{"code": i.code, "k": i.k, "source": i.source, "title": inds[i.code]["title"], "purpose": inds[i.code]["purpose"],
+                   "raw": vals.get(i.code), "min": i.vmin, "max": i.vmax, "reverse": i.reverse,
+                   "norm": R.normalize(vals[i.code], i) if vals.get(i.code) is not None else None}
+                  for i in R.INDICATORS]
+        grp = [r for r in A.analyze(con, p["id"])["records"] if r.get("group_id") == meta_.get("group_id")]
+        gs = A.summarize(grp) if len(grp) >= mn else None
+        periods.append({"period_id": p["id"], "period": p["name"], "kind": p["kind"], **res,
+                        "detail": detail, "group": ({"n": gs["n"], "REI": gs["REI"], "I": gs["I"]} if gs else None)})
+    recs = []
+    if periods:
+        last = periods[-1]
+        order = sorted([(v, k) for k, v in enumerate(last["I"]) if v is not None])
+        for v, k in order:
+            if v < R.HIGH:
+                recs.append({"k": k + 1, "value": v, "level": R.level(v), **L.recommendation(k + 1, lang)})
+    return {**base, "group": meta_.get("gname"), "pseudonym": meta_.get("pseudonym"), "weights": w,
+            "periods": periods, "recommendations": recs}
+
+
+@app.get("/api/student/instruments", tags=["Talaba"])
+def student_instruments(u=Depends(role("talaba")), con=Depends(get_con), lang: str = Depends(get_lang)):
+    p = latest_period(con, None)
+    return {"period": dict(p), "test": L.public_test(lang), "survey": L.survey(lang), "likert": L.likert(lang),
+            "principles": L.principles(lang)}
+
+
+class DiagIn(BaseModel):
+    period_id: Optional[int] = None
+    test: dict[str, list[int]]
+    survey: dict[str, list[int]]
+
+
+@app.post("/api/student/diagnostic", tags=["Talaba"])
+def student_diagnostic(body: DiagIn, request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
+    sid = _student(u)
+    if not A.consent_map(con).get(sid):
+        raise HTTPException(403, "Natijalar saqlanishi uchun avval rozilik bering (T2)")
+    p = latest_period(con, body.period_id)
+    try:
+        ts = INS.score_test(body.test)
+        ss = INS.score_survey(body.survey)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if len(ts) != 5 or len(ss) != 5:
+        raise HTTPException(400, "Barcha 5 tamoyil bo‘yicha javoblar kerak")
+    with db.tx(con):
+        for k in range(1, 6):
+            for code, v in ((f"p{k}_test", ts[k]), (f"p{k}_sorov", ss[k])):
+                con.execute("""INSERT INTO measurements(student_id,period_id,indicator,value,origin,created_at)
+                    VALUES(?,?,?,?,?,?) ON CONFLICT(student_id,period_id,indicator)
+                    DO UPDATE SET value=excluded.value, origin=excluded.origin, created_at=excluded.created_at""",
+                            (sid, p["id"], code, v, "platforma", db.now()))
+            for i, v in enumerate(body.survey[str(k)], 1):
+                con.execute("INSERT OR REPLACE INTO survey_items VALUES(?,?,?,?,?)", (sid, p["id"], k, i, int(v)))
+    SEC.audit(con, u, "diagnostika_topshirildi", {"davr": p["name"]}, ip(request))
+    review = {str(k): [{"answer": a, "right": q["a"], "correct": a == q["a"]}
+                       for a, q in zip(body.test[str(k)], INS.TEST[k])] for k in range(1, 6)}
+    return {"ok": True, "test": ts, "survey": ss, "review": review}
+
+
+@app.get("/api/student/export", tags=["Talaba"])
+def student_export(request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
+    sid = _student(u)
+    data = {
+        "psevdonim": con.execute("SELECT pseudonym FROM students WHERE id=?", (sid,)).fetchone()["pseudonym"],
+        "roziliklar": [dict(r) for r in con.execute("SELECT given,version,source,created_at FROM consents WHERE student_id=?", (sid,))],
+        "olchovlar": [dict(r) for r in con.execute("""SELECT p.name davr, m.indicator, m.value, m.origin, m.created_at
+            FROM measurements m JOIN periods p ON p.id=m.period_id WHERE m.student_id=?""", (sid,))],
+    }
+    SEC.audit(con, u, "malumotlar_yuklab_olindi", None, ip(request))
+    return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/json",
+                    headers={"Content-Disposition": "attachment; filename=mening_malumotlarim.json"})
+
+
+@app.delete("/api/student/data", tags=["Talaba"])
+def student_erase(request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
+    sid = _student(u)
+    with db.tx(con):
+        con.execute("DELETE FROM measurements WHERE student_id=?", (sid,))
+        con.execute("DELETE FROM survey_items WHERE student_id=?", (sid,))
+        con.execute("INSERT INTO consents(student_id,given,version,source,created_at) VALUES(?,?,?,?,?)",
+                    (sid, 0, db.get_setting(con, "consent_version"), "platforma", db.now()))
+    SEC.audit(con, u, "malumotlar_ochirildi", None, ip(request))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ SUS
+class SusIn(BaseModel):
+    answers: list[int]
+
+
+@app.get("/api/sus/items", tags=["Umumiy"])
+def sus_items(lang: str = Depends(get_lang)):
+    return {"items": L.sus(lang), "likert": L.likert(lang)}
+
+
+@app.post("/api/sus", tags=["Umumiy"])
+def sus_submit(body: SusIn, request: Request, u=Depends(current_user), con=Depends(get_con)):
+    try:
+        sc = S.sus_score(body.answers)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    con.execute("INSERT INTO sus_responses(user_id,role,answers,score,created_at) VALUES(?,?,?,?,?)",
+                (u["id"], u["role"], json.dumps(body.answers), sc, db.now()))
+    con.commit()
+    SEC.audit(con, u, "sus_topshirildi", None, ip(request))
+    return {"score": sc}
+
+
+# ------------------------------------------------------------------ o‘qituvchi
+def _teacher_groups(con, u):
+    return {r["group_id"] for r in con.execute("SELECT group_id FROM teacher_groups WHERE user_id=?", (u["id"],))}
+
+
+@app.get("/api/teacher/overview", tags=["O‘qituvchi"])
+def teacher_overview(period_id: Optional[int] = None, u=Depends(role("oqituvchi")), con=Depends(get_con),
+                     lang: str = Depends(get_lang)):
+    p = latest_period(con, period_id)
+    mine = _teacher_groups(con, u)
+    a = A.analyze(con, p["id"])
+    recs = [r for r in a["records"] if r.get("group_id") in mine]
+    mn = A.min_n(con)
+    groups = A.aggregate(recs, "group_id", "gname", mn)
+    present = {g["id"] for g in groups}
+    for gid in mine - present:
+        name = con.execute("SELECT name FROM groups_ WHERE id=?", (gid,)).fetchone()["name"]
+        groups.append({"id": gid, "name": name, "hidden": True, "n": None})
+    groups.sort(key=lambda g: g["name"])
+    sig = con.execute(f"""SELECT s.*, g.name gname FROM signals s JOIN groups_ g ON g.id=s.group_id
+        WHERE s.period_id=? AND s.group_id IN ({','.join('?' * len(mine)) or 'NULL'}) ORDER BY s.status, s.value""",
+                      (p["id"], *mine)).fetchall()
+    allshown = [r for r in recs if any(g["id"] == r["group_id"] and not g["hidden"] for g in groups)]
+    return {"period": dict(p), "groups": groups, "summary": A.summarize(allshown) if len(allshown) >= mn else {"n": 0},
+            "signals": [dict(s) for s in sig], "min_n": mn, "recommendations": L.recommendations(lang)}
+
+
+class SignalIn(BaseModel):
+    status: str
+    decision: Optional[str] = Field(default=None, max_length=2000)
+
+
+@app.post("/api/signals/{sid}", tags=["O‘qituvchi"])
+def review_signal(sid: int, body: SignalIn, request: Request, u=Depends(role("oqituvchi", "rahbariyat")),
+                  con=Depends(get_con)):
+    s = con.execute("SELECT * FROM signals WHERE id=?", (sid,)).fetchone()
+    if not s:
+        raise HTTPException(404, "Signal topilmadi")
+    if u["role"] == "oqituvchi" and s["group_id"] not in _teacher_groups(con, u):
+        raise HTTPException(403, "Bu guruh sizga biriktirilmagan")
+    if body.status not in ("yangi", "korib_chiqilmoqda", "yopildi"):
+        raise HTTPException(400, "Noto‘g‘ri holat")
+    if body.status == "yopildi" and not (body.decision or "").strip():
+        raise HTTPException(400, "Signalni yopish uchun qabul qilingan qaror/chorani yozing (T6 – inson qarori)")
+    con.execute("UPDATE signals SET status=?, decision=?, reviewed_by=?, reviewed_at=? WHERE id=?",
+                (body.status, body.decision, u["id"], db.now(), sid))
+    con.commit()
+    SEC.audit(con, u, "signal_korib_chiqildi", {"signal": sid, "holat": body.status}, ip(request))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ rahbariyat
+@app.get("/api/leader/overview", tags=["Rahbariyat"])
+def leader_overview(period_id: Optional[int] = None, faculty_id: Optional[int] = None,
+                    u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    p = latest_period(con, period_id)
+    mn = A.min_n(con)
+    a = A.analyze(con, p["id"])
+    recs = a["records"]
+    if faculty_id:
+        recs = [r for r in recs if r.get("faculty_id") == faculty_id]
+    sig = con.execute("""SELECT k, status, COUNT(*) c FROM signals WHERE period_id=? GROUP BY k, status""", (p["id"],)).fetchall()
+    cm = A.consent_map(con)
+    n_students = con.execute("SELECT COUNT(*) c FROM students").fetchone()["c"]
+    return {
+        "period": dict(p), "demo": is_demo(con), "min_n": mn, "weights": a["weights"],
+        "summary": A.summarize(recs) if len(recs) >= mn else {"n": len(recs), "hidden": True},
+        "by_faculty": A.aggregate(recs, "faculty_id", "fname", mn),
+        "by_group": A.aggregate(recs, "group_id", "gname", mn),
+        "by_direction": A.aggregate(recs, "direction", "direction", mn),
+        "by_course": A.aggregate(recs, "course", "course", mn),
+        "trends": A.trends(con, mn, faculty_id),
+        "signals": [dict(s) for s in sig],
+        "ethics": {"students": n_students, "consented": sum(1 for v in cm.values() if v),
+                   "excluded_no_consent": a["excluded_no_consent"], "incomplete": a["incomplete"],
+                   "hidden_groups": sum(1 for g in A.aggregate(a["records"], "group_id", "gname", mn) if g["hidden"])},
+        "faculties": [dict(f) for f in con.execute("SELECT id,name FROM faculties ORDER BY name")],
+    }
+
+
+@app.get("/api/leader/pipeline", tags=["Rahbariyat"])
+def leader_pipeline(period_id: Optional[int] = None, u=Depends(role("rahbariyat", "admin", "oqituvchi")),
+                    con=Depends(get_con)):
+    """REI hisoblash algoritmi bosqichlari bo‘yicha yozuvlar soni va T1–T8 jonli muvofiqlik dalillari."""
+    p = latest_period(con, period_id)
+    if u["role"] == "oqituvchi":
+        return {"period": dict(p), **A.pipeline(con, p["id"], set(_teacher_groups(con, u)))}
+    return {"period": dict(p), **A.pipeline(con, p["id"]), "compliance": A.compliance(con, p["id"])}
+
+
+@app.get("/api/leader/bias", tags=["Rahbariyat"])
+def leader_bias(period_id: Optional[int] = None, u=Depends(role("rahbariyat", "admin")), con=Depends(get_con),
+                lang: str = Depends(get_lang)):
+    p = latest_period(con, period_id)
+    return {"period": dict(p), **L.bias(A.bias_audit(con, p["id"]), lang)}
+
+
+@app.get("/api/leader/experiment", tags=["Rahbariyat"])
+def leader_experiment(u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    return A.experiment(con)
+
+
+@app.get("/api/leader/quality", tags=["Rahbariyat"])
+def leader_quality(period_id: Optional[int] = None, u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
+    p = latest_period(con, period_id)
+    sus = [r["score"] for r in con.execute("SELECT score FROM sus_responses")]
+    return {"period": dict(p), "reliability": A.reliability(con, p["id"]),
+            "sus": {"n": len(sus), "mean": S.mean(sus), "sd": S.sd(sus)}}
+
+
+@app.get("/api/leader/signals", tags=["Rahbariyat"])
+def leader_signals(period_id: Optional[int] = None, u=Depends(role("rahbariyat", "admin")), con=Depends(get_con),
+                   lang: str = Depends(get_lang)):
+    p = latest_period(con, period_id)
+    rows = con.execute("""SELECT s.id,s.k,s.value,s.threshold,s.status,s.decision,s.reviewed_at,s.created_at,
+        g.name gname, f.name fname FROM signals s JOIN groups_ g ON g.id=s.group_id
+        LEFT JOIN faculties f ON f.id=g.faculty_id WHERE s.period_id=? ORDER BY s.status, s.value""", (p["id"],)).fetchall()
+    return {"period": dict(p), "signals": [dict(r) for r in rows], "recommendations": L.recommendations(lang)}
+
+
+# ------------------------------------------------------------------ hisobotlar
+def _report_blocks(con, u, p):
+    mn = A.min_n(con)
+    recs = A.analyze(con, p["id"])["records"]
+    if u["role"] == "oqituvchi":
+        mine = _teacher_groups(con, u)
+        recs = [r for r in recs if r.get("group_id") in mine]
+        return [("Guruh", A.aggregate(recs, "group_id", "gname", mn))]
+    return [("Jami", [{"name": "Barcha talabalar", **(A.summarize(recs) if len(recs) >= mn else {"hidden": True})}]),
+            ("Fakultet", A.aggregate(recs, "faculty_id", "fname", mn)),
+            ("Yo‘nalish", A.aggregate(recs, "direction", "direction", mn)),
+            ("Kurs", A.aggregate(recs, "course", "course", mn))]
+
+
+@app.get("/api/reports/{fmt}", tags=["Hisobotlar"])
+def report(fmt: str, request: Request, period_id: Optional[int] = None,
+           u=Depends(role("oqituvchi", "rahbariyat", "admin")), con=Depends(get_con), lang: str = Depends(get_lang)):
+    p = latest_period(con, period_id)
+    rows = REP.overview_rows(_report_blocks(con, u, p), lang)
+    RT = RTXT[lang]
+    SEC.audit(con, u, "hisobot_eksport", {"format": fmt, "davr": p["name"]}, ip(request))
+    fname = f"RaqamEtika_hisobot_{p['id']}"
+    if fmt == "csv":
+        return Response(REP.to_csv(rows), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f"attachment; filename={fname}.csv"})
+    if fmt != "xlsx":
+        raise HTTPException(404, "Format: csv yoki xlsx")
+    demo_ = is_demo(con)
+    meta_ = {"_title": RT["title"], RT["inst"]: db.get_setting(con, "institution"), RT["period"]: p["name"],
+             RT["made"]: db.now(), RT["role"]: u["role"], RT["dtype"]: RT["synth"] if demo_ else RT["real"],
+             RT["w"]: ", ".join(f"{x:.3f}" for x in db.weights(con)),
+             RT["anon"]: f"n ≥ {A.min_n(con)} (T4)",
+             RT["form"]: "x′=(x−min)/(max−min); I_k=(1/m_k)Σx′; REI=Σw_k·I_k"}
+    if demo_:
+        meta_["_warn"] = RT["warn"]
+    sheets = [(RT["s_res"], rows)]
+    if u["role"] != "oqituvchi":
+        b = L.bias(A.bias_audit(con, p["id"]), lang)
+        brow = [RT["bias_cols"]]
+        for d in b["dimensions"]:
+            for g in d["groups"]:
+                an = d["anova"] or {}
+                brow.append([d["dimension"], g["name"], g["n"], REP._f(g["REI"]), REP._f(g["sd"]),
+                             REP._f(an.get("F")), REP._f(an.get("p"), 4), REP._f(an.get("eta2")), d["note"]])
+        sheets.append((RT["s_bias"], brow))
+        e = A.experiment(con)
+        if e.get("ready"):
+            erow = [RT["exp_cols"]]
+            for r in e["rows"]:
+                erow.append([RT["coh"][r["cohort"]], r["n"], REP._f(r["pre"]), REP._f(r["post"]), REP._f(r["diff"]),
+                             REP._f(r["paired"]["t"]) if r["paired"] else None, REP._f(r["paired"]["p"], 4) if r["paired"] else None])
+            g = e["post_compare"]
+            erow.append([RT["welch"], "", "", "", "", REP._f(g["t"]), REP._f(g["p"], 4)])
+            sheets.append((RT["s_exp"], erow))
+    inds = L.indicators(lang)
+    sheets.append((RT["s_ind"], [RT["ind_cols"]] +
+                   [[i["code"], f"I{i['k']}", i["source"], i["vmin"], i["vmax"], RT["yes"] if i["reverse"] else RT["no"], i["title"], i["purpose"]] for i in inds]))
+    return Response(REP.to_xlsx(meta_, sheets),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename={fname}.xlsx"})
+
+
+RTXT = {
+    "uz": {"title": "RaqamEtika – raqamli etika tahliliy platformasi: hisobot", "inst": "Muassasa", "period": "O‘lchov davri",
+           "made": "Hisobot tuzildi", "role": "Tuzuvchi roli", "dtype": "Ma’lumot turi", "synth": "SINTETIK (demo) ma’lumotlar",
+           "real": "Haqiqiy ma’lumotlar", "w": "Vaznlar w1..w5", "anon": "Anonimlik chegarasi", "form": "Formulalar",
+           "warn": "DIQQAT: hisobotdagi raqamlar sintetik (demo) ma’lumotlar asosida olingan va tadqiqot natijasi emas.",
+           "s_res": "Natijalar", "s_bias": "Xolislik auditi (T7)", "s_exp": "Tajriba-sinov", "s_ind": "Indikatorlar",
+           "bias_cols": ["Kesim", "Guruh", "n", "REI o‘rtacha", "SD", "F", "p", "η²", "Xulosa"],
+           "exp_cols": ["Guruh", "n", "REI boshida", "REI oxirida", "Farq", "Juftlangan t", "p"],
+           "coh": {"tajriba": "Tajriba guruhi", "nazorat": "Nazorat guruhi"}, "welch": "Yakuniy REI: tajriba vs nazorat (Uelch t)",
+           "ind_cols": ["Kod", "Tamoyil", "Manba", "Min", "Max", "Teskari", "Nomi", "Maqsadi (T1)"], "yes": "ha", "no": "yo‘q"},
+    "ru": {"title": "RaqamEtika – аналитическая платформа цифровой этики: отчёт", "inst": "Учреждение", "period": "Период измерения",
+           "made": "Отчёт сформирован", "role": "Роль составителя", "dtype": "Тип данных", "synth": "СИНТЕТИЧЕСКИЕ (демо) данные",
+           "real": "Реальные данные", "w": "Веса w1..w5", "anon": "Порог анонимности", "form": "Формулы",
+           "warn": "ВНИМАНИЕ: цифры отчёта получены на синтетических (демо) данных и не являются результатами исследования.",
+           "s_res": "Результаты", "s_bias": "Аудит предвзятости (T7)", "s_exp": "Эксперимент", "s_ind": "Индикаторы",
+           "bias_cols": ["Срез", "Группа", "n", "Среднее REI", "SD", "F", "p", "η²", "Вывод"],
+           "exp_cols": ["Группа", "n", "REI в начале", "REI в конце", "Разница", "Парный t", "p"],
+           "coh": {"tajriba": "Экспериментальная группа", "nazorat": "Контрольная группа"}, "welch": "Итоговый REI: эксп. vs контр. (t Уэлча)",
+           "ind_cols": ["Код", "Принцип", "Источник", "Мин", "Макс", "Обратный", "Название", "Цель (T1)"], "yes": "да", "no": "нет"},
+    "en": {"title": "RaqamEtika – digital ethics analytics platform: report", "inst": "Institution", "period": "Measurement period",
+           "made": "Report generated", "role": "Author role", "dtype": "Data type", "synth": "SYNTHETIC (demo) data",
+           "real": "Real data", "w": "Weights w1..w5", "anon": "Anonymity threshold", "form": "Formulas",
+           "warn": "NOTE: the figures in this report are based on synthetic (demo) data and are not research results.",
+           "s_res": "Results", "s_bias": "Bias audit (T7)", "s_exp": "Experiment", "s_ind": "Indicators",
+           "bias_cols": ["Breakdown", "Group", "n", "Mean REI", "SD", "F", "p", "η²", "Conclusion"],
+           "exp_cols": ["Group", "n", "REI pre", "REI post", "Difference", "Paired t", "p"],
+           "coh": {"tajriba": "Experimental group", "nazorat": "Control group"}, "welch": "Final REI: experimental vs control (Welch t)",
+           "ind_cols": ["Code", "Principle", "Source", "Min", "Max", "Reverse", "Name", "Purpose (T1)"], "yes": "yes", "no": "no"},
+}
+
+
+# ------------------------------------------------------------------ administrator
+admin_dep = role("admin")
+
+
+class PeriodIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    kind: str
+    start_date: Optional[str] = None
+
+
+@app.get("/api/admin/summary", tags=["Administrator"])
+def admin_summary(u=Depends(admin_dep), con=Depends(get_con)):
+    c = lambda q: con.execute(q).fetchone()[0]
+    return {"users": c("SELECT COUNT(*) FROM users"), "students": c("SELECT COUNT(*) FROM students"),
+            "groups": c("SELECT COUNT(*) FROM groups_"), "faculties": c("SELECT COUNT(*) FROM faculties"),
+            "measurements": c("SELECT COUNT(*) FROM measurements"), "periods": c("SELECT COUNT(*) FROM periods"),
+            "signals_open": c("SELECT COUNT(*) FROM signals WHERE status!='yopildi'"),
+            "audit": c("SELECT COUNT(*) FROM audit_log"), "demo": is_demo(con),
+            "imports": [dict(r) for r in con.execute("SELECT * FROM imports ORDER BY id DESC LIMIT 10")]}
+
+
+@app.get("/api/admin/periods", tags=["Administrator"])
+def periods(u=Depends(admin_dep), con=Depends(get_con)):
+    return [dict(r) for r in con.execute("""SELECT p.*, (SELECT COUNT(DISTINCT student_id) FROM measurements m
+        WHERE m.period_id=p.id) students FROM periods p ORDER BY id""")]
+
+
+@app.post("/api/admin/periods", tags=["Administrator"])
+def add_period(body: PeriodIn, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    if body.kind not in ("boshlangich", "oraliq", "yakuniy"):
+        raise HTTPException(400, "Davr turi: boshlangich, oraliq yoki yakuniy")
+    try:
+        con.execute("INSERT INTO periods(name,kind,start_date,created_at) VALUES(?,?,?,?)",
+                    (body.name, body.kind, body.start_date, db.now()))
+        con.commit()
+    except Exception:
+        raise HTTPException(400, "Bunday nomli davr mavjud")
+    SEC.audit(con, u, "davr_yaratildi", body.model_dump(), ip(request))
+    return {"ok": True}
+
+
+@app.delete("/api/admin/periods/{pid}", tags=["Administrator"])
+def del_period(pid: int, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    con.execute("DELETE FROM periods WHERE id=?", (pid,))
+    con.commit()
+    SEC.audit(con, u, "davr_ochirildi", {"id": pid}, ip(request))
+    return {"ok": True}
+
+
+_uploads: dict[str, tuple[float, str, list, list]] = {}
+
+
+@app.post("/api/admin/import/preview", tags=["Administrator"])
+async def import_preview(file: UploadFile = File(...), u=Depends(admin_dep)):
+    data = await file.read()
+    try:
+        headers, rows = importer.read_table(file.filename or "fayl.csv", data)
+    except Exception as e:
+        raise HTTPException(400, f"Faylni o‘qib bo‘lmadi: {e}")
+    tok = secrets.token_urlsafe(12)
+    for k in [k for k, v in _uploads.items() if time.time() - v[0] > 1800]:
+        _uploads.pop(k, None)
+    _uploads[tok] = (time.time(), file.filename or "fayl", headers, rows)
+    return {"token": tok, "filename": file.filename, "headers": headers, "rows": len(rows),
+            "preview": rows[:5], "mapping": importer.guess_mapping(headers),
+            "fields": ["id", "guruh", "fakultet", "kurs", "yonalish", "rozilik"] + [i.code for i in R.INDICATORS]}
+
+
+class CommitIn(BaseModel):
+    token: str
+    period_id: int
+    mapping: dict[str, Optional[str]]
+    dry_run: bool = False
+
+
+@app.post("/api/admin/import/commit", tags=["Administrator"])
+def import_commit(body: CommitIn, request: Request, u=Depends(admin_dep), con=Depends(get_con),
+                  lang: str = Depends(get_lang)):
+    up = _uploads.get(body.token)
+    if not up:
+        raise HTTPException(400, "Fayl muddati o‘tgan, qayta yuklang")
+    latest_period(con, body.period_id)
+    try:
+        res = importer.run_import(con, up[2], up[3], body.mapping, body.period_id,
+                                  db.get_setting(con, "consent_version"), body.dry_run)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    for e in res["errors"]:
+        e["error"] = L.tr_row_error(e["error"], lang)
+    if not body.dry_run:
+        con.execute("INSERT INTO imports(filename,period_id,rows_total,rows_ok,rows_err,user_id,created_at) VALUES(?,?,?,?,?,?,?)",
+                    (up[1], body.period_id, res["rows_total"], res["rows_ok"], res["rows_err"], u["id"], db.now()))
+        con.commit()
+        res["signals_created"] = A.refresh_signals(con, body.period_id)
+        SEC.audit(con, u, "import", {"fayl": up[1], "qatorlar": res["rows_ok"], "xatolar": res["rows_err"]}, ip(request))
+        _uploads.pop(body.token, None)
+    return res
+
+
+@app.get("/api/admin/import/template", tags=["Administrator"])
+def import_template(u=Depends(admin_dep)):
+    return Response(("﻿" + importer.template_csv()).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=RaqamEtika_shablon.csv"})
+
+
+class UserIn(BaseModel):
+    login: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.\-]+$")
+    password: str
+    role: str
+    full_name: Optional[str] = None
+    student_number: Optional[str] = None
+    group: Optional[str] = None
+    group_ids: list[int] = []
+
+
+@app.get("/api/admin/users", tags=["Administrator"])
+def list_users(u=Depends(admin_dep), con=Depends(get_con)):
+    rows = con.execute("""SELECT u.id,u.login,u.role,u.full_name,u.active,u.created_at,s.pseudonym,u.self_reg,u.reg_note,
+        (SELECT group_concat(g.name, ', ') FROM teacher_groups t JOIN groups_ g ON g.id=t.group_id WHERE t.user_id=u.id) groups
+        FROM users u LEFT JOIN students s ON s.id=u.student_id
+        ORDER BY (u.active=0 AND u.self_reg=1) DESC, u.role, u.login""").fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.post("/api/admin/registration", tags=["Administrator"])
+def set_registration(body: RegOpenIn, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    db.set_setting(con, "registration_open", "1" if body.open else "0")
+    con.commit()
+    SEC.audit(con, u, "royxat_sozlamasi", {"ochiq": body.open}, ip(request))
+    return {"ok": True, "open": body.open}
+
+
+@app.post("/api/admin/users", tags=["Administrator"])
+def add_user(body: UserIn, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    if body.role not in ("talaba", "oqituvchi", "rahbariyat", "admin"):
+        raise HTTPException(400, "Noto‘g‘ri rol")
+    err = SEC.password_ok(body.password)
+    if err:
+        raise HTTPException(400, err)
+    sid = None
+    if body.role == "talaba":
+        if not body.student_number:
+            raise HTTPException(400, "Talaba uchun talaba raqami (ID) kerak – u psevdonimga aylantiriladi")
+        gid = importer.get_or_create(con, "groups_", body.group) if body.group else None
+        sid = importer.ensure_student(con, body.student_number, gid)
+    try:
+        cur = con.execute("INSERT INTO users(login,password_hash,role,full_name,student_id,created_at) VALUES(?,?,?,?,?,?)",
+                          (body.login, SEC.hash_password(body.password), body.role, body.full_name, sid, db.now()))
+    except Exception:
+        raise HTTPException(400, "Bunday login mavjud")
+    for g in body.group_ids if body.role == "oqituvchi" else []:
+        con.execute("INSERT OR IGNORE INTO teacher_groups VALUES(?,?)", (cur.lastrowid, g))
+    con.commit()
+    SEC.audit(con, u, "foydalanuvchi_yaratildi", {"login": body.login, "rol": body.role}, ip(request))
+    return {"ok": True, "id": cur.lastrowid}
+
+
+class UserPatch(BaseModel):
+    active: Optional[bool] = None
+    password: Optional[str] = None
+    group_ids: Optional[list[int]] = None
+
+
+@app.patch("/api/admin/users/{uid}", tags=["Administrator"])
+def patch_user(uid: int, body: UserPatch, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    t = con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if not t:
+        raise HTTPException(404, "Foydalanuvchi topilmadi")
+    if body.active is not None:
+        if uid == u["id"] and not body.active:
+            raise HTTPException(400, "O‘zingizni bloklay olmaysiz")
+        con.execute("UPDATE users SET active=? WHERE id=?", (int(body.active), uid))
+        if body.active and t["self_reg"]:
+            con.execute("UPDATE users SET self_reg=0 WHERE id=?", (uid,))
+            SEC.audit(con, u, "royxat_tasdiqlandi", {"login": t["login"]}, ip(request))
+        if not body.active:
+            con.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+    if body.password:
+        err = SEC.password_ok(body.password)
+        if err:
+            raise HTTPException(400, err)
+        con.execute("UPDATE users SET password_hash=? WHERE id=?", (SEC.hash_password(body.password), uid))
+    if body.group_ids is not None:
+        con.execute("DELETE FROM teacher_groups WHERE user_id=?", (uid,))
+        for g in body.group_ids:
+            con.execute("INSERT OR IGNORE INTO teacher_groups VALUES(?,?)", (uid, g))
+    con.commit()
+    SEC.audit(con, u, "foydalanuvchi_ozgartirildi", {"login": t["login"]}, ip(request))
+    return {"ok": True}
+
+
+@app.delete("/api/admin/users/{uid}", tags=["Administrator"])
+def reject_registration(uid: int, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    t = con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if not t:
+        raise HTTPException(404, "Foydalanuvchi topilmadi")
+    if t["active"] or not t["self_reg"]:
+        raise HTTPException(400, "Faqat tasdiq kutayotgan arizani o‘chirish mumkin. Faol hisobni bloklang.")
+    con.execute("DELETE FROM users WHERE id=?", (uid,))
+    con.commit()
+    SEC.audit(con, u, "royxat_rad_etildi", {"login": t["login"]}, ip(request))
+    return {"ok": True}
+
+
+@app.get("/api/admin/groups", tags=["Administrator"])
+def list_groups(u=Depends(admin_dep), con=Depends(get_con)):
+    cm = A.consent_map(con)
+    rows = con.execute("""SELECT g.*, f.name fname, (SELECT COUNT(*) FROM students s WHERE s.group_id=g.id) n
+        FROM groups_ g LEFT JOIN faculties f ON f.id=g.faculty_id ORDER BY f.name, g.name""").fetchall()
+    out = []
+    for r in rows:
+        ids = [x["id"] for x in con.execute("SELECT id FROM students WHERE group_id=?", (r["id"],))]
+        out.append({**dict(r), "consented": sum(1 for i in ids if cm.get(i))})
+    return {"groups": out, "faculties": [dict(f) for f in con.execute("SELECT * FROM faculties ORDER BY name")]}
+
+
+class GroupPatch(BaseModel):
+    cohort: Optional[str] = None
+    course: Optional[int] = None
+    direction: Optional[str] = None
+    faculty: Optional[str] = None
+
+
+@app.patch("/api/admin/groups/{gid}", tags=["Administrator"])
+def patch_group(gid: int, body: GroupPatch, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    if body.cohort is not None:
+        con.execute("UPDATE groups_ SET cohort=? WHERE id=?", (body.cohort or None, gid))
+    if body.course is not None:
+        con.execute("UPDATE groups_ SET course=? WHERE id=?", (body.course, gid))
+    if body.direction is not None:
+        con.execute("UPDATE groups_ SET direction=? WHERE id=?", (body.direction or None, gid))
+    if body.faculty:
+        con.execute("UPDATE groups_ SET faculty_id=? WHERE id=?", (importer.get_or_create(con, "faculties", body.faculty), gid))
+    con.commit()
+    SEC.audit(con, u, "guruh_ozgartirildi", {"id": gid, **body.model_dump(exclude_none=True)}, ip(request))
+    return {"ok": True}
+
+
+class SettingsIn(BaseModel):
+    weights: Optional[list[float]] = None
+    min_group_n: Optional[int] = None
+    signal_threshold: Optional[float] = None
+    retention_days: Optional[int] = None
+    institution: Optional[str] = None
+    consent_version: Optional[str] = None
+
+
+@app.get("/api/admin/settings", tags=["Administrator"])
+def get_settings(u=Depends(admin_dep), con=Depends(get_con)):
+    rows = {r["key"]: r["value"] for r in con.execute("SELECT * FROM settings WHERE key!='pseudo_secret'")}
+    rows["weights"] = json.loads(rows["weights"])
+    return rows
+
+
+@app.put("/api/admin/settings", tags=["Administrator"])
+def put_settings(body: SettingsIn, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    if body.weights is not None:
+        try:
+            R.check_weights(body.weights)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        db.set_setting(con, "weights", json.dumps([round(x, 6) for x in body.weights]))
+    if body.min_group_n is not None:
+        if body.min_group_n < 5:
+            raise HTTPException(400, "Anonimlik chegarasi 5 dan kam bo‘lmasligi kerak (T4)")
+        db.set_setting(con, "min_group_n", body.min_group_n)
+    if body.signal_threshold is not None:
+        if not 0 < body.signal_threshold < 1:
+            raise HTTPException(400, "Signal chegarasi 0 va 1 oralig‘ida bo‘lishi kerak")
+        db.set_setting(con, "signal_threshold", body.signal_threshold)
+    if body.retention_days is not None:
+        if body.retention_days < 30:
+            raise HTTPException(400, "Saqlash muddati kamida 30 kun")
+        db.set_setting(con, "retention_days", body.retention_days)
+    if body.institution is not None:
+        db.set_setting(con, "institution", body.institution)
+    if body.consent_version is not None:
+        db.set_setting(con, "consent_version", body.consent_version)
+    con.commit()
+    SEC.audit(con, u, "sozlamalar_ozgartirildi", body.model_dump(exclude_none=True), ip(request))
+    return {"ok": True}
+
+
+class AhpIn(BaseModel):
+    matrix: list[list[float]]
+    apply: bool = False
+
+
+@app.post("/api/admin/ahp", tags=["Administrator"])
+def ahp(body: AhpIn, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    try:
+        res = S.ahp(body.matrix)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if body.apply:
+        if not res["consistent"]:
+            raise HTTPException(400, f"Muvofiqlik nisbati CR = {res['CR']:.3f} ≥ 0,10: baholarni qayta ko‘rib chiqing")
+        w = [round(x, 4) for x in res["weights"]]
+        w[-1] = round(1 - sum(w[:-1]), 4)
+        db.set_setting(con, "weights", json.dumps(w))
+        con.commit()
+        SEC.audit(con, u, "ahp_vaznlar_qollandi", {"w": w, "CR": res["CR"]}, ip(request))
+    return res
+
+
+@app.post("/api/admin/signals/refresh", tags=["Administrator"])
+def signals_refresh(period_id: Optional[int] = None, u=Depends(admin_dep), con=Depends(get_con)):
+    p = latest_period(con, period_id)
+    return {"created": A.refresh_signals(con, p["id"])}
+
+
+@app.get("/api/admin/audit", tags=["Administrator"])
+def audit_log(limit: int = Query(100, le=1000), offset: int = 0, q: Optional[str] = None,
+              u=Depends(admin_dep), con=Depends(get_con)):
+    if q:
+        rows = con.execute("SELECT * FROM audit_log WHERE action LIKE ? OR login LIKE ? ORDER BY id DESC LIMIT ? OFFSET ?",
+                           (f"%{q}%", f"%{q}%", limit, offset)).fetchall()
+    else:
+        rows = con.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.post("/api/admin/retention/purge", tags=["Administrator"])
+def purge(request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    """Saqlash muddati o‘tgan o‘lchov davrlari va jurnal yozuvlarini o‘chirish (T8)."""
+    from datetime import datetime, timedelta, timezone
+    days = int(db.get_setting(con, "retention_days", "1095"))
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).date().isoformat()
+    old = con.execute("SELECT id FROM periods WHERE start_date IS NOT NULL AND start_date < ?", (cutoff,)).fetchall()
+    for p in old:
+        con.execute("DELETE FROM periods WHERE id=?", (p["id"],))
+    n_log = con.execute("DELETE FROM audit_log WHERE ts < ?", (cutoff,)).rowcount
+    con.commit()
+    SEC.audit(con, u, "muddati_otgan_malumotlar_tozalandi", {"davrlar": len(old), "jurnal": n_log}, ip(request))
+    return {"periods_deleted": len(old), "audit_deleted": n_log, "cutoff": cutoff}
+
+
+@app.post("/api/admin/demo/{action}", tags=["Administrator"])
+def demo_action(action: str, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    if action == "clear":
+        demo.clear_all(con)
+    elif action == "load":
+        if con.execute("SELECT COUNT(*) FROM students").fetchone()[0]:
+            raise HTTPException(400, "Bazada ma’lumot bor. Avval tozalang.")
+        demo.load(con)
+    else:
+        raise HTTPException(404, "Noma’lum amal")
+    SEC.audit(con, u, f"demo_{action}", None, ip(request))
+    return {"ok": True}
+
+
+class KeyIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+
+
+@app.get("/api/admin/apikeys", tags=["Administrator"])
+def list_keys(u=Depends(admin_dep), con=Depends(get_con)):
+    return [dict(r) for r in con.execute("SELECT id,name,created_at,active FROM api_keys ORDER BY id DESC")]
+
+
+@app.post("/api/admin/apikeys", tags=["Administrator"])
+def add_key(body: KeyIn, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    k = "re_" + secrets.token_urlsafe(24)
+    con.execute("INSERT INTO api_keys(name,key_hash,created_at) VALUES(?,?,?)", (body.name, SEC.hash_key(k), db.now()))
+    con.commit()
+    SEC.audit(con, u, "api_kalit_yaratildi", {"nomi": body.name}, ip(request))
+    return {"key": k, "note": "Kalit faqat bir marta ko‘rsatiladi. Uni xavfsiz joyda saqlang."}
+
+
+@app.delete("/api/admin/apikeys/{kid}", tags=["Administrator"])
+def del_key(kid: int, request: Request, u=Depends(admin_dep), con=Depends(get_con)):
+    con.execute("UPDATE api_keys SET active=0 WHERE id=?", (kid,))
+    con.commit()
+    SEC.audit(con, u, "api_kalit_bekor_qilindi", {"id": kid}, ip(request))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ LMS integratsiyasi (API)
+class ApiRecord(BaseModel):
+    id: str
+    guruh: Optional[str] = None
+    fakultet: Optional[str] = None
+    rozilik: Optional[bool] = None
+    values: dict[str, float]
+
+
+class ApiBatch(BaseModel):
+    period_id: int
+    records: list[ApiRecord] = Field(max_length=5000)
+
+
+@app.post("/api/v1/integratsiya/olchovlar", tags=["LMS integratsiyasi"])
+def api_ingest(body: ApiBatch, request: Request, x_api_key: str = Header(...), con=Depends(get_con)):
+    """Moodle/HEMIS kabi tizimlardan indikator qiymatlarini qabul qilish (X-API-Key sarlavhasi bilan)."""
+    k = con.execute("SELECT * FROM api_keys WHERE key_hash=? AND active=1", (SEC.hash_key(x_api_key),)).fetchone()
+    if not k:
+        raise HTTPException(401, "API kaliti noto‘g‘ri")
+    latest_period(con, body.period_id)
+    headers = ["id", "guruh", "fakultet", "rozilik"] + [i.code for i in R.INDICATORS]
+    rows = [[r.id, r.guruh or "", r.fakultet or "", "" if r.rozilik is None else str(int(r.rozilik))] +
+            ["" if r.values.get(i.code) is None else str(r.values[i.code]) for i in R.INDICATORS] for r in body.records]
+    unknown = sorted({c for r in body.records for c in r.values} - set(R.IND_BY_CODE))
+    res = importer.run_import(con, headers, rows, {h: h for h in headers}, body.period_id,
+                              db.get_setting(con, "consent_version"))
+    res["ignored_indicators"] = unknown
+    con.execute("INSERT INTO imports(filename,period_id,rows_total,rows_ok,rows_err,user_id,created_at) VALUES(?,?,?,?,?,?,?)",
+                (f"API: {k['name']}", body.period_id, res["rows_total"], res["rows_ok"], res["rows_err"], None, db.now()))
+    con.commit()
+    A.refresh_signals(con, body.period_id)
+    SEC.audit(con, None, "api_import", {"kalit": k["name"], "qatorlar": res["rows_ok"]}, ip(request))
+    return res
+
+
+# ------------------------------------------------------------------ veb-interfeys
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(STATIC / "index.html")
