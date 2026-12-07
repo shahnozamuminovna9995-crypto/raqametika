@@ -255,7 +255,7 @@ const MENUS = () => {
       [t("O‘quv jarayoni"), [["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlarim")], ["murojaat", "✉", t("Murojaatlarim")]]]],
     oqituvchi: [[t("O‘qituvchi"), [["bosh", "⌂", t("Bosh sahifa")]]],
       [t("Raqamli etika"), [TQ, ["signallar", "⚑", t("Signallar")], ["hisobot", "⇩", t("Hisobot")], ["sorovnoma", "☑", t("So‘rovnomalar")], ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")], ["sus", "☆", t("Platformani baholash (SUS)")]]],
-      [t("O‘quv jarayoni"), [["guruhlar", "▦", t("Guruhlarim")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["murojaat", "✉", t("Murojaatlarim")]]]],
+      [t("O‘quv jarayoni"), [["guruhlar", "▦", t("Guruhlarim")], ["mening-jadval", "▤", t("Dars jadvalim")], ["fantest", "✍", t("Fan testlari")], ["testizoh", "✎", t("Test izohlari")], ["murojaat", "✉", t("Murojaatlarim")]]]],
     rahbariyat: [[t("Rahbariyat"), [["bosh", "⌂", t("Bosh sahifa")]]],
       [t("Raqamli etika tahlili"), [TQ, ["panel", "▦", t("Umumiy panel")]].concat(AN)], [t("Ilmiy-tadqiqot"), RS],
       [t("Ta’lim jarayoni"), EDU.concat([["murojaat", "✉", t("Murojaatlar")], ["tolovlar", "🧾", t("To‘lovlar (3-qaydnoma)")], ["sorovlar", "✓", t("Menga yuborilgan so‘rovnomalar")]])],
