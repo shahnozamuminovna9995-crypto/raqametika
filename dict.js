@@ -3316,5 +3316,9 @@ Object.assign(DICT, {
   "Ijtimoiy-madaniy": ["Социокультурные", "Socio-cultural"],
   "Me’yoriy-huquqiy": ["Нормативно-правовые", "Regulatory"],
   "a’lo": ["отлично", "excellent"],
-  "shubhali": ["сомнительно", "questionable"]
+  "shubhali": ["сомнительно", "questionable"],
+"Qaysi guruhlar uchun (majburiy; ★ – dars jadvali bo‘yicha sizning guruhlaringiz)": ["Для каких групп (обязательно; ★ – ваши группы по расписанию)", "For which groups (required; ★ – your groups per the timetable)"],
+"Dars jadvalim": ["Моё расписание", "My timetable"],
+"HEMIS dars jadvali bo‘yicha siz dars beradigan guruhlar va fanlar. Kartada fan nomi ostida guruh ko‘rsatilgan.": ["Группы и предметы, которые вы ведёте, по расписанию HEMIS. На карточке под названием предмета указана группа.", "Groups and subjects you teach, per the HEMIS timetable. The group is shown under the subject name."],
+"Jadvalda sizning darslaringiz topilmadi. Dars jadvali yuklanganini tekshiring.": ["Ваши занятия в расписании не найдены. Проверьте, загружено ли расписание.", "No lessons of yours were found in the timetable. Check that the timetable has been uploaded."]
 });
