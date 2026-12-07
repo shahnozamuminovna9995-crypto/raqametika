@@ -95,7 +95,7 @@ function ftBankForm(b, groups) {
     <div class="field"><label for="fb_k">${t("Kirish kodi (bo‘sh – kodsiz)")}</label><input id="fb_k" maxlength="20" value="${esc(b.access_code || "")}" placeholder="${t("masalan, 4815")}"></div>
     <div class="field"><label for="fb_r">${t("Xona / auditoriya")}</label><input id="fb_r" maxlength="100" value="${esc(b.room || "")}"></div>
     <div class="field"><label for="fb_l">${t("Test oynasidan necha marta chiqishga ruxsat (0 – faqat qayd etiladi)")}</label><input id="fb_l" type="number" min="0" max="50" value="${b.max_leaves || 0}"></div></div>
-    <div class="field"><label for="fb_g">${t("Qaysi guruhlar uchun (hech biri tanlanmasa – barcha talabalar)")}</label><select id="fb_g" multiple size="${Math.min(6, Math.max(3, groups.length))}">${groups.map(g => `<option value="${g.id}" ${sel.has(g.id) ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></div>`;
+    <div class="field"><label for="fb_g">${ST.me.role === "oqituvchi" ? t("Qaysi guruhlar uchun (majburiy; ★ – dars jadvali bo‘yicha sizning guruhlaringiz)") : t("Qaysi guruhlar uchun (hech biri tanlanmasa – barcha talabalar)")}</label><select id="fb_g" multiple size="${Math.min(8, Math.max(3, groups.length))}">${groups.map(g => `<option value="${g.id}" ${sel.has(g.id) ? "selected" : ""}>${g.mine ? "★ " : ""}${esc(g.name)}</option>`).join("")}</select></div>`;
 }
 const ftReadForm = bg => ({
   title: bg.querySelector("#fb_t").value.trim(), subject: bg.querySelector("#fb_s").value.trim() || null,
