@@ -189,6 +189,13 @@ CREATE TABLE IF NOT EXISTS staff(
   degree TEXT, title TEXT, work_form TEXT, rate TEXT, specialty TEXT, teacher INTEGER NOT NULL DEFAULT 0, imported_at TEXT NOT NULL);
 
 -- Ro‘yxatdan chiqarilganlar (o‘chirilgan xodim/talaba): qayta yuklashda olinmaydi va ro‘yxatdan o‘tolmaydi
+-- Diagnostika urinishlari (II bob 2.2: 5 × 3 kompetensiya modeli). plan – tasodifiy savollar rejasi,
+-- result – Bᵢ, Nᵢ, Mᵢ, Kᵢ. Talaba faqat psevdonim orqali bog‘lanadi (T4).
+CREATE TABLE IF NOT EXISTS diag_attempts(
+  id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  period_id INTEGER REFERENCES periods(id), plan TEXT NOT NULL, answers TEXT, result TEXT,
+  k REAL, started_at TEXT NOT NULL, finished_at TEXT);
+
 CREATE TABLE IF NOT EXISTS removed_people(
   id INTEGER PRIMARY KEY, pseudonym TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, full_name TEXT, info TEXT,
   reason TEXT, by_name TEXT, at TEXT NOT NULL);

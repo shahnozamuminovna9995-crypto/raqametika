@@ -273,6 +273,7 @@ ERRORS = {
     "Talaba uchun talaba raqami (ID) kerak – u psevdonimga aylantiriladi": ("Для студента нужен номер студента (ID) – он будет преобразован в псевдоним", "A student number (ID) is required – it will be converted into a pseudonym"),
     "Bunday login mavjud": ("Такой логин уже существует", "This login already exists"),
     "Foydalanuvchi topilmadi": ("Пользователь не найден", "User not found"),
+    "Test qaysi guruh(lar) uchun ekanini tanlang": ("Выберите группу(ы), для которых предназначен тест", "Select the group(s) this test is for"),
     "O‘zingizni bloklay olmaysiz": ("Нельзя заблокировать самого себя", "You cannot block yourself"),
     "Anonimlik chegarasi 5 dan kam bo‘lmasligi kerak (T4)": ("Порог анонимности не может быть меньше 5 (T4)", "The anonymity threshold cannot be below 5 (T4)"),
     "Signal chegarasi 0 va 1 oralig‘ida bo‘lishi kerak": ("Порог сигнала должен быть между 0 и 1", "The signal threshold must be between 0 and 1"),

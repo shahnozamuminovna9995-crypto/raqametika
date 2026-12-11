@@ -75,10 +75,35 @@ def import_rows(con, headers, rows, replace=True) -> dict:
         con.executemany("DELETE FROM schedule WHERE group_id=?", [(x,) for x in set(groups.values())])
     con.executemany("INSERT INTO schedule(group_id,weekday,pair,time,subject,teacher,room,kind,week) VALUES(?,?,?,?,?,?,?,?,?)", items)
     con.commit()
-    return {"added": len(items), "groups": len(groups), "errors": errs[:30]}
+    linked = sync_teacher_groups(con)
+    return {"added": len(items), "groups": len(groups), "errors": errs[:30], "teacher_links": linked}
 
 
 SAMPLE_CSV = ("Guruh;Kun;Para;Vaqt;Fan;O‘qituvchi;Xona;Turi\n"
               "AT-24;Dushanba;1;08:30–09:50;Informatika;Karimov A.;204;ma’ruza\n"
               "AT-24;Dushanba;2;10:00–11:20;Oliy matematika;Rahimova D.;310;amaliy\n"
               "AT-24;Seshanba;1;08:30–09:50;Raqamli etika;Asadova Sh.;Lab-2;laboratoriya\n")
+
+
+def _pkey(name) -> str:
+    """F.I.Sh. solishtirish kaliti (katta-kichik harf, tutuq belgilari va so‘zlar tartibidan qat’i nazar)."""
+    words = re.sub(r"[‘’'ʻʼ`]", "", str(name or "")).lower().split()
+    return " ".join(sorted(w for w in words if w not in ("ogli", "qizi", "o‘g‘li")))
+
+
+def sync_teacher_groups(con, user_id=None) -> int:
+    """HEMIS dars jadvali bo‘yicha o‘qituvchi hisobiga dars beradigan guruhlari avtomatik biriktiriladi
+    (jadvaldagi o‘qituvchi F.I.Sh. = xodimlar ro‘yxatidagi F.I.Sh.). Qo‘lda biriktirilganlar saqlanib qoladi."""
+    by_teacher = {}
+    for r in con.execute("SELECT DISTINCT teacher, group_id FROM schedule WHERE teacher IS NOT NULL AND teacher<>''"):
+        by_teacher.setdefault(_pkey(r["teacher"]), set()).add(r["group_id"])
+    if not by_teacher:
+        return 0
+    q = """SELECT u.id, COALESCE(s.full_name, u.full_name) name FROM users u LEFT JOIN staff s ON s.id=u.staff_id
+           WHERE u.role='oqituvchi' AND u.active=1""" + (" AND u.id=?" if user_id else "")
+    added = 0
+    for u in con.execute(q, (user_id,) if user_id else ()).fetchall():
+        for gid in by_teacher.get(_pkey(u["name"]), ()):
+            added += con.execute("INSERT OR IGNORE INTO teacher_groups(user_id,group_id) VALUES(?,?)", (u["id"], gid)).rowcount
+    con.commit()
+    return added

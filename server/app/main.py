@@ -28,6 +28,7 @@ except ImportError:
 from . import tavsiya as TV
 from . import hujjat as HJ
 from . import sorov_hisobot as SH
+from . import etika_model as EM, diag_tahlil as DT2
 from . import fantest as FT, roster as RS, sorovnoma as SV, jadval as JD, xodimlar as XD, i18n as L, rei as R, reports as REP, security as SEC, stats as S
 from fastapi.exceptions import HTTPException as _HE
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -79,6 +80,17 @@ def _startup():
         con.commit()
     if RH:
         RH.ensure(con)
+    if not config.AUTO_DEMO and not con.execute("SELECT 1 FROM periods").fetchone():
+        # haqiqiy rejim: joriy o‘quv yili uchun boshlang‘ich o‘lchov davri (panellar bo‘sh xato bermasligi uchun)
+        n_ = _dt.now()
+        y = n_.year if n_.month >= 9 else n_.year - 1
+        con.execute("INSERT INTO periods(name,kind,start_date,created_at) VALUES(?,?,?,?)",
+                    (f"{y}-{y + 1} o‘quv yili, boshlang‘ich o‘lchov", "boshlangich", f"{y}-09-01", db.now()))
+        con.commit()
+    try:
+        JD.sync_teacher_groups(con)  # o‘qituvchi – HEMIS dars jadvalidagi guruhlari
+    except Exception:
+        pass
     con.close()
 
 
@@ -341,7 +353,7 @@ def register(body: RegisterIn, request: Request, con=Depends(get_con)):
         raise HTTPException(403, "Ro‘yxatdan o‘tish hozircha yopiq. Administratorga murojaat qiling.")
     who = ip(request)
     recent = [t for t in _reg_hits.get(who, []) if time.time() - t < 600]
-    if len(recent) >= 10:
+    if len(recent) >= 60:  # kompyuter sinfida bir qurilmadan ko‘p talaba ketma-ket ro‘yxatdan o‘tishi mumkin
         raise HTTPException(429, "Juda ko‘p urinish. 10 daqiqadan so‘ng qayta urinib ko‘ring.")
     _reg_hits[who] = recent + [time.time()]
     if body.role not in ("talaba", "oqituvchi", "rahbariyat"):
@@ -399,6 +411,8 @@ def register(body: RegisterIn, request: Request, con=Depends(get_con)):
         VALUES(?,?,?,?,?,1,?,0,?,?,?,?,?)""", (body.login, SEC.hash_password(body.password), body.role, body.full_name.strip(),
                                          sid, db.now(), (body.note or "").strip() or None, fid, kafedra, staff_id, position))
     con.commit()
+    if body.role == "oqituvchi":
+        JD.sync_teacher_groups(con, cur.lastrowid)
     SEC.audit(con, None, "royxatdan_otish", {"login": body.login, "rol": body.role}, who)
     return {"ok": True, "pending": False, "id": cur.lastrowid}
 
@@ -508,6 +522,146 @@ def student_diagnostic(body: DiagIn, request: Request, u=Depends(role("talaba"))
     return {"ok": True, "test": ts, "survey": ss, "review": review}
 
 
+# ------------------------------------------------------------------ Raqamli etika modeli va diagnostika (II bob 2.2–2.3)
+@app.get("/api/etika/model", tags=["Raqamli etika"])
+def etika_model(u=Depends(current_user)):
+    """Dissertatsiya modellari: tamoyillar, muammolar, omillar, matritsa, 5×3 kompetensiya, darajalar, T1–T8, choralar."""
+    return EM.model()
+
+
+def _diag_public(con, row):
+    pl = json.loads(row["plan"])
+    p = con.execute("SELECT id,name FROM periods WHERE id=?", (row["period_id"],)).fetchone()
+    return {"id": row["id"], "period": dict(p) if p else None, "items": EM.public(pl), "freq": EM.FREQ, "likert": EM.LIKERT,
+            "principles": {str(k): v["name"] for k, v in EM.PRINCIPLES.items()}, "started_at": row["started_at"],
+            "finished_at": row["finished_at"]}
+
+
+@app.post("/api/diag/start", tags=["Raqamli etika"])
+def diag_start(request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
+    """Yangi diagnostika urinishi: bankdan tasodifiy vaziyatli test va amaliy topshiriqlar (har safar boshqacha)."""
+    sid = _student(u)
+    if not A.consent_map(con).get(sid):
+        raise HTTPException(403, "Natijalar saqlanishi uchun avval rozilik bering (T2)")
+    p = latest_period(con, None)
+    row = con.execute("SELECT * FROM diag_attempts WHERE student_id=? AND finished_at IS NULL ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
+    if row and row["period_id"] == p["id"]:
+        return _diag_public(con, row)
+    pl = EM.plan(secrets.randbits(32))
+    cur = con.execute("INSERT INTO diag_attempts(student_id,period_id,plan,started_at) VALUES(?,?,?,?)",
+                      (sid, p["id"], json.dumps(pl), db.now()))
+    con.commit()
+    SEC.audit(con, u, "diagnostika_boshlandi", {"davr": p["name"]}, ip(request))
+    return _diag_public(con, con.execute("SELECT * FROM diag_attempts WHERE id=?", (cur.lastrowid,)).fetchone())
+
+
+class DiagAns(BaseModel):
+    answers: dict
+
+
+@app.post("/api/diag/{aid}/submit", tags=["Raqamli etika"])
+def diag_submit(aid: int, body: DiagAns, request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
+    sid = _student(u)
+    row = con.execute("SELECT * FROM diag_attempts WHERE id=? AND student_id=?", (aid, sid)).fetchone()
+    if not row:
+        raise HTTPException(404, "Urinish topilmadi")
+    if row["finished_at"]:
+        raise HTTPException(400, "Bu urinish allaqachon yakunlangan")
+    if not A.consent_map(con).get(sid):
+        raise HTTPException(403, "Avval rozilik bering (T2)")
+    pl = json.loads(row["plan"])
+    try:
+        res = EM.score(pl, body.answers)
+    except (ValueError, TypeError, KeyError) as e:
+        raise HTTPException(400, str(e))
+    with db.tx(con):
+        con.execute("UPDATE diag_attempts SET answers=?, result=?, k=?, finished_at=? WHERE id=?",
+                    (json.dumps(body.answers), json.dumps(res, ensure_ascii=False), res["K"], db.now(), aid))
+        # REI indikatorlari (3.4-jadval): B – bilim testi 0–100; S – ko‘nikma va munosabat (1–5)
+        for k in range(1, 6):
+            pk = res["per"][str(k)]
+            s_val = round(1 + 4 * (pk["C"] + pk["M"]) / 2, 3)
+            for code, v in ((f"p{k}_test", round(pk["B"] * 100, 2)), (f"p{k}_sorov", s_val)):
+                con.execute("""INSERT INTO measurements(student_id,period_id,indicator,value,origin,created_at)
+                    VALUES(?,?,?,?,?,?) ON CONFLICT(student_id,period_id,indicator)
+                    DO UPDATE SET value=excluded.value, origin=excluded.origin, created_at=excluded.created_at""",
+                            (sid, row["period_id"], code, v, "diagnostika", db.now()))
+            for i, v in enumerate(pk["d_items"], 1):
+                con.execute("INSERT OR REPLACE INTO survey_items VALUES(?,?,?,?,?)", (sid, row["period_id"], k, i, int(v)))
+    SEC.audit(con, u, "diagnostika_topshirildi", {"K": res["K"]}, ip(request))
+    return {"ok": True, "id": aid, "result": res, **_diag_public(con, con.execute("SELECT * FROM diag_attempts WHERE id=?", (aid,)).fetchone())}
+
+
+@app.get("/api/diag/my", tags=["Raqamli etika"])
+def diag_my(u=Depends(role("talaba")), con=Depends(get_con)):
+    """Talabaning o‘z diagnostika tarixi (T5 – shaffoflik)."""
+    sid = _student(u)
+    out = []
+    for r in con.execute("""SELECT d.id, d.result, d.finished_at, p.name period FROM diag_attempts d
+            LEFT JOIN periods p ON p.id=d.period_id WHERE d.student_id=? AND d.finished_at IS NOT NULL ORDER BY d.id""", (sid,)):
+        res = json.loads(r["result"])
+        out.append({"id": r["id"], "period": r["period"], "at": r["finished_at"], "K": res["K"], "level": res["level"],
+                    "comp": res["comp"], "I": [res["per"][str(k)]["K"] for k in range(1, 6)], "weakest": res["weakest"]})
+    last = None
+    if out:
+        row = con.execute("SELECT * FROM diag_attempts WHERE id=?", (out[-1]["id"],)).fetchone()
+        last = {"result": json.loads(row["result"]), **_diag_public(con, row)}
+    return {"attempts": out, "last": last}
+
+
+@app.get("/api/diag/result/{aid}", tags=["Raqamli etika"])
+def diag_get(aid: int, u=Depends(role("talaba")), con=Depends(get_con)):
+    sid = _student(u)
+    row = con.execute("SELECT * FROM diag_attempts WHERE id=? AND student_id=?", (aid, sid)).fetchone()
+    if not row or not row["finished_at"]:
+        raise HTTPException(404, "Natija topilmadi")
+    return {"result": json.loads(row["result"]), **_diag_public(con, row)}
+
+
+def _diag_rows(con, period_id, allowed_groups=None, faculty_id=None, group_id=None):
+    cm = A.consent_map(con)
+    meta = A.student_meta(con)
+    rows = {}
+    for r in con.execute("SELECT student_id, result FROM diag_attempts WHERE period_id=? AND finished_at IS NOT NULL ORDER BY id", (period_id,)):
+        if not cm.get(r["student_id"]):
+            continue
+        m = meta.get(r["student_id"], {})
+        if allowed_groups is not None and m.get("group_id") not in allowed_groups:
+            continue
+        if faculty_id and m.get("faculty_id") != faculty_id:
+            continue
+        if group_id and m.get("group_id") != group_id:
+            continue
+        rows[r["student_id"]] = {**m, "res": json.loads(r["result"])}  # oxirgi urinish
+    return list(rows.values())
+
+
+@app.get("/api/diag/stats", tags=["Raqamli etika"])
+def diag_stats(period_id: Optional[int] = None, faculty_id: Optional[int] = None, group_id: Optional[int] = None,
+               u=Depends(role("oqituvchi", "rahbariyat", "admin")), con=Depends(get_con)):
+    """Diagnostika tahlili: 2.6–2.10-jadvallar, kesimlar (n ≥ min_n, T4), dinamika."""
+    mn = A.min_n(con)
+    allowed = _teacher_groups(con, u) if u["role"] == "oqituvchi" else None
+    p = latest_period(con, period_id)
+    trend = []
+    for pp in con.execute("SELECT id,name FROM periods ORDER BY id"):
+        rs = _diag_rows(con, pp["id"], allowed, faculty_id, group_id)
+        if not rs:
+            continue
+        if len(rs) < mn:
+            trend.append({"period_id": pp["id"], "period": pp["name"], "n": len(rs), "hidden": True})
+        else:
+            s = DT2.summary(rs)
+            trend.append({"period_id": pp["id"], "period": pp["name"], "n": s["n"], "hidden": False, "K": s["K"], "comp": s["comp"],
+                          "I": [s["per"][str(k)]["K"] for k in range(1, 6)], "levels_pct": s["levels_pct"]})
+    rows = _diag_rows(con, p["id"], allowed, faculty_id, group_id)
+    res = DT2.analyze(rows, mn, trend)
+    res["period"] = dict(p)
+    res["periods"] = [dict(r) for r in con.execute("SELECT id,name FROM periods ORDER BY id")]
+    res["principles"] = {str(k): v["name"] for k, v in EM.PRINCIPLES.items()}
+    return res
+
+
 @app.get("/api/student/export", tags=["Talaba"])
 def student_export(request: Request, u=Depends(role("talaba")), con=Depends(get_con)):
     sid = _student(u)
@@ -527,6 +681,7 @@ def student_erase(request: Request, u=Depends(role("talaba")), con=Depends(get_c
     sid = _student(u)
     with db.tx(con):
         con.execute("DELETE FROM measurements WHERE student_id=?", (sid,))
+        con.execute("DELETE FROM diag_attempts WHERE student_id=?", (sid,))
         con.execute("DELETE FROM survey_items WHERE student_id=?", (sid,))
         con.execute("INSERT INTO consents(student_id,given,version,source,created_at) VALUES(?,?,?,?,?)",
                     (sid, 0, db.get_setting(con, "consent_version"), "platforma", db.now()))
@@ -1545,6 +1700,8 @@ def tests_banks(u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
     _expire_overdue(con)
     groups = [dict(id=r["id"], name=r["name"]) for r in con.execute("SELECT id,name FROM groups_ ORDER BY name")]
     if u["role"] == "oqituvchi":
+        mine = _teacher_groups(con, u)
+        groups = [dict(g, mine=True) for g in groups if g["id"] in mine] + [g for g in groups if g["id"] not in mine]
         rows = con.execute("SELECT * FROM test_banks WHERE created_by=? AND deleted_at IS NULL ORDER BY id DESC", (u["id"],)).fetchall()
     else:
         rows = con.execute("SELECT * FROM test_banks WHERE deleted_at IS NULL ORDER BY id DESC").fetchall()
@@ -1553,6 +1710,8 @@ def tests_banks(u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
 
 @app.post("/api/tests/banks", tags=["Fan testlari"])
 def tests_bank_add(body: BankIn, request: Request, u=Depends(role(*TEST_EDITORS)), con=Depends(get_con)):
+    if u["role"] == "oqituvchi" and not body.group_ids:
+        raise HTTPException(400, "Test qaysi guruh(lar) uchun ekanini tanlang")
     cur = con.execute("""INSERT INTO test_banks(title,subject,per_attempt,time_min,pass_pct,max_attempts,max_ball,examiner,teacher_name,created_by_name,show_answers,active,group_ids,created_by,created_at)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (body.title.strip(), (body.subject or "").strip() or None, body.per_attempt, body.time_min,
                                            body.pass_pct, body.max_attempts, body.max_ball, (body.examiner or "").strip() or None,
@@ -1577,6 +1736,8 @@ def tests_bank_patch(bid: int, body: BankPatch, request: Request, u=Depends(role
     for k in ("show_answers", "active"):
         if k in upd:
             upd[k] = int(upd[k])
+    if u["role"] == "oqituvchi" and (body.all_groups or body.group_ids == []):
+        raise HTTPException(400, "Test qaysi guruh(lar) uchun ekanini tanlang")
     if body.all_groups:
         upd["group_ids"] = None
     elif body.group_ids is not None:
@@ -2331,12 +2492,12 @@ def staff_list(kafedra: str = "", position: str = "", q: str = "", status: str =
     return {"total": con.execute("SELECT COUNT(*) c FROM staff").fetchone()["c"],
             "teachers": con.execute("SELECT COUNT(*) c FROM staff WHERE teacher=1").fetchone()["c"],
             "registered": con.execute(f"SELECT COUNT(*) c FROM staff s WHERE {reg}").fetchone()["c"],
-            "kafedras": [dict(r) for r in con.execute(f"SELECT COALESCE(f.name,'—') faculty, s.kafedra name, COUNT(*) n, SUM({reg}) registered {base} GROUP BY s.kafedra ORDER BY f.name, s.kafedra")],
+            "kafedras": [dict(r) for r in con.execute(f"SELECT COALESCE(f.name,'—') faculty, s.kafedra name, COUNT(*) n, SUM({reg}) registered {base} GROUP BY s.kafedra ORDER BY (f.name IS NULL), f.name, s.kafedra")],
             "positions": [dict(r) for r in con.execute("SELECT position name, COUNT(*) n FROM staff GROUP BY position ORDER BY n DESC")],
             "degrees": [dict(r) for r in con.execute("SELECT COALESCE(degree,'—') name, COUNT(*) n FROM staff WHERE teacher=1 GROUP BY degree ORDER BY n DESC")],
             "rows": [dict(r) for r in con.execute(f"""SELECT s.id, s.full_name, f.name faculty, s.kafedra, s.position, s.positions, s.degree, s.title,
                      s.work_form, s.rate, s.specialty, s.teacher, s.hemis_roles, s.blocked, s.block_reason, {reg} registered,
-                     (SELECT COUNT(*) FROM users u WHERE u.staff_id=s.id) accounts {base} {w} ORDER BY s.blocked, s.kafedra, s.full_name LIMIT 500""", args)],
+                     (SELECT COUNT(*) FROM users u WHERE u.staff_id=s.id) accounts {base} {w} ORDER BY s.blocked, (f.name IS NULL), f.name, s.kafedra, s.full_name LIMIT 500""", args)],
             "blocked": con.execute("SELECT COUNT(*) c FROM staff WHERE blocked=1").fetchone()["c"],
             "unneeded": len(XD.candidates(con)) if u["role"] == "admin" else None,
             "removed": con.execute("SELECT COUNT(*) c FROM removed_people WHERE kind='xodim'").fetchone()["c"],
@@ -2345,14 +2506,16 @@ def staff_list(kafedra: str = "", position: str = "", q: str = "", status: str =
 
 @app.get("/api/roster", tags=["Talabalar ro‘yxati"])
 def roster_list(group: str = "", q: str = "", status: str = "", u=Depends(role("rahbariyat", "admin")), con=Depends(get_con)):
-    base = """FROM roster r JOIN students s ON s.id=r.student_id LEFT JOIN groups_ g ON g.id=s.group_id
+    # super adminning «rolni sinash» hisobi (sinov talabasi) HEMIS ro‘yxatiga kirmaydi
+    real = "NOT EXISTS(SELECT 1 FROM users su WHERE su.student_id=s.id AND su.sandbox_of IS NOT NULL)"
+    base = f"""FROM roster r JOIN students s ON s.id=r.student_id LEFT JOIN groups_ g ON g.id=s.group_id
               LEFT JOIN faculties f ON f.id=g.faculty_id"""
-    total = con.execute("SELECT COUNT(*) c FROM roster").fetchone()["c"]
+    total = con.execute(f"SELECT COUNT(*) c {base} WHERE {real}").fetchone()["c"]
     groups = [dict(x) for x in con.execute(f"""SELECT g.name, f.name faculty, g.direction, g.course, COUNT(*) n,
               SUM(CASE WHEN EXISTS(SELECT 1 FROM users u WHERE u.student_id=s.id AND u.active=1) THEN 1 ELSE 0 END) registered
-              {base} GROUP BY g.id ORDER BY f.name, g.name""")]
-    faculties = [dict(x) for x in con.execute(f"SELECT f.name, COUNT(*) n {base} GROUP BY f.id ORDER BY n DESC")]
-    where, args = [], []
+              {base} WHERE {real} GROUP BY g.id ORDER BY f.name, g.course, g.name""")]
+    faculties = [dict(x) for x in con.execute(f"SELECT f.name, COUNT(*) n {base} WHERE {real} GROUP BY f.id ORDER BY f.name")]
+    where, args = [real], []
     if group:
         where.append("g.name=?"); args.append(group)
     if q.strip():
@@ -2362,13 +2525,13 @@ def roster_list(group: str = "", q: str = "", status: str = "", u=Depends(role("
     rows = [dict(x) for x in con.execute(f"""SELECT s.id sid, r.full_name, r.course, r.edu_form, r.edu_lang, r.gender, g.name grp, g.direction, f.name faculty,
               r.blocked, r.block_reason, (SELECT u.login FROM users u WHERE u.student_id=s.id LIMIT 1) login,
               EXISTS(SELECT 1 FROM users u WHERE u.student_id=s.id AND u.active=1) registered
-              {base} {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY g.name, r.full_name LIMIT 300""", args)]
+              {base} {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY f.name, g.course, g.name, r.full_name LIMIT 300""", args)]
     return {"total": total, "groups": groups, "faculties": faculties, "rows": rows,
             "updated": con.execute("SELECT MAX(imported_at) t FROM roster").fetchone()["t"],
             "gsheet": db.get_setting(con, "roster_gsheet_url") or "", "gsheet_prefix": db.get_setting(con, "roster_gsheet_prefix") or "",
             "blocked": con.execute("SELECT COUNT(*) c FROM roster WHERE blocked=1").fetchone()["c"],
             "removed": con.execute("SELECT COUNT(*) c FROM removed_people WHERE kind='talaba'").fetchone()["c"],
-            "all_groups": [r["name"] for r in con.execute("SELECT name FROM groups_ ORDER BY name")]}
+            "all_groups": [r["name"] for r in con.execute(f"SELECT DISTINCT g.name {base} WHERE {real} ORDER BY g.name")]}
 
 
 # ------------------------------------------------------------------ bloklash, tahrirlash, ro‘yxatdan chiqarish
@@ -3419,6 +3582,19 @@ def schedule_get(group: str = "", u=Depends(current_user), con=Depends(get_con))
     groups = [r["name"] for r in con.execute("SELECT DISTINCT g.name FROM schedule s JOIN groups_ g ON g.id=s.group_id ORDER BY g.name")] \
         if u["role"] in ("rahbariyat", "admin") else []
     return {"items": _schedule(con, gid) if gid else [], "groups": groups}
+
+
+@app.get("/api/schedule/mine", tags=["Dars jadvali"])
+def schedule_mine(u=Depends(role("oqituvchi")), con=Depends(get_con)):
+    """O‘qituvchining o‘z dars jadvali (HEMIS jadvalidagi F.I.Sh. bo‘yicha): kun, para, guruh, fan."""
+    st = con.execute("SELECT full_name FROM staff WHERE id=?", (u["staff_id"],)).fetchone() if u["staff_id"] else None
+    me = JD._pkey(st["full_name"] if st else u["full_name"])
+    rows = [dict(r) for r in con.execute("""SELECT s.weekday, s.pair, s.time, s.subject, s.teacher, s.room, s.kind, s.week, g.name grp
+            FROM schedule s JOIN groups_ g ON g.id=s.group_id ORDER BY s.weekday, s.pair, s.time, g.name""") if JD._pkey(r["teacher"]) == me]
+    for r in rows:
+        r["day"] = JD.DAY_NAMES[r["weekday"]]
+        r["teacher"] = r.pop("grp")  # jadval kartasida o‘qituvchi o‘rniga guruh ko‘rsatiladi
+    return {"items": rows, "today": _dt.now().isoweekday()}
 
 
 @app.get("/api/schedule-sample", tags=["Dars jadvali"])

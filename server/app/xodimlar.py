@@ -39,7 +39,10 @@ def _n(h) -> str:
 
 def _cap(s: str) -> str:
     s = re.sub(r"\s+", " ", str(s or "").strip())
-    return " ".join(w[:1].upper() + w[1:].lower() for w in s.split(" ")) if s.isupper() else s
+    if not s.isupper():
+        return s
+    out = " ".join(w[:1].upper() + w[1:].lower() for w in s.split(" "))
+    return re.sub(r"\b(O‘g‘li|O'g'li|Qizi|Ogli|O’g’li)\b", lambda m: m.group(0).lower(), out)
 
 
 def role_set(roles) -> set:

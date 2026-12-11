@@ -37,6 +37,30 @@ def _clip(x, a=0.0, b=1.0):
     return max(a, min(b, x))
 
 
+def synth_diag(rnd, lat):
+    """Sintetik diagnostika javoblari (demo): lat – 5 tamoyil bo‘yicha yashirin daraja 0..1.
+    Bilim ko‘nikmadan biroz yuqori (H1 dagi xalqaro qonuniyat), barcha qiymatlar tasodifiy – tadqiqot natijasi emas."""
+    from . import etika_model as EM
+    pl = EM.plan(rnd.getrandbits(32))
+    ans = {}
+    for k in range(1, 6):
+        p, L = pl[str(k)], lat[k - 1]
+        def pick(src, i, perm, pr):
+            right = perm.index(src[k][i]["a"])
+            if rnd.random() < pr:
+                return right
+            return rnd.choice([j for j in range(len(perm)) if j != right])
+        B = [pick(EM.SITUATIONS, i, perm, _clip(L + 0.10)) for i, perm in p["B"]]
+        T = [pick(EM.TASKS, i, perm, _clip(L - 0.04)) for i, perm in p["T"]]
+        def lik(rev, shift):
+            v = int(_clip(round(1 + 4 * _clip(L + shift + rnd.gauss(0, 0.14))), 1, 5))
+            return 6 - v if rev else v
+        C = [lik(x.get("r"), -0.08) for x in EM.BEHAVIOR[k]]
+        D = [lik(x.get("r"), 0.04) for x in EM.ATTITUDE[k]]
+        ans[str(k)] = {"B": B, "T": T, "C": C, "D": D}
+    return pl, ans, EM.score(pl, ans)
+
+
 def load(con, seed: int = 2026):
     rnd = random.Random(seed)
     for login, pw, role, name in DEMO_USERS:
@@ -80,6 +104,17 @@ def load(con, seed: int = 2026):
                                            VALUES(?,?,?,?,?,?)""", (sid, pid, code, v, "demo", now()))
                         for i, v in enumerate(items, 1):
                             con.execute("INSERT OR REPLACE INTO survey_items VALUES(?,?,?,?,?)", (sid, pid, k + 1, i, v))
+                    if consent:
+                        lat5 = [_clip(BASE[k] + gshift + ability + (gain + rnd.gauss(0, 0.04)) * t + rnd.gauss(0, 0.05)) for k in range(5)]
+                        pl, ans, res = synth_diag(rnd, lat5)
+                        con.execute("""INSERT INTO diag_attempts(student_id,period_id,plan,answers,result,k,started_at,finished_at)
+                            VALUES(?,?,?,?,?,?,?,?)""", (sid, pid, json.dumps(pl), json.dumps(ans), json.dumps(res, ensure_ascii=False), res["K"], now(), now()))
+                        for k in range(1, 6):
+                            pk = res["per"][str(k)]
+                            for code, v in ((f"p{k}_test", round(pk["B"] * 100, 2)), (f"p{k}_sorov", round(1 + 4 * (pk["C"] + pk["M"]) / 2, 3))):
+                                con.execute("UPDATE measurements SET value=? WHERE student_id=? AND period_id=? AND indicator=?", (v, sid, pid, code))
+                            for i, v in enumerate(pk["d_items"], 1):
+                                con.execute("INSERT OR REPLACE INTO survey_items VALUES(?,?,?,?,?)", (sid, pid, k, i, int(v)))
                 if ext == "U2024001":
                     con.execute("UPDATE users SET student_id=? WHERE login='talaba'", (sid,))
     # O‘qituvchi – Axborot texnologiyalari fakulteti guruhlari kuratori
@@ -113,7 +148,7 @@ def load(con, seed: int = 2026):
 
 def clear_all(con):
     """Barcha ma’lumotlarni (foydalanuvchilardan tashqari admin) o‘chirish – real ishga o‘tish uchun."""
-    for t in ("signals", "survey_items", "measurements", "consents", "teacher_groups", "sessions",
+    for t in ("diag_attempts", "signals", "survey_items", "measurements", "consents", "teacher_groups", "sessions",
               "sus_responses", "imports"):
         con.execute(f"DELETE FROM {t}")
     con.execute("DELETE FROM users WHERE role!='admin'")

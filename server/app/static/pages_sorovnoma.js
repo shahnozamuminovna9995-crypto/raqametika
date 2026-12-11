@@ -573,6 +573,12 @@ PAGES.testizoh = async c => {
 };
 
 /* ------------------------------------------------------------ dars jadvali (rahbariyat, admin) */
+PAGES["mening-jadval"] = async c => {
+  const d = await api("/api/schedule/mine");
+  c.innerHTML = `<div class="card"><h3>${t("Dars jadvalim")}</h3><p class="sub">${t("HEMIS dars jadvali bo‘yicha siz dars beradigan guruhlar va fanlar. Kartada fan nomi ostida guruh ko‘rsatilgan.")}</p>
+    <div class="mt">${d.items.length ? schedTable(d.items, d.today) : `<p class="muted">${t("Jadvalda sizning darslaringiz topilmadi. Dars jadvali yuklanganini tekshiring.")}</p>`}</div></div>`;
+};
+
 PAGES.jadval = async c => {
   const g = svParam("g") || "";
   const d = await api(`/api/schedule?group=${encodeURIComponent(g)}`);
