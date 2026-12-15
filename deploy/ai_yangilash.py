@@ -33,8 +33,13 @@ if m and '["taqdimot", "🎞", t("Taqdimot konstruktori")]' not in js[m.end():m.
         print("admin menyu: murojaat topilmadi, qo‘shilmadi")
 else:
     print("admin menyu: bor yoki admin topilmadi", bool(m))
-r = subprocess.run(["node", "--check", J], capture_output=True, text=True)
-print("app.js node check:", r.returncode, r.stderr[:200])
+try:
+    r = subprocess.run(["node", "--check", J], capture_output=True, text=True)
+    print("app.js node check:", r.returncode, r.stderr[:200])
+    if r.returncode != 0:
+        shutil.copy2(f"{H}/app_bak_ai_1215.js", J); print("XATO: app.js tiklandi")
+except FileNotFoundError:
+    print("node yo‘q, tekshiruv o‘tkazib yuborildi")
 I = f"{S}/index.html"; s = open(I, encoding="utf-8").read()
 for f in ["pages_taqdimot.js", "dict_taqdimot.js", "app.js"]:
     s, n = re.subn(r'(/static/' + re.escape(f) + r')\?v=[0-9A-Za-z_.-]+', r'\1?v=' + V, s); print("versiya", f, n)
