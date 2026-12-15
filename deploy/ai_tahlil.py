@@ -271,7 +271,13 @@ def clean_ai(text: str) -> dict:
             j = json.loads(m.group(0)) if m else None
         except Exception:  # noqa: BLE001
             j = None
-    if not isinstance(j, dict):
+    if not isinstance(j, dict):  # uzilgan JSON: hech bo'lmasa xulosani ajratib olamiz
+        m = re.search(r'"xulosa"\s*:\s*"((?:[^"\\]|\\.)*)', s)
+        if m:
+            try:
+                return {"xulosa": json.loads('"' + m.group(1) + '"')[:6000]}
+            except Exception:  # noqa: BLE001
+                return {"xulosa": m.group(1)[:6000]}
         return {"xulosa": s[:20000]}
 
     def st(x, n=4000):

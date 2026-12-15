@@ -119,13 +119,19 @@
       return out;
     } finally { clearTimeout(t1); clearTimeout(t2); }
   }
+  const okJson = txt => { const x = String(txt || "").replace(/^\s*```(?:json)?|```\s*$/g, "").trim(); try { const j = JSON.parse(x); return j && typeof j === "object" && j.xulosa; } catch (e) { return false; } };
   async function gem(prompt, onChunk) {
     const cn = await api("/api/aitahlil/ulanish");
     const queue = [...(await gModels(cn))]; if (!queue.length) queue.push(cn.model);
     let last = null;
-    for (let k = 0; k < 4 && queue.length; k++) {
+    for (let k = 0; k < 5 && queue.length; k++) {
       const m = queue.shift();
-      try { const txt = await gemOnce(cn, m, prompt, onChunk); if (txt) return { text: txt, model: m.replace(/^models\//, "") }; }
+      try {
+        const txt = await gemOnce(cn, m, prompt, onChunk);
+        if (okJson(txt)) return { text: txt, model: m.replace(/^models\//, "") };
+        last = new Error(TT("AI javobi to‘liq kelmadi")); if (k === 0) queue.unshift(m);  // uzilgan javob: shu modelni yana bir bor
+        continue;
+      }
       catch (e) {
         last = e;
         if (e.status && ![429, 500, 503, 504, 404].includes(e.status)) break;
