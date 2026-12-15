@@ -96,7 +96,7 @@
     const K = TQ.cat;
     c.innerHTML = `<div class="tqx-hero"><h2>🎞 ${t("Taqdimot konstruktori")}</h2>
       <p>${t("Mavzu, fan va dars turini tanlang – platforma pedagogik tuzilmaga mos, animatsiyali, zamonaviy taqdimot va mavzuga oid interfaol o‘yinlarni tayyorlaydi. Maqsad – talabani fanga qiziqtiradigan dars.")}</p>
-      <div class="row"><button class="btn" id="tqNew">＋ ${t("Yangi taqdimot")}</button>${aiOn() ? `<button class="btn ghost" id="tqAiNew">🤖 ${t("AI bilan yaratish")}</button><button class="btn ghost" id="tqLect">📖 ${t("Ma’ruza matni tayyorlash")}</button>` : ""}<button class="btn ghost" id="tqLive">📡 ${t("Jonli dars (talabalar telefondan)")}</button>${TQ.ai && TQ.ai.can_set ? `<button class="btn ghost" id="tqAiSet">⚙ ${t("AI sozlamasi")}</button>` : ""}</div></div>
+      <div class="row"><button class="btn" id="tqNew">＋ ${t("Yangi taqdimot")}</button><button class="btn ghost" id="tqAiNew">🤖 ${t("AI bilan yaratish")}</button><button class="btn ghost" id="tqLect">📖 ${t("Ma’ruza matni tayyorlash")} (AI)</button><button class="btn ghost" id="tqLive">📡 ${t("Jonli dars (talabalar telefondan)")}</button>${TQ.ai && TQ.ai.can_set ? `<button class="btn ghost" id="tqAiSet">⚙ ${t("AI sozlamasi")}</button>` : ""}</div></div>
       <div class="card"><h3>📁 ${t("Mening taqdimotlarim")} <span class="muted">(${list.length})</span></h3>
       <p class="tqx-where">☁ ${t("Taqdimotlaringiz platforma serverida, shaxsiy hisobingizda saqlanadi. Boshqa kompyuter yoki telefondan kirsangiz ham shu ro‘yxatda turadi. Muharrirdagi har bir o‘zgarish 3 soniyada avtomatik saqlanadi. Faylni kompyuterga olish uchun muharrirda «⬇ Eksport» (PowerPoint, PDF, HTML) tugmasini bosing.")}</p>
       ${list.length ? `<div class="tqx-lib">${list.map(x => `<div class="it" data-id="${x.id}"><div class="th" data-th="${x.id}" style="min-height:130px;background:var(--surface2)"></div><div class="meta"><b>${E(x.title)}</b>
@@ -108,7 +108,7 @@
         <div class="tqx-feat">${K.games.map(g => `<div><i>🎲</i><span><b>${E(g.name)}</b><small>${E(g.desc)} · ${g.min} ${t("daq.")}</small></span></div>`).join("")}</div></div>`;
     c.querySelector("#tqNew").onclick = () => wizard({});
     const on = (id, f) => { const el = c.querySelector(id); if (el) el.onclick = f; };
-    on("#tqAiNew", () => wizard({ ai: true })); on("#tqLect", () => lectureModal()); on("#tqAiSet", () => aiSettings());
+    on("#tqAiNew", () => needAi(() => wizard({ ai: true }))); on("#tqLect", () => needAi(() => lectureModal())); on("#tqAiSet", () => aiSettings());
     c.querySelector("#tqLive").onclick = () => liveModal(null);
     c.querySelectorAll("[data-o]").forEach(b => b.onclick = () => open(+b.dataset.o));
     c.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => { const d = prep(await api("/api/taqdimot/" + b.dataset.p)); TQP.present(d, { fullscreen: true }); });
@@ -155,7 +155,7 @@
         <div class="tqx-step"><span>6</span><h3>${t("Mazmun manbai")}</h3></div>
         ${st.ai ? `<div class="tqx-ai">🤖 ${t("Slaydlar mazmunini Google Gemini sun’iy intellekti tuzadi. Pastga ma’ruza matnini qo‘ysangiz, AI aynan shu matnga tayanadi.")}</div>` : `<p class="muted">${t("Ma’ruza matnini qo‘ying – platforma uni bo‘limlar, tushunchalar, bosqichlarga ajratib slaydlar va o‘yinlar tuzadi. Matn bo‘lmasa, tahrirlanadigan shablon tayyorlanadi.")}</p>`}
         <div class="field"><textarea id="wTx" rows="8" placeholder="${t("Ma’ruza matni (ixtiyoriy). Ta’riflarni «Atama — ta’rif» ko‘rinishida yozsangiz, o‘yinlar ham avtomatik tuziladi.")}">${E(st.text)}</textarea></div>
-        <div class="row"><label class="btn ghost small" style="cursor:pointer">📄 ${t(".txt fayldan yuklash")}<input type="file" id="wFile" accept=".txt,.md,text/plain" hidden></label>${aiOn() ? `<button class="btn ghost small" id="wLect">📖 ${t("AI bilan ma’ruza matni yozish")}</button>` : ""}</div>
+        <div class="row"><label class="btn ghost small" style="cursor:pointer">📄 ${t(".txt fayldan yuklash")}<input type="file" id="wFile" accept=".txt,.md,text/plain" hidden></label><button class="btn ghost small" id="wLect">📖 ${t("AI bilan ma’ruza matni yozish")}</button></div>
         <div class="row mt"><span class="spacer"></span><button class="btn" id="wGo" style="padding:12px 26px;font-size:15px">✨ ${t("Taqdimotni yaratish")}</button></div>
         <div class="err" id="wErr"></div>
       </div>`;
@@ -167,7 +167,7 @@
       c.querySelectorAll("[data-in]").forEach(b => b.onclick = () => { const k = b.dataset.in; inc.has(k) ? inc.delete(k) : inc.add(k); b.classList.toggle("on"); });
       c.querySelector("#wSl").oninput = e => c.querySelector("#wN").textContent = e.target.value;
       c.querySelector("#wFile").onchange = async e => { const f = e.target.files[0]; if (f) c.querySelector("#wTx").value = await f.text(); };
-      if (c.querySelector("#wLect")) c.querySelector("#wLect").onclick = () => { sync(); lectureModal({ topic: st.topic, subject: st.subject, lesson_type: st.lesson_type, onUse: txt => { st.text = txt; c.querySelector("#wTx").value = txt; } }); };
+      if (c.querySelector("#wLect")) c.querySelector("#wLect").onclick = () => { sync(); needAi(() => lectureModal({ auto: true, topic: st.topic, subject: st.subject, lesson_type: st.lesson_type, onUse: txt => { st.text = txt; c.querySelector("#wTx").value = txt; } })); };
       c.querySelector("#wGo").onclick = async () => {
         sync(); const err = c.querySelector("#wErr"); err.textContent = "";
         if (!st.topic.trim()) { err.textContent = t("Mavzuni kiriting"); return; }
@@ -175,7 +175,7 @@
         try {
           const body = { topic: st.topic, subject: st.subject, lesson_type: st.lesson_type, form: st.form, slides: st.slides, aspect: st.aspect, density: st.density, style: st.style, anim: st.anim, games: st.games, text: st.text, include: [...inc, "title"], institution: (ST.meta && ST.meta.institution) || "" };
           let deck = await api("/api/taqdimot/yarat", { method: "POST", body });
-          if (st.ai) {
+          if (st.ai || (aiOn() && !String(st.text || "").trim())) {  // matn berilmagan bo‘lsa – mavzu bo‘yicha AI yozadi
             btn.textContent = "🤖 " + t("AI slaydlarni to‘ldirmoqda…");
             try { deck = await aiFillDeck(deck, st); } catch (ae) { aiErr = ae.message; }
           }
@@ -194,7 +194,7 @@
     const c = TQ.c, d = TQ.deck, K = TQ.cat;
     c.innerHTML = `<div class="tqx-tb"><button class="btn ghost small" id="eLib">← ${t("Kutubxona")}</button><input class="tt" id="eTitle" value="${E(d.title)}">
       <button class="btn ghost small" id="eDes">🎨 ${t("Dizayn")}</button><button class="btn ghost small" id="eAn">✨ ${t("Animatsiya")}</button><button class="btn ghost small" id="eGm">🎮 ${t("O‘yinlar")}</button>
-      <button class="btn ghost small" id="ePl">🧭 ${t("Pedagogik tahlil")}</button>${aiOn() ? `<button class="btn ghost small" id="eAi">🤖 AI</button>` : ""}<button class="btn ghost small" id="eVid">🎬 ${t("Video darslik")}</button>
+      <button class="btn ghost small" id="ePl">🧭 ${t("Pedagogik tahlil")}</button><button class="btn ghost small" id="eAi">🤖 AI</button><button class="btn ghost small" id="eVid">🎬 ${t("Video darslik")}</button>
       <button class="btn ghost small" id="eExp">⬇ ${t("Eksport")}</button><button class="btn ghost small" id="eLive">📡 ${t("Jonli dars")}</button><button class="btn small" id="ePres">▶ ${t("Namoyish")}</button><button class="btn small" id="tqSave">💾 ${t("Saqlash")}</button><span class="tqx-st ${TQ.dirty ? "wait" : "ok"}" id="tqSt" title="${t("Taqdimot platforma serverida, shaxsiy hisobingizda saqlanadi")}">${TQ.dirty ? "✎ " + t("O‘zgarishlar saqlanmoqda…") : "☁ " + t("Saqlangan – «Mening taqdimotlarim»da")}</span></div>
       <div class="tqx-ed"><div class="tqx-thumbs" id="eTh"></div><div><div class="tqx-main"><div class="pv" id="ePv"></div></div>
       <div class="row mt"><button class="btn ghost small" id="eAdd">＋ ${t("Slayd qo‘shish")}</button><button class="btn ghost small" id="eDup">⧉ ${t("Nusxa")}</button><button class="btn ghost small" id="eUp">↑</button><button class="btn ghost small" id="eDn">↓</button><button class="btn ghost small" id="eDel">🗑 ${t("O‘chirish")}</button><span class="spacer"></span><button class="btn ghost small" id="ePrev">◀</button><span class="muted" id="eCnt"></span><button class="btn ghost small" id="eNext">▶</button></div></div>
@@ -203,7 +203,7 @@
     $c("#eLib").onclick = async () => { clearTimeout(TQ.autoT); if (TQ.dirty && !(await save(true)) && !confirm(t("Saqlanmagan o‘zgarishlar bor. Chiqilsinmi?"))) return; TQ.dirty = false; library(); };
     $c("#eTitle").oninput = e => { d.title = e.target.value; if (d.slides[0] && d.slides[0].type === "title") { d.slides[0].title = d.title; } mark(); drawThumb(0); if (TQ.sel === 0) drawPv(); };
     $c("#eDes").onclick = designModal; $c("#eAn").onclick = animModal; $c("#eGm").onclick = () => gamesModal(false); $c("#ePl").onclick = planModal;
-    if ($c("#eAi")) $c("#eAi").onclick = aiMenu; $c("#eLive").onclick = () => liveModal(d); $c("#eVid").onclick = videoModal; $c("#eExp").onclick = exportModal;
+    if ($c("#eAi")) $c("#eAi").onclick = () => needAi(aiMenu); $c("#eLive").onclick = () => liveModal(d); $c("#eVid").onclick = videoModal; $c("#eExp").onclick = exportModal;
     $c("#ePres").onclick = () => TQP.present(d, { start: TQ.sel, fullscreen: true, onClose: () => drawPv() });
     $c("#tqSave").onclick = () => save(false);
     $c("#eAdd").onclick = addSlideModal;
@@ -576,6 +576,11 @@
 
   /* ================================================================== SUN’IY INTELLEKT (Google Gemini, o‘qituvchining o‘z kaliti) */
   const aiOn = () => !!(TQ.ai && TQ.ai.enabled);
+  function needAi(fn) {
+    if (aiOn()) return fn();
+    if (TQ.ai && TQ.ai.can_set) return aiSettings(fn);
+    modal(`<h3>🤖 ${t("Sun’iy intellekt")}</h3><p>${t("AI hali ulanmagan. Uni administrator bir marta ulaydi – o‘qituvchidan hech narsa talab qilinmaydi. Konstruktor AI’siz ham to‘liq ishlaydi.")}</p><div class="row"><span class="spacer"></span><button class="btn" data-close>${t("Tushunarli")}</button></div>`);
+  }
   async function aiState() { try { TQ.ai = await api("/api/taqdimot/ai/holat"); } catch (e) { TQ.ai = { enabled: false }; } return TQ.ai; }
   function aiSettings(after) {
     const st = TQ.ai || {};
@@ -592,7 +597,7 @@
         const k = bg.querySelector("#aiK").value.replace(/\s+/g, "");
         if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(k)) { e.textContent = t("Bu Gemini API kaliti emas. Kalit «AIza» bilan boshlanadi va taxminan 39 belgidan iborat. Loyiha nomi yoki raqamini emas, kalitning o‘zini nusxalang."); return; }
         e.textContent = "⏳ " + t("Kalit tekshirilmoqda…");
-        try { await api("/api/taqdimot/ai/kalit", { method: "PUT", body: { key: k } }); await aiState(); bg.remove(); toast(t("AI ulandi"), "ok"); after && after(); if (TQ.deck) editor(); else if (TQ.c) library(); }
+        try { await api("/api/taqdimot/ai/kalit", { method: "PUT", body: { key: k } }); await aiState(); bg.remove(); toast(t("AI ulandi"), "ok"); if (after) after(); else if (TQ.deck) editor(); else if (TQ.c) library(); }
         catch (x) { e.textContent = x.message; }
       };
       const del = bg.querySelector("#aiDel"); if (del) del.onclick = async () => { await api("/api/taqdimot/ai/kalit", { method: "PUT", body: { key: "" } }); await aiState(); bg.remove(); toast(t("AI o‘chirildi")); if (!TQ.deck && TQ.c) library(); };
@@ -695,6 +700,7 @@ Markdown belgilarisiz (#, **) oddiy matn yozing. ${g("lX").value ? "Qo‘shimcha
         } catch (e) { g("lSt").textContent = e.message; }
         g("lGo").disabled = false;
       };
+      if (o.auto && o.topic) setTimeout(() => g("lGo").click(), 50);
       const doc = () => `<html><head><meta charset="utf-8"></head><body style="font-family:'Times New Roman';font-size:14pt;line-height:1.5"><h2 style="text-align:center">${E(g("lT").value)}</h2>${E(g("lOut").value).split(/\n/).map(l => `<p style="margin:0 0 6pt">${l}</p>`).join("")}</body></html>`;
       g("lDoc").onclick = () => dl(new Blob(["﻿" + doc()], { type: "application/msword" }), fname(g("lT").value) + " - maruza.doc");
       g("lTxt").onclick = () => dl(new Blob([g("lOut").value], { type: "text/plain;charset=utf-8" }), fname(g("lT").value) + " - maruza.txt");
