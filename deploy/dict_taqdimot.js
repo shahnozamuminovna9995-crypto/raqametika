@@ -275,5 +275,11 @@ Object.assign(DICT, {
 "aynan dizayn": ["точно как дизайн", "exact design"],
 "Slaydlar saytdagidek ko‘rinadi (har slayd yuqori sifatli rasm), izohlar bilan": ["Слайды выглядят как на сайте (каждый слайд – изображение высокого качества), с заметками", "Slides look exactly like on the site (each slide is a high-quality image), with notes"],
 "tahrirlanadigan matn": ["редактируемый текст", "editable text"],
-"Matnni PowerPoint’da o‘zgartirish mumkin, dizayn soddalashadi": ["Текст можно менять в PowerPoint, дизайн упрощается", "Text can be edited in PowerPoint, design is simplified"]
+"Matnni PowerPoint’da o‘zgartirish mumkin, dizayn soddalashadi": ["Текст можно менять в PowerPoint, дизайн упрощается", "Text can be edited in PowerPoint, design is simplified"],
+"Takrorlanmas": ["Неповторимые", "Unique"],
+"Tayyor 100 ta": ["Готовые 100", "Ready-made 100"],
+"Yana 24 ta yangi dizayn": ["Ещё 24 новых дизайна", "24 more new designs"],
+"Har bosishda yangi, takrorlanmaydigan dizaynlar": ["При каждом нажатии – новые неповторимые дизайны", "New, non-repeating designs on every click"],
+"155 620 ta dizayn": ["155 620 дизайнов", "155,620 designs"],
+"100 ta tayyor + 155 520 ta takrorlanmas generativ dizayn": ["100 готовых + 155 520 неповторимых генеративных дизайнов", "100 ready-made + 155,520 unique generative designs"]
 });

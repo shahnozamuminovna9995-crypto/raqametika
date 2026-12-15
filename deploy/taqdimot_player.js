@@ -20,6 +20,7 @@
 .tq-slide .tq-foot{position:absolute;left:80px;right:80px;bottom:16px;display:flex;justify-content:space-between;font-size:15px;color:var(--mu);z-index:3}
 .tq-slide .tq-prog{position:absolute;left:0;bottom:0;height:5px;background:var(--ac);z-index:3}
 .tq-deco{position:absolute;inset:0;z-index:1;pointer-events:none}
+.hs1:not(.tq-center) h2{padding-bottom:12px;border-bottom:4px solid var(--ac);display:inline-block;align-self:flex-start}.hs2:not(.tq-center) h2{background:var(--pr);color:var(--onpr);padding:10px 22px;border-radius:14px;align-self:flex-start;font-size:calc(40px*var(--fs))}.hs2:not(.tq-center) h2 .tq-hic{background:var(--onpr);color:var(--pr)}
 .tq-hero{position:relative;z-index:2;display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;width:100%;height:100%;text-align:left}
 .tq-hero .tq-chip{margin-bottom:26px}.tq-hero h2{font-size:calc(66px*var(--fs));line-height:1.05;margin:0 0 22px;text-align:left}
 .tq-hero .tq-sub{text-align:left;font-size:calc(24px*var(--fs));opacity:.85}.tq-hero .tq-line{width:120px;height:6px;border-radius:6px;background:var(--ac);margin:0 0 22px}
@@ -220,6 +221,27 @@
   /* ------------------------------------------------------------------ dizayn bezaklari */
   const lum = h => { h = h.replace("#", ""); const r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16); return (.299 * r + .587 * g + .114 * b); };
   const on = h => lum(h) > 150 ? "#111827" : "#ffffff";
+  /* ---------------- generativ dizaynlar: 36 rang × 6 sxema × 4 uyg‘unlik × 10 bezak × 6 shrift × 3 sarlavha = 155 520 */
+  const GEN = { hues: 36, schemes: ["yorug‘", "yumshoq", "tungi", "yorqin", "pastel", "kontrast"], harm: [180, 120, 40, 150], styles: ["klassik", "tolqin", "geometrik", "gradient", "minimal", "nuqta", "pufak", "ramka", "chiziq", "setka"],
+    fonts: ["'Segoe UI', Roboto, Arial, sans-serif", "Georgia, 'Times New Roman', serif", "'Trebuchet MS', 'Segoe UI', sans-serif", "Verdana, 'Segoe UI', sans-serif", "'Palatino Linotype', Palatino, Georgia, serif", "Tahoma, 'Segoe UI', sans-serif"], heads: 3 };
+  GEN.total = GEN.hues * GEN.schemes.length * GEN.harm.length * GEN.styles.length * GEN.fonts.length * GEN.heads;
+  const hsl = (h, s, l) => { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return "#" + [f(0), f(8), f(4)].map(x => Math.round(x * 255).toString(16).padStart(2, "0")).join(""); };
+  function genDesign(id) {
+    let n = Math.abs(parseInt(String(id).replace(/\D/g, ""), 10) || 0) % GEN.total;
+    const take = m => { const r = n % m; n = Math.floor(n / m); return r; };
+    const hi = take(GEN.hues), sc = take(GEN.schemes.length), hm = take(GEN.harm.length), st = take(GEN.styles.length), fo = take(GEN.fonts.length), hd = take(GEN.heads);
+    const h = hi * 10, h2 = (h + GEN.harm[hm]) % 360;
+    const dk = x => (x >= 40 && x <= 190 ? 9 : 0);  // sariq-yashil ranglar oq fonda ko‘rinishi uchun to‘qroq
+    const S = [
+      { bg: hsl(h, 40, 97), sf: "#ffffff", pr: hsl(h, 70, 38 - dk(h)), ac: hsl(h2, 75, 48 - dk(h2)), tx: hsl(h, 30, 12), mu: hsl(h, 12, 38), dark: false },
+      { bg: hsl(h, 35, 93), sf: hsl(h, 40, 98), pr: hsl(h, 45, 40 - dk(h)), ac: hsl(h2, 50, 55 - dk(h2)), tx: hsl(h, 25, 16), mu: hsl(h, 12, 40), dark: false },
+      { bg: hsl(h, 35, 10), sf: hsl(h, 30, 16), pr: hsl(h, 80, 66), ac: hsl(h2, 85, 62), tx: hsl(h, 20, 94), mu: hsl(h, 15, 72), dark: true },
+      { bg: hsl(h, 70, 96), sf: "#ffffff", pr: hsl(h, 90, 42 - dk(h)), ac: hsl(h2, 95, 50 - dk(h2)), tx: hsl(h, 40, 12), mu: hsl(h, 15, 35), dark: false },
+      { bg: hsl(h, 60, 95), sf: hsl(h, 70, 99), pr: hsl(h, 50, 48 - dk(h)), ac: hsl(h2, 60, 62 - dk(h2)), tx: hsl(h, 30, 20), mu: hsl(h, 15, 42), dark: false },
+      { bg: "#ffffff", sf: hsl(h, 25, 96), pr: hsl(h, 85, 30), ac: hsl(h2, 90, 45), tx: "#0b0b0f", mu: "#4b5563", dark: false }][sc];
+    return { id: "g" + String(id).replace(/\D/g, ""), name: `${GEN.schemes[sc]} · ${GEN.styles[st]} · ${h}°`, style: GEN.styles[st], bg: S.bg, surface: S.sf, primary: S.pr, accent: S.ac, text: S.tx, muted: S.mu, font: GEN.fonts[fo], dark: S.dark, head: hd };
+  }
+  const randDesignId = () => "g" + Math.floor(Math.random() * GEN.total);
   function vars(d, deck) {
     const fs = ((deck.opts && deck.opts.font) || 100) / 100;
     const sp = (deck.anim && deck.anim.speed) || 1;
@@ -229,7 +251,7 @@
     const p = d.primary, a = d.accent;
     switch (d.style) {
       case "klassik":
-        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect width="${W}" height="${big ? 22 : 14}" fill="${p}"/><rect y="${H - 8}" width="${W}" height="8" fill="${a}"/>${big ? `<rect x="${W / 2 - 120}" y="${H * .62}" width="240" height="5" fill="${a}"/>` : `<rect x="80" y="${H - 52}" width="${W - 160}" height="1.5" fill="${p}" opacity=".35"/>`}</svg>`;
+        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect width="${W}" height="${big ? 22 : 14}" fill="${p}"/><rect y="${H - 8}" width="${W}" height="8" fill="${a}"/>${big ? "" : `<rect x="80" y="${H - 52}" width="${W - 160}" height="1.5" fill="${p}" opacity=".35"/>`}</svg>`;
       case "tolqin":
         return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="M0 ${H * .82} C ${W * .25} ${H * .7}, ${W * .45} ${H * .95}, ${W * .7} ${H * .84} S ${W} ${H * .78}, ${W} ${H * .78} V ${H} H 0Z" fill="${p}" opacity=".18"/><path d="M0 ${H * .9} C ${W * .3} ${H * .8}, ${W * .6} ${H}, ${W} ${H * .86} V ${H} H 0Z" fill="${a}" opacity=".28"/>${big ? `<path d="M0 0 H ${W} V ${H * .12} C ${W * .7} ${H * .22}, ${W * .3} ${H * .02}, 0 ${H * .14}Z" fill="${p}" opacity=".14"/>` : ""}</svg>`;
       case "geometrik":
@@ -237,7 +259,17 @@
       case "gradient":
         return `<div class="tq-deco" style="background:radial-gradient(circle at 92% 8%, ${p}33, transparent 42%),radial-gradient(circle at 4% 96%, ${a}38, transparent 40%)${big ? `,linear-gradient(135deg, ${p}22, transparent 60%)` : ""}"></div>`;
       case "minimal":
-        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect x="0" y="0" width="${big ? 14 : 8}" height="${H}" fill="${p}"/>${big ? `<rect x="80" y="${H * .62}" width="90" height="6" fill="${a}"/>` : `<rect x="80" y="${H - 50}" width="60" height="4" fill="${a}"/>`}</svg>`;
+        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect x="0" y="0" width="${big ? 14 : 8}" height="${H}" fill="${p}"/>${big ? "" : `<rect x="80" y="${H - 50}" width="60" height="4" fill="${a}"/>`}</svg>`;
+      case "nuqta":
+        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}"><defs><pattern id="tqdp" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="2.4" fill="${p}" opacity=".22"/></pattern></defs><rect x="${W * .62}" y="0" width="${W * .38}" height="${H * (big ? .55 : .3)}" fill="url(#tqdp)"/><rect x="0" y="${H * .74}" width="${W * .22}" height="${H * .26}" fill="url(#tqdp)"/><circle cx="${W * .06}" cy="${H * .12}" r="${big ? 60 : 30}" fill="${a}" opacity=".3"/></svg>`;
+      case "pufak":
+        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}"><path d="M${W * .78} ${-H * .05} C ${W * 1.05} ${H * .02}, ${W * 1.02} ${H * .42}, ${W * .86} ${H * .38} S ${W * .66} ${H * .2}, ${W * .78} ${-H * .05}Z" fill="${p}" opacity=".16"/><path d="M${-W * .04} ${H * .78} C ${W * .08} ${H * .62}, ${W * .26} ${H * .8}, ${W * .2} ${H * 1.04} L ${-W * .04} ${H * 1.04}Z" fill="${a}" opacity=".26"/>${big ? `<circle cx="${W * .5}" cy="${H * .96}" r="70" fill="${p}" opacity=".08"/>` : ""}</svg>`;
+      case "ramka":
+        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect x="18" y="18" width="${W - 36}" height="${H - 36}" fill="none" stroke="${p}" stroke-width="${big ? 4 : 2.5}" rx="22" opacity=".5"/><path d="M18 120 V40 Q18 18 40 18 H120" fill="none" stroke="${a}" stroke-width="10" stroke-linecap="round"/><path d="M${W - 18} ${H - 120} V${H - 40} Q${W - 18} ${H - 18} ${W - 40} ${H - 18} H${W - 120}" fill="none" stroke="${a}" stroke-width="10" stroke-linecap="round"/></svg>`;
+      case "chiziq":
+        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${[0, 1, 2, 3].map(k => `<rect x="${W - 260 + k * 46}" y="-40" width="${big ? 22 : 14}" height="${H + 80}" fill="${k % 2 ? a : p}" opacity="${.1 + k * .05}" transform="rotate(18 ${W - 200} ${H / 2})"/>`).join("")}<rect x="0" y="${H - 10}" width="${W * .4}" height="10" fill="${p}"/></svg>`;
+      case "setka":
+        return `<svg class="tq-deco" viewBox="0 0 ${W} ${H}"><defs><pattern id="tqgp" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="${p}" stroke-width="1" opacity=".12"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#tqgp)"/><rect x="${W - 210}" y="34" width="150" height="150" rx="34" fill="${a}" opacity=".22" transform="rotate(12 ${W - 135} 109)"/></svg>`;
     }
     return "";
   }
@@ -337,7 +369,7 @@
     const foot = big ? "" : `<div class="tq-foot"><span>${E(o.footer || "")}</span><span>${o.numbers !== false ? (i + 1) + " / " + N : ""}</span></div>`;
     const prog = o.progress !== false && !big ? `<div class="tq-prog" style="width:${((i + 1) / N * 100).toFixed(2)}%"></div>` : "";
     const cls = `tq-slide ${big ? "tq-center " : ""}${s.type === "thanks" ? "tq-thanks " : ""}${opt.allOn ? "tq-noanim " : ""}`;
-    return `<div class="${cls}" data-type="${s.type}" style="${vars(d, deck)};width:${W}px;height:${H}px">${deco(d, big, W, H)}${inner}${foot}${prog}</div>`;
+    return `<div class="${cls}${d.head ? " hs" + d.head : ""}" data-type="${s.type}" style="${vars(d, deck)};width:${W}px;height:${H}px">${deco(d, big, W, H)}${inner}${foot}${prog}</div>`;
   }
 
   /* ------------------------------------------------------------------ o‘yinlar */
@@ -735,5 +767,5 @@
     });
   }
 
-  root.TQP = { CSS, ensureCss, slideHtml, renderInto, present, bindGames, SIZE, esc: E, games: Object.keys(G), toImage };
+  root.TQP = { CSS, ensureCss, slideHtml, renderInto, present, bindGames, SIZE, esc: E, games: Object.keys(G), toImage, genDesign, randDesignId, GEN };
 })(typeof window !== "undefined" ? window : this);

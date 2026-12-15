@@ -660,6 +660,9 @@ def _slide_lines(s: dict) -> list[str]:
 def to_pptx(deck: dict) -> bytes:
     ds = {d["id"]: d for d in K.designs()}
     d = ds.get(deck.get("design"), ds["d001"])
+    gd = deck.get("_design")
+    if isinstance(gd, dict) and all(isinstance(gd.get(k), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", gd.get(k)) for k in ("bg", "primary", "accent", "text")):
+        d = dict(d, bg=gd["bg"], primary=gd["primary"], accent=gd["accent"], text=gd["text"], font=str(gd.get("font") or d["font"])[:120])
     W, H = (12192000, 6858000) if deck.get("aspect", "16:9") == "16:9" else ((9144000, 6858000) if deck.get("aspect") == "4:3" else (6858000, 6858000))
     slides = deck.get("slides") or []
     bg, pr, ac, tx = _hex(d["bg"]), _hex(d["primary"]), _hex(d["accent"]), _hex(d["text"])

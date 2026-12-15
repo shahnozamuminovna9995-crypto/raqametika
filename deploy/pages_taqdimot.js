@@ -72,7 +72,8 @@
     TQP.ensureCss();
   }
   async function cat() { if (!TQ.cat) TQ.cat = await api("/api/taqdimot/katalog"); return TQ.cat; }
-  const design = id => TQ.cat.designs.find(d => d.id === id) || TQ.cat.designs[0];
+  const design = id => (/^g\d+$/.test(String(id || "")) ? TQP.genDesign(id) : (TQ.cat.designs.find(d => d.id === id) || TQ.cat.designs[0]));
+  const randGen = style => { for (let k = 0; k < 400; k++) { const id = TQP.randDesignId(); if (!style || TQP.genDesign(id).style === style) return id; } return TQP.randDesignId(); };
   function prep(deck) {
     deck._design = design(deck.design);
     const sj = TQ.cat.subjects[deck.subject]; deck.subjectIcon = sj ? sj.icon : "";
@@ -261,10 +262,11 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
         try {
           const body = { topic: st.topic, subject: st.subject, lesson_type: st.lesson_type, form: st.form, slides: st.slides, aspect: st.aspect, density: st.density, style: st.style, anim: st.anim, games: st.games, text: st.text, include: [...inc, "title"], institution: (ST.meta && ST.meta.institution) || "" };
           let deck = await api("/api/taqdimot/yarat", { method: "POST", body });
-          if (st.ai || (aiOn() && !String(st.text || "").trim())) {  // matn berilmagan bo‘lsa – mavzu bo‘yicha AI yozadi
+          if (st.ai || aiOn()) {  // matn berilmagan bo‘lsa – mavzu bo‘yicha AI yozadi
             btn.textContent = "🤖 " + t("AI slaydlarni to‘ldirmoqda…");
             try { deck = await aiFillDeck(deck, st); } catch (ae) { aiErr = ae.message; }
           }
+          if (!o.design) deck.design = randGen(st.style);  // har taqdimotga takrorlanmas dizayn
           TQ.deck = prep(deck); TQ.id = null; TQ.sel = 0; TQ.dirty = true;
           editor(); save(true);
           if (aiErr) modal(`<h3>⚠ ${t("AI ishlamadi")}</h3><div class="warnbox">${E(aiErr)}</div><p>${t("Taqdimot AI’siz, shablon va matningiz asosida tayyorlandi. Keyinroq muharrirdagi «🤖 AI» tugmasi bilan slaydlarni to‘ldirishingiz mumkin.")}</p><div class="row"><span class="spacer"></span>${TQ.ai && TQ.ai.can_set ? `<button class="btn ghost" id="aeS">⚙ ${t("AI sozlamasi")}</button>` : ""}<button class="btn" data-close>${t("Tushunarli")}</button></div>`, bg => { const b = bg.querySelector("#aeS"); if (b) b.onclick = () => { bg.remove(); aiSettings(); }; });
@@ -478,9 +480,9 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
 
   /* ================================================================== DIZAYN, ANIMATSIYA */
   function designModal() {
-    const d = TQ.deck, K = TQ.cat; let style = "", tone = "";
-    wideModal(`<h3>🎨 ${t("Dizayn tanlash")} <span class="tqx-badge">${K.designs.length}</span></h3>
-      <div class="tqx-chips" id="dSt"><button data-s="" class="on">${t("Hammasi")}</button>${[["gradient", "Gradient"], ["tolqin", "To‘lqin"], ["geometrik", "Geometrik"], ["minimal", "Minimal"], ["klassik", "Klassik"]].map(([k, v]) => `<button data-s="${k}">${v}</button>`).join("")}
+    const d = TQ.deck, K = TQ.cat; let style = "gen", tone = "";
+    wideModal(`<h3>🎨 ${t("Dizayn tanlash")} <span class="tqx-badge">${(K.designs.length + TQP.GEN.total).toLocaleString("ru-RU")}</span></h3>
+      <div class="tqx-chips" id="dSt"><button data-s="gen" class="on">♾ ${t("Takrorlanmas")} (${TQP.GEN.total.toLocaleString("ru-RU")})</button><button data-s="">${t("Tayyor 100 ta")}</button>${[["gradient", "Gradient"], ["tolqin", "To‘lqin"], ["geometrik", "Geometrik"], ["minimal", "Minimal"], ["klassik", "Klassik"]].map(([k, v]) => `<button data-s="${k}">${v}</button>`).join("")}
       <span style="width:12px"></span><button data-t="" class="on">☯ ${t("Hammasi")}</button><button data-t="l">☀ ${t("Yorug‘")}</button><button data-t="d">🌙 ${t("Qorong‘i")}</button></div>
       <div class="tqx-dg" id="dGrid"></div><div class="row mt"><label>${t("Shrift o‘lchami")} <input type="range" id="dFs" min="80" max="130" value="${(d.opts && d.opts.font) || 100}"></label>
       <label><input type="checkbox" id="dNum" ${d.opts.numbers !== false ? "checked" : ""}> ${t("Slayd raqami")}</label><label><input type="checkbox" id="dPr" ${d.opts.progress !== false ? "checked" : ""}> ${t("Progress chiziq")}</label>
@@ -489,14 +491,20 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
       const grid = bg.querySelector("#dGrid");
       const sample = Object.assign({}, d, { slides: [d.slides[0]] });
       const draw = () => {
-        const list = K.designs.filter(x => (!style || x.style === style) && (!tone || (tone === "d") === x.dark));
-        grid.innerHTML = list.map(x => `<div class="d ${x.id === d.design ? "on" : ""}" data-id="${x.id}"><div class="hh"></div>${E(x.name)}</div>`).join("");
+        let list;
+        if (style === "gen") {
+          list = []; const cur = /^g/.test(d.design) ? [TQP.genDesign(d.design)] : [];
+          for (let k = 0; list.length < 24 && k < 3000; k++) { const z = TQP.genDesign(TQP.randDesignId()); if (!tone || (tone === "d") === z.dark) list.push(z); }
+          list = cur.concat(list);
+        } else list = K.designs.filter(x => (!style || x.style === style) && (!tone || (tone === "d") === x.dark));
+        grid.innerHTML = (style === "gen" ? `<div style="grid-column:1/-1" class="row"><button class="btn small" id="dMore">🎲 ${t("Yana 24 ta yangi dizayn")}</button><span class="muted">${t("Har bosishda yangi, takrorlanmaydigan dizaynlar")}</span></div>` : "") + list.map(x => `<div class="d ${x.id === d.design ? "on" : ""}" data-id="${x.id}"><div class="hh"></div>${E(x.name)}</div>`).join("");
         grid.querySelectorAll(".d").forEach(el => {
-          const dz = K.designs.find(z => z.id === el.dataset.id);
+          const dz = list.find(z => z.id === el.dataset.id);
           TQP.renderInto(el.querySelector(".hh"), Object.assign({}, sample, { _design: dz }), 0, { width: 160 });
           el.onclick = () => { d.design = dz.id; d._design = dz; grid.querySelectorAll(".d").forEach(z => z.classList.toggle("on", z === el)); mark(); drawAll(); };
         });
       };
+      grid.addEventListener("click", e => { if (e.target.closest("#dMore")) draw(); });
       bg.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { style = b.dataset.s; bg.querySelectorAll("[data-s]").forEach(z => z.classList.toggle("on", z === b)); draw(); });
       bg.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tone = b.dataset.t; bg.querySelectorAll("[data-t]").forEach(z => z.classList.toggle("on", z === b)); draw(); });
       bg.querySelector("#dFs").oninput = e => { d.opts.font = +e.target.value; changed(); };
@@ -597,7 +605,7 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
     });
   }
   async function exportHtml(d) {
-    const js = await (await fetch("/static/taqdimot_player.js", { credentials: "same-origin" })).text();
+    const js = await (await fetch("/static/taqdimot_player.js?t=" + Date.now(), { credentials: "same-origin" })).text();
     const data = JSON.stringify(d).replace(/</g, "\\u003c");
     const html = `<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(d.title)}</title><style>html,body{margin:0;height:100%;background:#0f172a;font-family:system-ui,sans-serif}.again{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#fff}.again button{font:600 18px system-ui;padding:14px 26px;border-radius:14px;border:0;background:#4f46e5;color:#fff;cursor:pointer}</style></head><body>
 <script>${js.replace(/<\/script/gi, "<\\/script")}<\/script>
@@ -790,7 +798,7 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
     const prompt = `Siz tajribali oliy ta’lim pedagogi va taqdimot dizayneri sizsiz. Mavzu: «${deck.title}». ${ctxLine(deck)}
 Pedagogik omillar: ${lt.factors.join("; ")}.
 Quyidagi slayd tuzilmasini SAQLAGAN holda (soni, tartibi va type qiymatlari bir xil) har bir slaydni mazmun bilan to‘ldiring. Til: o‘zbek (lotin).
-Maqsad – talabani fanga qiziqtirish: qiziqarli fakt, hayotiy misol, muammoli savollar ishlating. Bandlar qisqa (12–18 so‘z), har slaydda 3–5 band.
+Maqsad – talabani fanga qiziqtirish va mazmunan boy, ilmiy aniq taqdimot: har slaydda 4–6 band, har band 14–28 so‘z, ichida aniq dalil (sana, raqam, nom, joy, manba) yoki hayotiy misol bo‘lsin. Umumiy, bo‘sh gaplar («muhim ahamiyatga ega» kabi) yozmang. Qiziqarli fakt va muammoli savollar qo‘shing. Jadval va diagramma slaydlarida haqiqiy ma’lumot bering.
 Har slayd "notes" maydoniga o‘qituvchi aytadigan 3–6 gaplik tushuntirish yozing (video uchun ham ishlatiladi).
 Maxsus maydonlar (extra): title/thanks → {"subtitle"}; quote → {"text","author"}; formula → {"formula"}; code → {"code","lang"}; table/results → {"head":[...],"rows":[[...]]}; chart → {"labels":[...],"values":[sonlar]}; compare/twocol → {"a","b","ai":[...],"bi":[...]}; case → {"text"}; game → {"game": berilgan id}. timeline bandlari "yil — voqea" ko‘rinishida; terms bandlari "Atama — ta’rif".
 Shuningdek: "terms" (8–10 ta {"t","d"}), "facts" (8–10 ta to‘g‘ri qisqa fikr), "steps" (5–7 ta mantiqiy bosqich, to‘g‘ri tartibda).

@@ -268,7 +268,7 @@ GAME_BY_ID = {g["id"]: g for g in GAMES}
 
 # ------------------------------------------------------------------ konstruktor funksiyalari (UI uchun ro‘yxat)
 FUNCTIONS = [
-    ("🎨", "100 ta dizayn", "20 palitra × 5 uslub, jonli namuna"),
+    ("🎨", "155 620 ta dizayn", "100 ta tayyor + 155 520 ta takrorlanmas generativ dizayn"),
     ("📚", "Fanlar kesimida shablon", "17 fan: maxsus maketlar va o‘yinlar"),
     ("🧑‍🏫", "Dars turiga mos tuzilma", "Ma’ruza, amaliy, seminar, laboratoriya"),
     ("🧩", "Dars shakli", "10 shakl: interfaol, muammoli, keys, flipped…"),
