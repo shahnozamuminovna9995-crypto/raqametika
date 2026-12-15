@@ -253,5 +253,18 @@ Object.assign(DICT, {
 "Saqlangan – «Mening taqdimotlarim»da": ["Сохранено – в «Мои презентации»", "Saved – in “My presentations”"],
 "Saqlanmoqda…": ["Сохранение…", "Saving…"],
 "«Mening taqdimotlarim»da": ["в «Мои презентации»", "in “My presentations”"],
-"Saqlanmadi": ["Не сохранено", "Not saved"]
+"Saqlanmadi": ["Не сохранено", "Not saved"],
+"Istalgan kartani bosing – funksiya shu zahoti ochiladi.": ["Нажмите любую карточку – функция откроется сразу.", "Click any card – the function opens right away."],
+"Namuna taqdimot yaratilmoqda…": ["Создаётся пример презентации…", "Creating a sample presentation…"],
+"Chizish uchun D tugmasini bosing, lazer – L": ["Для рисования нажмите D, лазер – L", "Press D to draw, L for the laser"],
+"Viktorina qo‘shildi": ["Викторина добавлена", "Quiz added"],
+"O‘yin mazmuni qayerdan olinsin": ["Откуда взять содержание игры", "Where to take the game content from"],
+"Matndan (mavzu matnini yozaman)": ["Из текста (введу текст темы)", "From text (I will type the topic text)"],
+"Mavzu matni": ["Текст темы", "Topic text"],
+"«Atama — ta’rif» qatorlari, bosqichlar, faktlar. Namuna o‘rniga o‘z matningizni qo‘ying": ["строки «Термин — определение», этапы, факты. Вставьте свой текст вместо примера", "“Term — definition” lines, steps, facts. Replace the sample with your own text"],
+"O‘ynash": ["Играть", "Play"],
+"O‘yin taqdimotga qo‘shildi": ["Игра добавлена в презентацию", "Game added to the presentation"],
+"slaydlar, o‘yinlar va matnni AI to‘ldiradi; o‘qituvchi hech narsa sozlamaydi": ["ИИ заполняет слайды, игры и текст; преподавателю ничего настраивать не нужно", "AI fills slides, games and text; teachers set up nothing"],
+"Mavzu matnida «Atama — ta’rif» qatorlari kam – o‘yindagi namunaviy bandlarni tahrirlang yoki matn kiriting": ["В тексте темы мало строк «Термин — определение» – отредактируйте примерные пункты игры или введите текст", "The topic text has few “Term — definition” lines – edit the sample items of the game or enter text"],
+"Kalit juda qisqa: aistudio.google.com/apikey sahifasidagi kalitni to‘liq nusxalang.": ["Ключ слишком короткий: скопируйте ключ со страницы aistudio.google.com/apikey полностью.", "The key is too short: copy the key from aistudio.google.com/apikey in full."]
 });

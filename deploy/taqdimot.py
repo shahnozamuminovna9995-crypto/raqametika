@@ -1056,9 +1056,22 @@ GEM = "https://generativelanguage.googleapis.com/v1beta/"
 AI_DAY_LIMIT = 150  # bir o‘qituvchi uchun kunlik so‘rovlar
 
 
-def _gem_get(path: str, key: str):
+AUTH_MODES = ("h", "q", "b")  # x-goog-api-key sarlavhasi, ?key=, Authorization: Bearer (yangi «AQ.» kalitlari uchun)
+
+
+def _auth(path: str, key: str, mode: str):
+    from urllib.parse import quote
+    if mode == "q":
+        return GEM + path + ("&" if "?" in path else "?") + "key=" + quote(key, safe=""), {}
+    if mode == "b":
+        return GEM + path, {"Authorization": "Bearer " + key}
+    return GEM + path, {"x-goog-api-key": key}
+
+
+def _gem_get(path: str, key: str, mode: str = "h"):
     import urllib.request
-    req = urllib.request.Request(GEM + path, headers={"x-goog-api-key": key})
+    url, h = _auth(path, key, mode)
+    req = urllib.request.Request(url, headers=h)
     with urllib.request.urlopen(req, timeout=40) as r:
         return json.loads(r.read().decode("utf-8"))
 
@@ -1074,8 +1087,23 @@ def _gem_err(e) -> str:
     return m[:300]
 
 
-def pick_models(key: str) -> list[str]:
-    j = _gem_get("models?pageSize=200", key)
+def detect_auth(key: str) -> str:
+    """Kalit qaysi usulda qabul qilinishini aniqlaydi (eski AIza… va yangi AQ.… formatlari)."""
+    import urllib.error
+    last = None
+    for m in AUTH_MODES:
+        try:
+            _gem_get("models?pageSize=1", key, m)
+            return m
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code not in (400, 401, 403):
+                raise
+    raise last
+
+
+def pick_models(key: str, mode: str = "h") -> list[str]:
+    j = _gem_get("models?pageSize=200", key, mode)
     ok = [m["name"] for m in j.get("models", []) if "generateContent" in (m.get("supportedGenerationMethods") or [])
           and "gemini" in m["name"] and not re.search(r"image|tts|audio|live|embed|vision|thinking-exp|learnlm|robotics|computer", m["name"])]
 
@@ -1086,13 +1114,13 @@ def pick_models(key: str) -> list[str]:
     return sorted(ok, key=score, reverse=True)
 
 
-def gem_generate(key: str, model: str, prompt: str, as_json: bool) -> str:
+def gem_generate(key: str, model: str, prompt: str, as_json: bool, mode: str = "h") -> str:
     import urllib.request
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.7, "maxOutputTokens": 32768}}
     if as_json:
         body["generationConfig"]["responseMimeType"] = "application/json"
-    req = urllib.request.Request(GEM + f"{model}:generateContent", data=json.dumps(body).encode("utf-8"),
-                                 headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST")
+    url, h = _auth(f"{model}:generateContent", key, mode)
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", **h}, method="POST")
     with urllib.request.urlopen(req, timeout=170) as r:
         j = json.loads(r.read().decode("utf-8"))
     parts = (((j.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
@@ -1131,10 +1159,11 @@ def register_ai(app, role, get_con):
             _db.set_setting(con, "gemini_key", "")
             con.commit()
             return {"ok": True, "enabled": False}
-        if not re.match(r"^AIza[0-9A-Za-z_-]{30,}$", key):
-            raise HTTPException(400, "Bu Gemini API kaliti emas: kalit «AIza» bilan boshlanadi (taxminan 39 belgi).")
+        if len(key) < 20 or not re.match(r"^[0-9A-Za-z._~+/=-]+$", key):
+            raise HTTPException(400, "Bu API kalitiga o‘xshamaydi: aistudio.google.com/apikey sahifasidagi kalitni to‘liq nusxalang.")
         try:
-            models = pick_models(key)
+            mode = detect_auth(key)
+            models = pick_models(key, mode)
         except urllib.error.HTTPError as e:
             raise HTTPException(400, _gem_err(e))
         except Exception as e:  # noqa: BLE001
@@ -1142,6 +1171,7 @@ def register_ai(app, role, get_con):
         if not models:
             raise HTTPException(400, "Mos Gemini modeli topilmadi")
         _db.set_setting(con, "gemini_key", key)
+        _db.set_setting(con, "gemini_auth", mode)
         _db.set_setting(con, "gemini_model", models[0])
         con.commit()
         return {"ok": True, "enabled": True, "model": models[0]}
@@ -1160,16 +1190,17 @@ def register_ai(app, role, get_con):
             raise HTTPException(429, "Bugungi AI so‘rovlar limiti tugadi")
         use[k] = use.get(k, 0) + 1
         model = _db.get_setting(con, "gemini_model", "") or "models/gemini-2.5-flash"
+        amode = _db.get_setting(con, "gemini_auth", "") or "h"
         try:
-            txt = gem_generate(key, model, prompt, bool(body.get("json")))
+            txt = gem_generate(key, model, prompt, bool(body.get("json")), amode)
         except urllib.error.HTTPError as e:
             msg = _gem_err(e)
             if e.code == 404:  # model eskirgan bo‘lsa – yangisini tanlab qayta urinish
                 try:
-                    model = pick_models(key)[0]
+                    model = pick_models(key, amode)[0]
                     _db.set_setting(con, "gemini_model", model)
                     con.commit()
-                    txt = gem_generate(key, model, prompt, bool(body.get("json")))
+                    txt = gem_generate(key, model, prompt, bool(body.get("json")), amode)
                 except Exception:  # noqa: BLE001
                     raise HTTPException(502, "AI: " + msg)
             else:

@@ -278,7 +278,7 @@ FUNCTIONS = [
     ("🔁", "7 o‘tish effekti", "slaydlar orasida"),
     ("⏱", "Animatsiya tezligi va rejimi", "klik bilan / avtomatik / birdan"),
     ("📝", "Matndan taqdimot", "ma’ruza matnini qo‘ysangiz, slaydlarga bo‘lib beradi"),
-    ("🤖", "Sun’iy intellekt (Gemini)", "o‘z Google hisobingiz kaliti bilan"),
+    ("🤖", "Sun’iy intellekt (Gemini)", "slaydlar, o‘yinlar va matnni AI to‘ldiradi; o‘qituvchi hech narsa sozlamaydi"),
     ("📖", "AI ma’ruza matni", "mavzu bo‘yicha to‘liq matn tayyorlash"),
     ("✏️", "Slayd muharriri", "tahrirlash, qo‘shish, o‘chirish, ko‘chirish"),
     ("🗒", "Ma’ruzachi izohlari", "har slayd uchun notiq matni"),

@@ -15,6 +15,7 @@
 .tqx-hero .row{margin-top:16px;position:relative;z-index:1}
 .tqx-hero .btn{background:#fff;color:#4f46e5;font-weight:700}.tqx-hero .btn.ghost{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.5)}
 .tqx-feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.tqx-feat .fx{cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s;position:relative}.tqx-feat .fx:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(15,23,42,.10);border-color:var(--brand,#2563eb)}.tqx-feat .fx:after{content:"▶";position:absolute;right:10px;bottom:8px;font-size:11px;color:var(--brand,#2563eb);opacity:.55}.tqx-feat .fx:hover:after{opacity:1}
 .tqx-feat div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start}
 .tqx-feat i{font-style:normal;font-size:22px;line-height:1}.tqx-feat b{display:block;font-size:13px}.tqx-feat small{color:var(--ink2)}
 .tqx-lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
@@ -103,9 +104,9 @@
         <span class="muted">${E((K.lesson_types[x.lesson_type] || {}).name || "")} · ${E((K.subjects[x.subject] || {}).name || "")} · ${x.n_slides} ${t("slayd")}</span><span class="muted">${fdate(x.updated_at)}</span>
         <div class="row"><button class="btn small" data-o="${x.id}">✎ ${t("Ochish")}</button><button class="btn ghost small" data-p="${x.id}">▶</button><button class="btn ghost small" data-c="${x.id}" title="${t("Nusxa")}">⧉</button><span class="spacer"></span><button class="btn ghost small" data-d="${x.id}" title="${t("O‘chirish")}">🗑</button></div></div></div>`).join("")}</div>`
         : `<p class="muted">${t("Hali taqdimot yo‘q. «Yangi taqdimot» tugmasini bosing – 3 qadamda tayyor bo‘ladi.")}</p>`}</div>
-      <div class="card mt"><h3>${t("Konstruktor imkoniyatlari")} <span class="tqx-badge">${K.functions.length}</span></h3><div class="tqx-feat">${K.functions.map(f => `<div><i>${f.icon}</i><span><b>${E(t(f.name))}</b><small>${E(t(f.desc))}</small></span></div>`).join("")}</div></div>
+      <div class="card mt"><h3>${t("Konstruktor imkoniyatlari")} <span class="tqx-badge">${K.functions.length}</span></h3><p class="sub">${t("Istalgan kartani bosing – funksiya shu zahoti ochiladi.")}</p><div class="tqx-feat">${K.functions.map((f, i) => `<div class="fx" data-f="${i}" role="button" tabindex="0"><i>${f.icon}</i><span><b>${E(t(f.name))}</b><small>${E(t(f.desc))}</small></span></div>`).join("")}</div></div>
       <div class="card mt"><h3>🎮 ${t("Pedagogik o‘yinlar")} <span class="tqx-badge">${K.games.length}</span></h3><p class="sub">${t("Taqdimot tayyor bo‘lgach, mavzu, fan va dars turiga qarab mos o‘yinlar taklif qilinadi.")}</p>
-        <div class="tqx-feat">${K.games.map(g => `<div><i>🎲</i><span><b>${E(g.name)}</b><small>${E(g.desc)} · ${g.min} ${t("daq.")}</small></span></div>`).join("")}</div></div>`;
+        <div class="tqx-feat">${K.games.map(g => `<div class="fx" data-gm="${g.id}" role="button" tabindex="0"><i>🎲</i><span><b>${E(g.name)}</b><small>${E(g.desc)} · ${g.min} ${t("daq.")}</small></span></div>`).join("")}</div></div>`;
     c.querySelector("#tqNew").onclick = () => wizard({});
     const on = (id, f) => { const el = c.querySelector(id); if (el) el.onclick = f; };
     on("#tqAiNew", () => needAi(() => wizard({ ai: true }))); on("#tqLect", () => needAi(() => lectureModal())); on("#tqAiSet", () => aiSettings());
@@ -114,10 +115,95 @@
     c.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => { const d = prep(await api("/api/taqdimot/" + b.dataset.p)); TQP.present(d, { fullscreen: true }); });
     c.querySelectorAll("[data-c]").forEach(b => b.onclick = async () => { const d = await api("/api/taqdimot/" + b.dataset.c); d.title = d.title + " (" + t("nusxa") + ")"; await api("/api/taqdimot", { method: "POST", body: d }); toast(t("Nusxa olindi"), "ok"); library(); });
     c.querySelectorAll("[data-d]").forEach(b => b.onclick = async () => { if (!confirm(t("Taqdimot o‘chirilsinmi?"))) return; await api("/api/taqdimot/" + b.dataset.d, { method: "DELETE" }); library(); });
+    c.querySelectorAll("[data-f]").forEach(b => { b.onclick = () => runFeature(+b.dataset.f, list); b.onkeydown = e => { if (e.key === "Enter") b.click(); }; });
+    c.querySelectorAll("[data-gm]").forEach(b => { b.onclick = () => gameLauncher(b.dataset.gm, list); b.onkeydown = e => { if (e.key === "Enter") b.click(); }; });
     // eskizlar (birinchi slayd)
     for (const x of list.slice(0, 24)) {
       api("/api/taqdimot/" + x.id).then(d => { const h = c.querySelector(`[data-th="${x.id}"]`); if (h && d.slides && d.slides.length) { prep(d); TQP.renderInto(h, d, 0, { width: h.clientWidth || 250 }); } }).catch(() => { });
     }
+  }
+  const SAMPLE = `1. Raqamli etika tushunchasi
+Raqamli etika — raqamli muhitda insonlar xulq-atvorini tartibga soluvchi axloqiy me’yorlar tizimi.
+Maxfiylik — shaxsga oid ma’lumotlarni ruxsatsiz oshkor qilmaslik tamoyili.
+Akademik halollik — o‘quv ishlarida mustaqillik va manbalarga to‘g‘ri havola berish.
+Mualliflik huquqi — asar muallifining qonun bilan himoyalangan huquqlari majmui.
+Kiberbulling — raqamli muhitda boshqalarni haqorat qilish yoki ta’qib qilish.
+2. Tarixiy rivojlanish
+1985 yilda kompyuter etikasi alohida yo‘nalish sifatida shakllandi. 1992 yilda ACM axloq kodeksi qabul qilindi. 2018 yilda GDPR kuchga kirdi.
+3. Amaliy bosqichlar
+- Manbani aniqlash
+- Ruxsat va litsenziyani tekshirish
+- Havola berish
+- Natijani tekshirish
+Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasligi kerak.`;
+  // Funksiya kartasi uchun taqdimot: oxirgi taqdimot ochiladi, bo‘lmasa namuna yaratiladi
+  async function withDeck(list, fn) {
+    if (list && list.length) await open(list[0].id);
+    else {
+      toast(t("Namuna taqdimot yaratilmoqda…"));
+      const deck = await api("/api/taqdimot/yarat", { method: "POST", body: { topic: t("Raqamli etika asoslari"), subject: "umumiy", lesson_type: "maruza", form: "anaviy", slides: 12, text: SAMPLE, games: 2, institution: (ST.meta && ST.meta.institution) || "" } });
+      TQ.deck = prep(deck); TQ.id = null; TQ.sel = 0; TQ.dirty = true; editor(); await save(true);
+    }
+    if (fn) setTimeout(fn, 80);
+  }
+  async function runFeature(i, list) {
+    const ed = fn => withDeck(list, fn);
+    const A = [
+      () => ed(designModal), () => wizard({}), () => wizard({}), () => wizard({}), () => wizard({}), () => wizard({}),
+      () => ed(animModal), () => ed(animModal), () => ed(animModal), () => wizard({}),
+      () => needAi(() => ed(aiMenu)), () => needAi(() => lectureModal()),
+      () => ed(null), () => ed(() => { const n = document.getElementById("xNotes"); if (n) { n.scrollIntoView({ block: "center" }); n.focus(); } }),
+      () => ed(() => TQP.present(TQ.deck, { start: 0, fullscreen: true, onClose: () => editor() })),
+      () => ed(() => { TQP.present(TQ.deck, { start: 0, fullscreen: true, onClose: () => editor() }); toast(t("Chizish uchun D tugmasini bosing, lazer – L"), "ok"); }),
+      () => ed(() => gamesModal(false)),
+      () => ed(async () => { const d = TQ.deck, sl = { id: "s" + Math.random().toString(36).slice(2, 9), type: "game", title: "", items: [], notes: "", extra: {} }; const pos = Math.max(1, d.slides.length - 2); d.slides.splice(pos, 0, sl); TQ.sel = pos; await setGame(sl, "viktorina"); drawAll(); toast(t("Viktorina qo‘shildi"), "ok"); }),
+      () => ed(addSlideModal), () => ed(videoModal),
+      () => { const el = TQ.c.querySelector(".tqx-lib") || TQ.c.querySelector(".card"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
+      () => ed(exportModal), () => ed(planModal), () => ed(planModal)
+    ];
+    try { await (A[i] || (() => wizard({})))(); } catch (e) { toast(e.message, "bad"); }
+  }
+  // O‘yin kartasi: mavzu/taqdimotdan o‘yinni darhol tuzib o‘ynatish yoki taqdimotga qo‘shish
+  function gameLauncher(gid, list) {
+    const K = TQ.cat, g = K.games.find(x => x.id === gid) || {};
+    wideModal(`<h3>🎲 ${E(g.name || "")}</h3><p class="sub">${E(g.desc || "")} · ⏱ ${g.min} ${t("daq.")} · Bloom: ${E(g.bloom || "")}</p>
+      <ol style="margin:0 0 10px 18px;padding:0">${(g.steps || []).map(x => `<li>${E(x)}</li>`).join("")}</ol>
+      <div class="field"><label>${t("O‘yin mazmuni qayerdan olinsin")}</label><select id="gmSrc">${list.map(x => `<option value="${x.id}">📁 ${E(x.title)}</option>`).join("")}<option value="txt" ${list.length ? "" : "selected"}>📝 ${t("Matndan (mavzu matnini yozaman)")}</option></select></div>
+      <div id="gmTx" ${list.length ? 'style="display:none"' : ""}><div class="field"><label>${t("Mavzu")}</label><input id="gmT" value="${E(t("Raqamli etika asoslari"))}"></div>
+      <div class="field"><label>${t("Mavzu matni")} <span class="muted">(${t("«Atama — ta’rif» qatorlari, bosqichlar, faktlar. Namuna o‘rniga o‘z matningizni qo‘ying")})</span></label><textarea id="gmX" rows="8">${E(SAMPLE)}</textarea></div></div>
+      <div class="err" id="gmE"></div>
+      <div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Yopish")}</button><button class="btn ghost" id="gmAdd">＋ ${t("Taqdimotga qo‘shish")}</button><button class="btn" id="gmPlay">▶ ${t("O‘ynash")}</button></div>`, bg => {
+      const q = id => bg.querySelector("#" + id), err = q("gmE");
+      q("gmSrc").onchange = () => { q("gmTx").style.display = q("gmSrc").value === "txt" ? "" : "none"; };
+      const base = async () => {
+        const v = q("gmSrc").value;
+        if (v !== "txt") { const d = await api("/api/taqdimot/" + v); return { deck: d, id: +v }; }
+        const topic = q("gmT").value.trim() || t("Mavzu");
+        const d = await api("/api/taqdimot/yarat", { method: "POST", body: { topic, subject: "umumiy", lesson_type: "maruza", form: "anaviy", slides: 10, text: q("gmX").value, games: 0, institution: (ST.meta && ST.meta.institution) || "" } });
+        return { deck: d, id: null };
+      };
+      const mk = async d => api("/api/taqdimot/oyin", { method: "POST", body: { game: gid, info: await richInfo(d), topic: d.title } });
+      q("gmPlay").onclick = async () => {
+        err.textContent = ""; q("gmPlay").disabled = true;
+        try {
+          const { deck } = await base(); const gd = await mk(deck);
+          const one = prep(Object.assign({}, deck, { slides: [{ id: "g1", type: "game", title: gd.name, items: [], notes: "", extra: gd }] }));
+          TQP.present(one, { start: 0, fullscreen: true });
+        } catch (e) { err.textContent = e.message; }
+        q("gmPlay").disabled = false;
+      };
+      q("gmAdd").onclick = async () => {
+        err.textContent = ""; q("gmAdd").disabled = true;
+        try {
+          const { deck, id } = await base(); const gd = await mk(deck);
+          delete deck._id;
+          const sl = { id: "s" + Math.random().toString(36).slice(2, 9), type: "game", title: gd.name, items: [], notes: t("O‘yin qoidasini tushuntiring, vaqtni belgilang."), extra: gd };
+          const pos = Math.max(1, deck.slides.length - 2); deck.slides.splice(pos, 0, sl);
+          TQ.deck = prep(deck); TQ.id = id; TQ.sel = pos; TQ.dirty = true; bg.remove(); editor(); await save(true);
+          toast(t("O‘yin taqdimotga qo‘shildi"), "ok");
+        } catch (e) { err.textContent = e.message; q("gmAdd").disabled = false; }
+      };
+    });
   }
   async function open(id) { TQ.deck = prep(await api("/api/taqdimot/" + id)); TQ.id = id; TQ.sel = 0; TQ.dirty = false; delete TQ.deck._id; editor(); }
 
@@ -324,9 +410,27 @@
     if (g("xGAi")) g("xGAi").onclick = () => aiGame(s);
     if (g("xAi")) g("xAi").onclick = () => aiSlide(s);
   }
+  // O‘yin uchun mazmun: matn tahlili + slaydlardagi «Atama — ta’rif» + kerak bo‘lsa AI
+  async function richInfo(d) {
+    const info = Object.assign({ terms: [], facts: [], steps: [], questions: [] }, d.info || {});
+    const terms = [...(info.terms || [])], seen = new Set(terms.map(x => String(x.t).toLowerCase()));
+    for (const sl of (d.slides || []).filter(x => ["terms", "bullets", "twocol"].includes(x.type))) for (const it of sl.items || []) {
+      const m = String(it).match(/^\s*([^—–]{2,60}?)\s+[—–]\s+(.{6,})$/);
+      if (m && !/tahrirlang|^tushuncha \d/i.test(it) && !seen.has(m[1].toLowerCase())) { seen.add(m[1].toLowerCase()); terms.push({ t: m[1].trim(), d: m[2].trim() }); }
+    }
+    info.terms = terms.filter(x => !/tahrirlang|^Tushuncha \d+$/i.test(x.t + " " + x.d));
+    if (info.terms.length < 4 && aiOn()) {
+      try {
+        const r = (await gem(`«${d.title}» mavzusi bo‘yicha talabalar uchun o‘yin materiali tuzing (o‘zbek tilida, lotin). Faqat JSON qaytaring: {"terms":[{"t":"atama","d":"qisqa aniq ta’rif"}] (8 ta), "facts":["to‘g‘ri fakt"] (6 ta), "steps":["bosqich"] (5 ta, mantiqiy tartibda), "questions":["muhokama savoli"] (6 ta)}`, true));
+        if (r && Array.isArray(r.terms)) { info.terms = r.terms.filter(x => x && x.t && x.d); if (r.facts) info.facts = r.facts; if (r.steps && r.steps.length >= 3) info.steps = r.steps; if (r.questions) info.questions = r.questions; d.info = Object.assign(d.info || {}, info); }
+      } catch (e) { /* AI bo‘lmasa – mavjud ma’lumot bilan */ }
+    }
+    if (info.terms.length < 3) toast(t("Mavzu matnida «Atama — ta’rif» qatorlari kam – o‘yindagi namunaviy bandlarni tahrirlang yoki matn kiriting"), "warn");
+    return info;
+  }
   async function setGame(s, gid) {
     const d = TQ.deck;
-    const gd = await api("/api/taqdimot/oyin", { method: "POST", body: { game: gid, info: d.info || {}, topic: d.title } });
+    const gd = await api("/api/taqdimot/oyin", { method: "POST", body: { game: gid, info: await richInfo(d), topic: d.title } });
     s.type = "game"; s.extra = gd; s.title = gd.name; s.items = []; mark(); drawPv(); drawThumb(TQ.sel); drawSide();
   }
   function shrink(file, max = 1280) {
@@ -590,12 +694,12 @@
       <ol style="padding-left:18px;line-height:1.7"><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ${t("sahifasiga kiring")}.</li>
       <li>${t("«Create API key» tugmasini bosing va kalitni nusxalang (bepul limit mavjud).")}</li><li>${t("Kalitni pastga joylab «Saqlash»ni bosing – server uni tekshiradi.")}</li></ol>
       ${st.enabled ? `<div class="okbox">✓ ${t("Ulangan")}: ${E(st.model || "")} ${E(st.key_tail || "")}</div>` : ""}
-      <div class="field"><label>API ${t("kalit")} <span class="muted">(AIza…)</span></label><input id="aiK" type="password" placeholder="AIza…" autocomplete="off"></div>
+      <div class="field"><label>API ${t("kalit")} <span class="muted">(AIza… / AQ.…)</span></label><input id="aiK" type="password" placeholder="AIza… / AQ.…" autocomplete="off"></div>
       <div class="err" id="aiE"></div><div class="row">${st.enabled ? `<button class="btn ghost" id="aiDel">${t("AI’ni o‘chirish")}</button>` : ""}<span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="aiS">${t("Saqlash")}</button></div>`, bg => {
       const e = bg.querySelector("#aiE");
       bg.querySelector("#aiS").onclick = async () => {
         const k = bg.querySelector("#aiK").value.replace(/\s+/g, "");
-        if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(k)) { e.textContent = t("Bu Gemini API kaliti emas. Kalit «AIza» bilan boshlanadi va taxminan 39 belgidan iborat. Loyiha nomi yoki raqamini emas, kalitning o‘zini nusxalang."); return; }
+        if (k.length < 20) { e.textContent = t("Kalit juda qisqa: aistudio.google.com/apikey sahifasidagi kalitni to‘liq nusxalang."); return; }
         e.textContent = "⏳ " + t("Kalit tekshirilmoqda…");
         try { await api("/api/taqdimot/ai/kalit", { method: "PUT", body: { key: k } }); await aiState(); bg.remove(); toast(t("AI ulandi"), "ok"); if (after) after(); else if (TQ.deck) editor(); else if (TQ.c) library(); }
         catch (x) { e.textContent = x.message; }
