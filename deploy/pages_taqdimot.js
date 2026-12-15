@@ -710,14 +710,28 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
   // Brauzer → Google Gemini to‘g‘ridan-to‘g‘ri, oqim bilan (bepul serverdan Google’ga POST osilib qoladi)
   const GAPI = "https://generativelanguage.googleapis.com/v1beta/";
   function gAuth(cn, url) { const h = {}; if (cn.mode === "q") url += (url.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(cn.key); else if (cn.mode === "b") h.Authorization = "Bearer " + cn.key; else h["x-goog-api-key"] = cn.key; return [url, h]; }
+  // Kalitda ishlaydigan va tez javob beradigan modellarni bir marta sinab tanlaydi (sessiya davomida eslab qoladi)
   async function gModels(cn) {
     if (TQ.gModels) return TQ.gModels;
+    try { const c = JSON.parse(sessionStorage.getItem("tqGemOrder") || "null"); if (c && c.length) return (TQ.gModels = c); } catch (e) { }
+    let names = [];
     try {
       const [u, h] = gAuth(cn, GAPI + "models?pageSize=200"); const j = await (await fetch(u, { headers: h })).json();
-      const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent") && /gemini/.test(m.name) && /flash/.test(m.name) && !/image|tts|audio|live|embed|thinking|robotics|computer/.test(m.name)).map(m => m.name);
-      const v = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return (m ? +m[1] : 0) * 10 - (/lite/.test(n) ? 3 : 0) - (/preview|exp/.test(n) ? 2 : 0); };
-      TQ.gModels = ok.sort((a, b) => v(b) - v(a));
-    } catch (e) { TQ.gModels = []; }
+      names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent") && /gemini/.test(m.name) && /flash/.test(m.name) && !/image|tts|audio|live|embed|transcribe|omni|nano|banana|customtools|robotics|computer/.test(m.name)).map(m => m.name);
+    } catch (e) { }
+    const v = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return (m ? +m[1] : 2) * 10 - (/lite/.test(n) ? 3 : 0) - (/preview|exp/.test(n) ? 2 : 0); };
+    names.sort((a, b) => v(b) - v(a));
+    const probe = async m => {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 12000), t0 = Date.now();
+      try {
+        const [u, h] = gAuth(cn, GAPI + m + ":generateContent");
+        const r = await fetch(u, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, h), signal: ctl.signal, body: JSON.stringify({ contents: [{ parts: [{ text: "OK deb javob bering" }] }] }) });
+        return r.ok ? { m, ms: Date.now() - t0 } : null;
+      } catch (e) { return null; } finally { clearTimeout(tm); }
+    };
+    const ok = (await Promise.all(names.slice(0, 10).map(probe))).filter(Boolean).map(x => x.m);
+    TQ.gModels = ok.sort((a, b) => v(b) - v(a));
+    if (TQ.gModels.length) sessionStorage.setItem("tqGemOrder", JSON.stringify(TQ.gModels));
     return TQ.gModels;
   }
   async function gemOnce(cn, model, prompt, json, onChunk, waitFirst) {
@@ -746,14 +760,15 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
     if (!aiOn()) throw new Error(t("Sun’iy intellekt hali ulanmagan (administrator sozlaydi)"));
     const cn = await api("/api/taqdimot/ai/ulanish");
     const tried = new Set(); let last = null, txt = "";
-    const queue = [cn.model];
+    const queue = [...(await gModels(cn))]; if (!queue.length) queue.push(cn.model);
     for (let k = 0; k < 4 && queue.length; k++) {
       const m = queue.shift(); if (tried.has(m)) continue; tried.add(m);
-      try { txt = await gemOnce(cn, m, prompt, json, onChunk, 45000); if (txt) break; }
+      try { txt = await gemOnce(cn, m, prompt, json, onChunk, 40000); if (txt) break; }
       catch (e) {
         last = e;
         if (e.status && ![429, 500, 503, 504, 404].includes(e.status)) break;  // kalit xatosi va h.k. – boshqa model yordam bermaydi
-        if (!queue.length) for (const x of await gModels(cn)) if (!tried.has(x)) queue.push(x);
+        if (!queue.length && !tried.has(cn.model)) queue.push(cn.model);
+        if (k === 0) { TQ.gModels = null; sessionStorage.removeItem("tqGemOrder"); }
       }
     }
     if (!txt) throw new Error(last ? (last.name === "AbortError" ? t("Google AI hozir javob bermayapti, birozdan keyin qayta urinib ko‘ring") : last.message) : t("AI javob bermadi, qayta urinib ko‘ring"));
