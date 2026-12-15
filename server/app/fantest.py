@@ -27,12 +27,13 @@ def _norm(s: str) -> str:
 # --------------------------------------------------------------- matnli formatlar
 def _docx_lines(data: bytes) -> list[str]:
     ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    mt = "{http://schemas.openxmlformats.org/officeDocument/2006/math}t"  # formulalar (OMML) matni
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         root = ET.fromstring(z.read("word/document.xml"))
     lines = []
     for p in root.iter(ns + "p"):
-        txt = "".join((n.text or "") if n.tag == ns + "t" else "\t" if n.tag == ns + "tab" else "\n" if n.tag == ns + "br" else ""
-                      for n in p.iter() if n.tag in (ns + "t", ns + "tab", ns + "br"))
+        txt = "".join((n.text or "") if n.tag in (ns + "t", mt) else "\t" if n.tag == ns + "tab" else "\n" if n.tag == ns + "br" else ""
+                      for n in p.iter() if n.tag in (ns + "t", mt, ns + "tab", ns + "br"))
         lines.extend(txt.split("\n"))
     return lines
 
@@ -264,7 +265,29 @@ def parse_table(rows: list[list[str]]) -> tuple[list[dict], list[str]]:
     return out, errs
 
 
+def _has_text(s) -> bool:
+    return bool(re.search(r"\w", str(s or "")))
+
+
+def _check_empty(res: tuple[list[dict], list[str]]) -> tuple[list[dict], list[str]]:
+    """Matni yo‘q savollarni (faqat «—», «-», «…» yoki rasm/formula bo‘lib, matn o‘qilmagan) bankka qo‘shmaslik."""
+    qs, errs = res
+    out = []
+    for n, q in enumerate(qs, 1):
+        if not _has_text(q["text"]):
+            errs.append(f"{n}-savol: savol matni o‘qilmadi (bo‘sh yoki faqat rasm/formula)")
+        elif q["options"] and sum(_has_text(o) for o in q["options"]) < 2:
+            errs.append(f"{n}-savol: javob variantlari matni o‘qilmadi (bo‘sh yoki faqat rasm/formula)")
+        else:
+            out.append(q)
+    return out, errs
+
+
 def parse_file(filename: str, data: bytes) -> tuple[list[dict], list[str]]:
+    return _check_empty(_parse_file(filename, data))
+
+
+def _parse_file(filename: str, data: bytes) -> tuple[list[dict], list[str]]:
     if len(data) > MAX_BYTES:
         raise ValueError("Fayl hajmi 10 MB dan oshmasligi kerak")
     fn = filename.lower()

@@ -1790,8 +1790,19 @@ def tests_question_delete(qid: int, u=Depends(role(*TEST_EDITORS)), con=Depends(
     if q:
         _bank(con, q["bank_id"], u)
     con.execute("DELETE FROM test_questions WHERE id=?", (qid,))
+    if q:
+        _drop_stale_attempts(con, q["bank_id"])
     con.commit()
     return {"ok": True}
+
+
+def _drop_stale_attempts(con, bid):
+    """Savollar o‘chirilsa yoki qayta yuklansa, tugallanmagan urinishlar eski savollarga bog‘liq bo‘lib qoladi
+    (talabada savol va variantlar o‘rnida «—» chiqadi). Bunday urinishlar o‘chiriladi: talaba testni yangidan boshlaydi."""
+    ids = {r["id"] for r in con.execute("SELECT id FROM test_questions WHERE bank_id=?", (bid,))}
+    for a in con.execute("SELECT id, items FROM test_attempts WHERE bank_id=? AND finished_at IS NULL", (bid,)).fetchall():
+        if any(it.get("q") not in ids for it in json.loads(a["items"] or "[]")):
+            con.execute("DELETE FROM test_attempts WHERE id=?", (a["id"],))
 
 
 @app.post("/api/tests/banks/{bid}/import", tags=["Fan testlari"])
@@ -1811,6 +1822,8 @@ async def tests_import(bid: int, request: Request, file: UploadFile = File(...),
         con.execute("DELETE FROM test_questions WHERE bank_id=?", (bid,))
     for q in qs:
         _q_insert(con, bid, q)
+    if replace:  # yangi savollar eski id larni qayta olishi mumkin: tugallanmagan urinishlar yangidan boshlanadi
+        con.execute("DELETE FROM test_attempts WHERE bank_id=? AND finished_at IS NULL", (bid,))
     con.commit()
     SEC.audit(con, u, "test_savollari_yuklandi", {"test": b["title"], "fayl": file.filename, "savollar": len(qs), "xatolar": len(errs)}, ip(request))
     return {"ok": True, "added": len(qs), "errors": errs[:50], "errors_total": len(errs)}
@@ -2016,6 +2029,8 @@ def tests_start(bid: int, request: Request, code: str = "", ready: int = 0, u=De
     if not _visible_bank(b, _student_group(con, u)):
         raise HTTPException(403, "Bu test siz uchun ochiq emas")
     _expire_overdue(con, "user_id=?", (u["id"],))
+    _drop_stale_attempts(con, bid)
+    con.commit()
     a = con.execute("SELECT * FROM test_attempts WHERE bank_id=? AND user_id=? AND finished_at IS NULL", (bid, u["id"])).fetchone()
     if not a:
         win = _window(b)
