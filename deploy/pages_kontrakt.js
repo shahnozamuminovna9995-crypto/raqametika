@@ -133,9 +133,15 @@
       if (!f) { err.textContent = t("Chek faylini tanlang"); return; }
       b.disabled = true; b.textContent = t("Yuklanmoqda…");
       try {
-        const fd = new FormData(); fd.append("file", await prepFile(f)); fd.append("summa", c.querySelector("#kcs2").value); fd.append("sana", c.querySelector("#kcd").value); fd.append("izoh", c.querySelector("#kci").value);
+        let ah = ""; try { ah = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer()))].map(x => x.toString(16).padStart(2, "0")).join(""); } catch (x) { }
+        const fd = new FormData(); fd.append("file", await prepFile(f)); fd.append("asl_hash", ah); fd.append("summa", c.querySelector("#kcs2").value); fd.append("sana", c.querySelector("#kcd").value); fd.append("izoh", c.querySelector("#kci").value);
         await api("/api/kontrakt/chek", { method: "POST", body: fd }); toast(t("Chek yuborildi. Buxgalteriya tekshiradi."), "ok"); PAGES[K](c);
-      } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = "📤 " + t("Yuborish"); }
+      } catch (e) {
+        const m = e.message || "";
+        err.textContent = /buxgalteriya/i.test(m) ? m : /internal|error|gateway|aloqa|failed|timeout|unavailable|too large|entity/i.test(m)
+          ? t("Yuklashda texnik xatolik yuz berdi. Iltimos, buxgalteriyaga uchrashing.") : m + " " + t("Muammo takrorlansa, buxgalteriyaga uchrashing.");
+        b.disabled = false; b.textContent = "📤 " + t("Yuborish");
+      }
     };
     c.querySelectorAll("[data-cdel]").forEach(x => x.onclick = async () => { try { await api("/api/kontrakt/chek/" + x.dataset.cdel, { method: "DELETE" }); PAGES[K](c); } catch (e) { toast(e.message, "bad"); } });
   }
@@ -222,7 +228,8 @@
     const dek = ROL.rol === "dekan";
     const tabs = [["umumiy", "📊 " + t("Umumiy holat")], ["qarzdorlar", "⚠ " + t("Qarzdorlar")], ["cheklar", "🧾 " + t("To‘lov cheklari")], ["talabalar", "👥 " + t("Talabalar")],
       ["kassa", "💵 " + t("Kunlik kassa")], ["ortiqcha", "↩ " + t("Ortiqcha va qaytarish")], ["grant", "🎓 " + t("Grant va stipendiya")], ["haftalik", "📬 " + t("Haftalik hisobot")],
-      ...(BUX || ROL.rol === "registrator" ? [["xat", "✉ " + t("Guruhlarga xat")]] : []), ...(dek ? [] : [["jurnal", "📜 " + t("O‘zgarishlar jurnali")]]),
+      ...(BUX || ROL.rol === "registrator" ? [["xat", "✉ " + t("Guruhlarga xat")]] : []), ["imtihon", "📚 " + t("Imtihon oldidan xat")],
+      ...(dek ? [] : [["hisobot", "📊 " + t("Rektor hisobotlari")], ["jurnal", "📜 " + t("O‘zgarishlar jurnali")]]),
       ["yuklash", "⇪ " + t("Buxgalteriya yuklashi")], ["sozlama", "⚙ " + t("Qoidalar va penya")], ["narx", "🏷 " + t("Narxlar")], ...(ROL.rol_boshqaruv ? [["rollar", "🔑 " + t("Rollar")]] : [])];
     if (!tabs.some(x => x[0] === TAB)) TAB = "umumiy";
     const head = ROL.rol_nomi || ST.me.role === "admin" ? `<div class="kt-mini" style="margin-bottom:8px">${ST.me.role === "admin" ? "🛡 " + t("Administrator: barcha to‘lov statistikasini ko‘rasiz va yuklab olasiz") : "🔑 " + esc(t(ROL.rol_nomi))}${ROL.fakultet ? " · " + esc(ROL.fakultet) : ""}</div>` : "";
@@ -231,7 +238,7 @@
     const box = c.querySelector("#ktb");
     box.innerHTML = `<p class="muted">${t("Yuklanmoqda…")}</p>`;
     try { await ({ umumiy: overview, qarzdorlar: debtors, cheklar: checks, talabalar: list, yuklash: upload, sozlama: settings, narx: prices,
-      kassa: kassaTab, ortiqcha: overTab, grant: grantTab, haftalik: weekTab, xat: letterTab, jurnal: journalTab, rollar: rolesTab })[TAB](box, c); }
+      kassa: kassaTab, ortiqcha: overTab, grant: grantTab, haftalik: weekTab, xat: letterTab, jurnal: journalTab, imtihon: examTab, hisobot: reportsTab, rollar: rolesTab })[TAB](box, c); }
     catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   }
   const go = (c, tab, f) => { TAB = tab; if (f) Object.assign(tab === "qarzdorlar" ? QF : tab === "cheklar" ? CF : FIL, f); staff(c); };
@@ -458,6 +465,48 @@ Universitet rekvizitlari: ${cn.rekvizit || "kiritilmagan"}.`;
         toast(t("Yuklandi"), "ok");
       } catch (er) { out.innerHTML = `<p class="err">${esc(er.message)}</p>`; }
     };
+  }
+
+  /* ---------- yakuniy imtihon oldidan ogohlantirish */
+  async function examTab(box) {
+    const d = await api("/api/kontrakt/imtihon");
+    const s = d.sozlama, W = d.yozish;
+    box.innerHTML = `<div class="kt-hero staff"><h2>📚 ${t("Yakuniy imtihon oldidan ogohlantirish")}</h2><div class="big">${d.imtihonlar.filter(x => x.qarzdorlar).length} ${t("guruh")}</div>
+        <div class="sub">${t("Imtihon jadvalga qo‘yilishi bilan dastur qarzdori bor guruhlarni topadi va bot guruh chatiga shablon xatni yuboradi (har guruhga bir marta).")}</div></div>
+      <div class="card"><h3>⚙ ${t("Sozlama")}</h3><div class="kt-form">
+        <label><input type="checkbox" id="kiy" ${s.yoqilgan ? "checked" : ""} ${W ? "" : "disabled"}> ${t("Avtomatik yuborish yoqilgan")}</label>
+        <label>${t("Imtihondan necha kun oldin")}<input type="number" id="kik" min="1" max="30" value="${s.kun_oldin}" ${W ? "" : "disabled"}></label>
+        <label>${t("Faqat nomida shu so‘z bor testlar (bo‘sh = barcha imtihonlar)")}<input id="kif" value="${esc(s.filtr || "")}" placeholder="yakuniy" ${W ? "" : "disabled"}></label>
+        <label><input type="checkbox" id="kis" ${s.shaxsiy ? "checked" : ""} ${W ? "" : "disabled"}> ${t("Qarzdor talabaning o‘ziga ham shaxsiy xabar (summasi bilan)")}</label></div></div>
+      <div class="card"><h3>🤖 ${t("Xat shabloni")}</h3><p class="kt-mini">${t("O‘rinbosarlar: {guruh}, {sana}, {fan}, {soni}. Ismlar yozilmaydi, ranjituvchi so‘zlar tekshiriladi.")}</p>
+        ${W ? `<div class="kt-dl"><button class="btn ghost" id="kiai">🤖 ${t("AI bilan shablon tayyorlash")}</button><button class="btn ghost" id="kistd">${t("Standart shablon")}</button></div>` : ""}
+        <textarea class="kt-letter" id="kish" ${W ? "" : "readonly"}>${esc(s.shablon)}</textarea>
+        <div class="err" id="kie"></div>${W ? `<div class="row"><span class="spacer"></span><button class="btn ghost" id="kisend">✈ ${t("Hozir tekshirib yuborish")}</button><button class="btn" id="kisave">${t("Saqlash")}</button></div>` : ""}</div>
+      <div class="card"><h3>🗓 ${t("Yaqin 30 kundagi imtihonlar")}</h3><div style="overflow:auto"><table class="kt-tbl"><thead><tr><th>${t("Sana")}</th><th>${t("Fan")}</th><th>${t("Guruh")}</th><th class="n">${t("Qarzdorlar")}</th><th class="n">${t("Summa")}</th><th>${t("Guruh chati")}</th><th>${t("Holat")}</th></tr></thead><tbody>
+        ${d.imtihonlar.map(x => `<tr><td>${esc(x.sana)}</td><td>${esc(x.fan)}<div class="kt-mini">${esc(x.test)}</div></td><td>${esc(x.guruh)}</td><td class="n">${x.qarzdorlar}</td><td class="n">${som(x.summa)}</td>
+          <td>${x.chat ? "✅" : `<span class="kt-mini">${t("ulanmagan")}</span>`}</td><td>${x.yuborildi ? `<span class="kt-st tolandi">${t("Yuborildi")}</span>` : x.qarzdorlar ? `<span class="kt-st kutilmoqda">${t("Kutilmoqda")}</span>` : `<span class="kt-mini">${t("qarzdor yo‘q")}</span>`}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">${t("Yaqin kunlarda imtihon belgilanmagan")}</td></tr>`}</tbody></table></div></div>`;
+    if (!W) return;
+    const err = m => box.querySelector("#kie").textContent = m;
+    box.querySelector("#kiai").onclick = async e => { e.target.disabled = true; try { const r = await api("/api/kontrakt/imtihon/shablon-ai", { method: "POST" }); box.querySelector("#kish").value = r.shablon; toast(r.ai ? t("AI xat tayyorladi") : t("AI javob bermadi – tayyor shablon qo‘yildi"), "ok"); } catch (x) { err(x.message); } e.target.disabled = false; };
+    box.querySelector("#kistd").onclick = () => { box.querySelector("#kish").value = d.standart; };
+    box.querySelector("#kisave").onclick = async () => { try { await api("/api/kontrakt/imtihon", { method: "PUT", body: { yoqilgan: box.querySelector("#kiy").checked, kun_oldin: +box.querySelector("#kik").value, filtr: box.querySelector("#kif").value, shaxsiy: box.querySelector("#kis").checked, shablon: box.querySelector("#kish").value } }); toast(t("Saqlandi"), "ok"); err(""); } catch (x) { err(x.message); } };
+    box.querySelector("#kisend").onclick = async () => { try { const r = await api("/api/kontrakt/imtihon/yubor", { method: "POST" }); toast(t("Yuborildi: {0}", r.sent), "ok"); examTab(box); } catch (x) { err(x.message); } };
+  }
+
+  /* ---------- rektor va yordamchisi (super admin) hisobotlari */
+  async function reportsTab(box) {
+    const d = await api("/api/kontrakt/hisobotlar");
+    const can = ST.me.role === "admin" || BUX;
+    const TN = { kunlik: t("Kunlik"), haftalik: t("Haftalik"), oylik: t("Oylik") };
+    box.innerHTML = `<div class="kt-hero staff"><h2>📊 ${t("Rektor uchun avtomatik hisobotlar")}</h2><div class="big">${d.rows.length} ${t("ta hisobot")}</div>
+        <div class="sub">${t("Har kuni 08:00 dan keyin – kunlik, dushanba – haftalik, oyning 1-kuni – oylik hisobot super adminlarga (rektor va yordamchisi) Telegram botga boradi va shu yerda saqlanadi.")}</div></div>
+      <div class="card"><h3>👤 ${t("Qabul qiluvchilar")}</h3>${d.oluvchilar.map(o => `<span class="kt-role">${esc(o.full_name || o.login)} ${o.telegram ? "✈" : `<span class="kt-mini">(${t("bot ulanmagan")})</span>`}</span>`).join(" ")}
+        <p class="kt-mini">${t("Bot ulanmagan bo‘lsa, hisobot faqat shu sahifada ko‘rinadi. Ulash: «Telegram bot» sahifasidagi havola.")}</p>
+        ${can ? `<div class="kt-dl">${["kunlik", "haftalik", "oylik"].map(k => `<button class="btn ghost" data-hr="${k}">+ ${TN[k]}</button>`).join("")}<button class="btn ghost" id="khx">⇩ ${t("To‘liq statistika (Excel)")}</button></div>` : ""}</div>
+      ${d.rows.map(r => `<div class="card"><div class="kt-mini">${esc(TN[r.tur] || r.tur)} · ${esc(r.davr)} · ${esc(fdate(r.at))}${r.yuborildi ? " · ✈ " + r.yuborildi : ""}</div>
+        <div style="white-space:pre-wrap;margin-top:6px">${esc(r.matn).replace(/&lt;(\/?)b&gt;/g, "<$1b>")}</div></div>`).join("") || `<div class="card"><p class="muted">${t("Hali hisobot yo‘q")}</p></div>`}`;
+    box.querySelectorAll("[data-hr]").forEach(b => b.onclick = async () => { try { await api("/api/kontrakt/hisobotlar", { method: "POST", body: { tur: b.dataset.hr } }); reportsTab(box); } catch (e) { toast(e.message, "bad"); } });
+    const x = box.querySelector("#khx"); if (x) x.onclick = async () => { try { dlBlob(await api("/api/kontrakt/statistika"), "kontrakt_statistika.xlsx"); } catch (e) { toast(e.message, "bad"); } };
   }
 
   /* ---------- kunlik kassa */

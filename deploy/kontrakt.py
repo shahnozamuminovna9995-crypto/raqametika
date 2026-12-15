@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import zipfile
 from datetime import timezone
@@ -100,6 +101,10 @@ CREATE TABLE IF NOT EXISTS kt_qaytarish(
 CREATE TABLE IF NOT EXISTS kt_haftalik(
   user_id INTEGER NOT NULL, hafta TEXT NOT NULL, tur TEXT NOT NULL, soni INTEGER, summa INTEGER, data TEXT, at TEXT NOT NULL,
   PRIMARY KEY(user_id, hafta, tur));
+CREATE TABLE IF NOT EXISTS kt_imtihon_xat(
+  bank_id INTEGER NOT NULL, group_id INTEGER NOT NULL, soni INTEGER, guruhga INTEGER, at TEXT NOT NULL, PRIMARY KEY(bank_id, group_id));
+CREATE TABLE IF NOT EXISTS kt_hisobot(
+  id INTEGER PRIMARY KEY, tur TEXT NOT NULL, davr TEXT NOT NULL, matn TEXT, data TEXT, yuborildi INTEGER, at TEXT NOT NULL, UNIQUE(tur, davr));
 CREATE TABLE IF NOT EXISTS kt_esl(
   student_id INTEGER NOT NULL, kalit TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(student_id, kalit));
 CREATE TABLE IF NOT EXISTS kt_yuklash(
@@ -260,6 +265,10 @@ def ensure(con):
     for c in ("imtiyoz_turi", "kafedra", "fakultet", "toifa", "stipendiya"):
         if c not in cols:
             con.execute(f"ALTER TABLE kt_shartnoma ADD COLUMN {c} TEXT")
+    ccols = {r[1] for r in con.execute("PRAGMA table_info(kt_chek)")}
+    for c in ("hash", "asl_hash"):
+        if c not in ccols:
+            con.execute(f"ALTER TABLE kt_chek ADD COLUMN {c} TEXT")
     if not con.execute("SELECT 1 FROM kt_narx LIMIT 1").fetchone():
         for row in NARX_2026:
             for sh, v in zip(SHAKLLAR, row[1:]):
@@ -1101,7 +1110,7 @@ def xlsx_sheets(sheets: list[tuple]) -> bytes:
 
 
 # ------------------------------------------------------------------ akt sverka (o‘zaro hisob-kitob dalolatnomasi)
-MANBA_N = {"qolda": "Buxgalteriya kiritdi", "fayl": "Bank ko‘chirmasi", "chek": "Talaba cheki", "qaytarish": "Qaytarildi"}
+MANBA_N = {"qolda": "Buxgalteriya kiritdi", "fayl": "Bank ko‘chirmasi", "yuklash": "Bank ko‘chirmasi", "yuklash-jami": "Buxgalteriya ma’lumoti", "chek": "Talaba cheki", "qaytarish": "Qaytarildi"}
 
 
 def akt_data(t: dict, info: dict, bugun: date | None = None) -> dict:
@@ -1360,6 +1369,268 @@ def tg_haftalik(con, force=False) -> dict:
     return {"sent": sent, "hafta": hafta, "kurator": len(data["kurator"]), "dekan": len(data["dekan"])}
 
 
+# ------------------------------------------------------------------ to‘lov qabul qilinganda talabaga xabar
+def tolov_xabarlar(con) -> int:
+    """Yangi kt_tolov yozuvlari (fayl, qo‘lda, jami) bo‘yicha botga ulangan talabaga shaxsiy xabar. Chek – o‘z xabari bor."""
+    last = db.get_setting(con, "kt_xabar_id", "")
+    mx = con.execute("SELECT COALESCE(MAX(id),0) m FROM kt_tolov").fetchone()["m"]
+    if last == "":
+        db.set_setting(con, "kt_xabar_id", str(mx))  # birinchi marta: eski to‘lovlar uchun xabar yuborilmaydi
+        con.commit()
+        return 0
+    rows = con.execute("SELECT * FROM kt_tolov WHERE id>? AND id<=? AND summa>0 AND manba!='chek' ORDER BY id", (int(last or 0), mx)).fetchall()
+    db.set_setting(con, "kt_xabar_id", str(mx))
+    con.commit()
+    if not rows:
+        return 0
+    try:
+        from . import telegram_bot as TG
+    except Exception:
+        return 0
+    R, n = rules(con), 0
+    for p in rows:
+        us = con.execute("SELECT id FROM users WHERE student_id=? AND role='talaba'", (p["student_id"],)).fetchone()
+        if not us:
+            continue
+        t = talaba_hisob(con, p["student_id"], R)
+        h = t["hisob"] if t else None
+        matn = (f"✅ Kontrakt to‘lovingiz qabul qilindi: <b>{_fmt(p['summa'])} so‘m</b> ({_sana(p['sana'])}).")
+        if h:
+            matn += f"\nJami to‘langan: {_fmt(h['tolangan'])} so‘m · Qoldiq: {_fmt(h['jami'])} so‘m."
+            if h["keyingi"]:
+                matn += f"\nKeyingi to‘lov: {_fmt(h['keyingi']['qoldiq'])} so‘m, muddat {_sana(h['keyingi']['muddat'])}."
+        try:
+            if TG.notify_user(con, us["id"], matn):
+                n += 1
+        except Exception:
+            pass
+    return n
+
+
+# ------------------------------------------------------------------ yakuniy imtihon oldidan qarzdor guruhlarga ogohlantirish
+IMTIHON_DEFAULT = {"yoqilgan": True, "kun_oldin": 3, "filtr": "", "shaxsiy": True, "shablon": ""}
+IMTIHON_SHABLON = ("Assalomu alaykum, aziz {guruh} guruhi talabalari! 🌿\n\n"
+                   "{sana} kuni «{fan}» fanidan yakuniy imtihon bo‘lib o‘tadi. Guruhingizda kontrakt to‘lovi hali yakunlanmagan "
+                   "{soni} nafar talaba bor. Hurmatli talabalar, to‘lov yakunlanmasa imtihonga kiritilmaslik ehtimoli bor – "
+                   "shuning uchun imtihondan oldin buxgalteriyaga uchrashib, hisob-kitobni aniqlashtirib olishingizni so‘raymiz.\n\n"
+                   "O‘z holatingizni platformadagi «Kontrakt» bo‘limida ko‘rishingiz mumkin. Sizga omad tilaymiz! 🙂\n\nHurmat bilan, buxgalteriya")
+SHABLON_KALIT = ("{guruh}", "{sana}", "{fan}", "{soni}")
+
+
+def _imt(R):
+    return {**IMTIHON_DEFAULT, **(R.get("imtihon") or {})}
+
+
+def imtihon_shablon_ai(con) -> dict:
+    try:
+        from . import telegram_bot as TG
+        pr = ("Universitet buxgalteriyasi nomidan talabalar guruhi Telegram chatiga yuboriladigan SHABLON xat yoz (o‘zbek, lotin, 70–110 so‘z). "
+              "Matnda aynan quyidagi o‘rinbosarlar bo‘lsin: {guruh} (guruh nomi), {sana} (imtihon sanasi), {fan} (fan nomi), {soni} (to‘lovi yakunlanmagan talabalar soni). "
+              "Mazmuni: yaqinda yakuniy imtihon; guruhda kontrakt to‘lovi yakunlanmagan talabalar bor; to‘lov yakunlanmasa imtihonga kiritilmaslik ehtimoli borligini "
+              "hurmat bilan, yumshoq tushuntir; imtihondan oldin buxgalteriyaga uchrashishni so‘ra; holatni platformadagi «Kontrakt» bo‘limida ko‘rish mumkin. "
+              "QAT’IY: hech kimning ismini yozma, ayblama, qo‘rqitma, kamsitma; 'jazo', 'chetlatish', 'haydash', 'mas’uliyatsiz' so‘zlarini ishlatma. "
+              "1–2 yumshoq emoji. Oxirida 'Hurmat bilan, buxgalteriya'. Faqat xat matnini qaytar.")
+        t = (TG._gem(con, pr) or "").strip()
+        low = t.lower()
+        if all(k in t for k in SHABLON_KALIT) and 150 < len(t) < 1500 and not any(w in low for w in TAQIQ):
+            return {"shablon": t, "ai": True}
+    except Exception:
+        pass
+    return {"shablon": IMTIHON_SHABLON, "ai": False}
+
+
+def imtihonlar(con, R, kun_oldin=None) -> list[dict]:
+    """Yaqinlashayotgan imtihonlar (rejimi exam, vaqti belgilangan) va ulardagi qarzdor guruhlar."""
+    I = _imt(R)
+    kun = int(kun_oldin if kun_oldin is not None else I["kun_oldin"])
+    if not con.execute("SELECT name FROM sqlite_master WHERE name='test_banks'").fetchone() or not _has_col(con, "test_banks", "opens_at"):
+        return []
+    now = datetime.now(timezone.utc)
+    hi = now + timedelta(days=kun)
+    rows = all_rows(con, R)
+    qsid = {r["sid"]: r for r in rows if r["holat"] == "qarzdor"}
+    tgg = {}
+    if con.execute("SELECT name FROM sqlite_master WHERE name='tg_groups'").fetchone():
+        for g in con.execute("SELECT chat_id, group_id FROM tg_groups WHERE active=1"):
+            tgg.setdefault(g["group_id"], g["chat_id"])
+    gn = {g["id"]: g["name"] for g in con.execute("SELECT id, name FROM groups_")}
+    dc = "AND deleted_at IS NULL" if _has_col(con, "test_banks", "deleted_at") else ""
+    mc = "AND COALESCE(mode,'exam')='exam'" if _has_col(con, "test_banks", "mode") else ""
+    out = []
+    for b in con.execute(f"SELECT id, title, subject, opens_at, group_ids FROM test_banks WHERE opens_at IS NOT NULL {dc} {mc}"):
+        try:
+            op = datetime.fromisoformat(b["opens_at"])
+            op = op if op.tzinfo else op.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if not (now < op <= hi):
+            continue
+        f = (I.get("filtr") or "").strip().lower()
+        if f and f not in f"{b['title']} {b['subject'] or ''}".lower():
+            continue
+        try:
+            gids = json.loads(b["group_ids"]) if b["group_ids"] else []
+        except ValueError:
+            gids = []
+        for gid in gids:
+            sids = {r["id"] for r in con.execute("SELECT id FROM students WHERE group_id=?", (gid,))}
+            q = [qsid[s] for s in sids if s in qsid]
+            yub = bool(con.execute("SELECT 1 FROM kt_imtihon_xat WHERE bank_id=? AND group_id=?", (b["id"], gid)).fetchone())
+            out.append({"bank_id": b["id"], "fan": b["subject"] or b["title"], "test": b["title"], "sana": (op + timedelta(hours=5)).strftime("%d.%m.%Y %H:%M"),
+                        "group_id": gid, "guruh": gn.get(gid, "?"), "qarzdorlar": len(q), "summa": sum(r["jami"] for r in q),
+                        "chat": tgg.get(gid), "yuborildi": yub, "_rows": q})
+    return out
+
+
+def imtihon_matn(shablon: str, x: dict) -> str:
+    return (shablon or IMTIHON_SHABLON).replace("{guruh}", x["guruh"]).replace("{sana}", x["sana"]).replace("{fan}", x["fan"]).replace("{soni}", str(x["qarzdorlar"]))
+
+
+def imtihon_ogoh(con, force=False) -> dict:
+    """Imtihon belgilangach (kun_oldin kun ichida) qarzdori bor guruh chatiga shablon xat va qarzdorlarga shaxsiy eslatma – bir marta."""
+    R = rules(con)
+    I = _imt(R)
+    if not I["yoqilgan"] and not force:
+        return {"sent": 0, "off": True}
+    t = _tz_now()
+    if not force:
+        last = db.get_setting(con, "kt_imt_vaqt", "")
+        if t.hour < 8 or (last and (t - datetime.fromisoformat(last)).total_seconds() < 1800):
+            return {"sent": 0}
+        db.set_setting(con, "kt_imt_vaqt", t.isoformat())
+        con.commit()
+    try:
+        from . import telegram_bot as TG
+    except Exception:
+        TG = None
+    sent = dm = 0
+    shablon = I.get("shablon") or IMTIHON_SHABLON
+    for x in imtihonlar(con, R):
+        if x["yuborildi"] or not x["qarzdorlar"]:
+            continue
+        ok = False
+        if TG and x["chat"]:
+            try:
+                TG.send(con, x["chat"], imtihon_matn(shablon, x))
+                ok = True
+                sent += 1
+            except Exception:
+                pass
+        if TG and I.get("shaxsiy"):
+            for r in x["_rows"]:
+                kalit = f"imt:{x['bank_id']}"
+                if con.execute("SELECT 1 FROM kt_esl WHERE student_id=? AND kalit=?", (r["sid"], kalit)).fetchone():
+                    continue
+                con.execute("INSERT OR IGNORE INTO kt_esl VALUES(?,?,?)", (r["sid"], kalit, db.now()))
+                us = con.execute("SELECT id FROM users WHERE student_id=? AND role='talaba'", (r["sid"],)).fetchone()
+                if us:
+                    try:
+                        if TG.notify_user(con, us["id"], f"📚 {x['sana']} kuni «{x['fan']}» fanidan yakuniy imtihon. Kontrakt bo‘yicha to‘lanmagan summa: "
+                                                          f"<b>{_fmt(r['jami'])} so‘m</b>. Imtihondan oldin buxgalteriyaga uchrashishingizni so‘raymiz."):
+                            dm += 1
+                    except Exception:
+                        pass
+        if ok:  # guruh chati keyinroq ulansa ham xat yuboriladi
+            con.execute("INSERT OR IGNORE INTO kt_imtihon_xat(bank_id,group_id,soni,guruhga,at) VALUES(?,?,?,?,?)",
+                        (x["bank_id"], x["group_id"], x["qarzdorlar"], 1, db.now()))
+    con.commit()
+    return {"sent": sent, "shaxsiy": dm}
+
+
+# ------------------------------------------------------------------ rektor va yordamchisiga (super admin) avtomatik hisobot
+def _davr(tur: str, t: datetime):
+    d = t.date()
+    if tur == "kunlik":
+        a = d - timedelta(days=1)
+        return a, a, a.strftime("%d.%m.%Y")
+    if tur == "haftalik":
+        b = d - timedelta(days=d.weekday() + 1)
+        a = b - timedelta(days=6)
+        return a, b, f"{a.strftime('%d.%m')}–{b.strftime('%d.%m.%Y')}"
+    b = d.replace(day=1) - timedelta(days=1)
+    a = b.replace(day=1)
+    return a, b, b.strftime("%m.%Y")
+
+
+def hisobot_data(con, R, a: date, b: date) -> dict:
+    rows = all_rows(con, R)
+    sv = svod(rows)["jami"]
+    pays = [dict(p) for p in con.execute("SELECT sana, summa, manba FROM kt_tolov WHERE yil=? AND sana>=? AND sana<=?", (R["yil"], a.isoformat(), b.isoformat()))]
+    span = (b - a).days + 1
+    pa, pb = a - timedelta(days=span), a - timedelta(days=1)
+    prev = con.execute("SELECT COALESCE(SUM(summa),0) s FROM kt_tolov WHERE yil=? AND summa>0 AND sana>=? AND sana<=?", (R["yil"], pa.isoformat(), pb.isoformat())).fetchone()["s"]
+    fak = sorted(svod(rows)["fakultet"], key=lambda x: x["yigish_foizi"])
+    return {"kirim": sum(p["summa"] for p in pays if p["summa"] > 0), "soni": sum(1 for p in pays if p["summa"] > 0), "oldingi": prev,
+            "qaytarildi": -sum(p["summa"] for p in pays if p["summa"] < 0), "yigish": sv["yigish_foizi"], "tolangan": sv["tolangan"],
+            "tolanishi_kerak": sv["tolanishi_kerak"], "muddati_otgan": sv["muddati_otgan"], "penya": sv["penya"], "qarzdorlar": sv["qarzdorlar"],
+            "talabalar": sv["soni"], "past_fakultet": [{"nomi": f["nomi"], "foiz": f["yigish_foizi"]} for f in fak[:3]],
+            "cheklar": con.execute("SELECT COUNT(*) c FROM kt_chek WHERE holat='yangi'").fetchone()["c"],
+            "qaytarish": con.execute("SELECT COUNT(*) c FROM kt_qaytarish WHERE holat='yangi'").fetchone()["c"]}
+
+
+def hisobot_matn(tur: str, nom: str, d: dict) -> str:
+    T = {"kunlik": "Kunlik", "haftalik": "Haftalik", "oylik": "Oylik"}[tur]
+    ch = f" ({'+' if d['kirim'] >= d['oldingi'] else ''}{round((d['kirim'] - d['oldingi']) / d['oldingi'] * 100)}% oldingi davrga nisbatan)" if d["oldingi"] else ""
+    s = [f"📊 <b>{T} kontrakt hisoboti · {nom}</b>",
+         f"💵 Tushum: <b>{_fmt(d['kirim'])} so‘m</b> ({d['soni']} ta to‘lov){ch}",
+         f"📈 Yig‘ilgan: {round(d['yigish'] * 100, 1)}% ({_fmt(d['tolangan'])} / {_fmt(d['tolanishi_kerak'])} so‘m)",
+         f"⚠️ Qarzdorlar: {d['qarzdorlar']} / {d['talabalar']} talaba · muddati o‘tgan {_fmt(d['muddati_otgan'])} so‘m · penya {_fmt(d['penya'])} so‘m"]
+    if d["qaytarildi"]:
+        s.append(f"↩ Qaytarildi: {_fmt(d['qaytarildi'])} so‘m")
+    if d["past_fakultet"]:
+        s.append("📉 Eng past yig‘ish: " + "; ".join(f"{x['nomi']} {round(x['foiz'] * 100)}%" for x in d["past_fakultet"]))
+    if d["cheklar"] or d["qaytarish"]:
+        s.append(f"🧾 Kutilayotgan: {d['cheklar']} ta chek, {d['qaytarish']} ta qaytarish so‘rovi")
+    return "\n".join(s)
+
+
+def hisobot_oluvchilar(con, R) -> list[int]:
+    ids = {r["id"] for r in con.execute("SELECT id FROM users WHERE role='admin' AND active=1")}
+    ids |= {int(x) for x in (R.get("hisobot_oluvchilar") or []) if str(x).isdigit()}
+    return sorted(ids)
+
+
+def hisobot_yarat(con, tur: str, t: datetime | None = None, yubor: bool = True) -> dict | None:
+    t = t or _tz_now()
+    R = rules(con)
+    a, b, nom = _davr(tur, t)
+    ex = con.execute("SELECT * FROM kt_hisobot WHERE tur=? AND davr=?", (tur, nom)).fetchone()
+    if ex:
+        return dict(ex)
+    d = hisobot_data(con, R, a, b)
+    matn = hisobot_matn(tur, nom, d)
+    hid = con.execute("INSERT INTO kt_hisobot(tur,davr,matn,data,at) VALUES(?,?,?,?,?)", (tur, nom, matn, json.dumps(d, ensure_ascii=False), db.now())).lastrowid
+    con.commit()
+    n = 0
+    if yubor:
+        try:
+            from . import telegram_bot as TG
+            for uid in hisobot_oluvchilar(con, R):
+                try:
+                    if TG.notify_user(con, uid, matn):
+                        n += 1
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        con.execute("UPDATE kt_hisobot SET yuborildi=? WHERE id=?", (n, hid))
+        con.commit()
+    return dict(con.execute("SELECT * FROM kt_hisobot WHERE id=?", (hid,)).fetchone())
+
+
+def rahbar_hisobot(con) -> dict:
+    """Har kuni 08:00 dan keyin – kunlik; dushanba – haftalik; oyning 1-kuni – oylik (super adminlarga)."""
+    t = _tz_now()
+    if t.hour < 8:
+        return {}
+    out = {"kunlik": hisobot_yarat(con, "kunlik", t)["id"]}
+    if t.weekday() == 0:
+        out["haftalik"] = hisobot_yarat(con, "haftalik", t)["id"]
+    if t.day == 1:
+        out["oylik"] = hisobot_yarat(con, "oylik", t)["id"]
+    return out
+
+
 # ------------------------------------------------------------------ API
 def register(app, M):
     role, get_con, current_user = M.role, M.get_con, M.current_user
@@ -1413,7 +1684,7 @@ def register(app, M):
                 raise HTTPException(403, "Bu talaba sizning fakultetingizda emas")
 
     def lazy(con):
-        for fn in (tg_eslatma, tg_haftalik):
+        for fn in (tg_eslatma, tg_haftalik, tolov_xabarlar, imtihon_ogoh, rahbar_hisobot):
             try:
                 fn(con)
             except Exception:
@@ -1507,7 +1778,7 @@ def register(app, M):
                 "cheklar": cheks, "variantlar": variantlar(base, R, shakl) if base else [], **(t or {})}
 
     @app.post("/api/kontrakt/chek", tags=["Kontrakt"])
-    async def kt_check_up(request: Request, file: UploadFile = File(...), summa: str = Form(""), sana: str = Form(""), izoh: str = Form(""),
+    async def kt_check_up(request: Request, file: UploadFile = File(...), summa: str = Form(""), sana: str = Form(""), izoh: str = Form(""), asl_hash: str = Form(""),
                           u=Depends(role("talaba")), con=Depends(kcon)):
         if not u["student_id"]:
             raise HTTPException(400, "Hisobingiz talaba ro‘yxatiga bog‘lanmagan")
@@ -1524,9 +1795,17 @@ def register(app, M):
         if con.execute("SELECT COUNT(*) c FROM kt_chek WHERE student_id=? AND created_at>?", (u["student_id"], (datetime.now(timezone.utc) - timedelta(days=1)).isoformat())).fetchone()["c"] >= 10:
             raise HTTPException(429, "Bir kunda 10 tadan ortiq chek yuklab bo‘lmaydi")
         R = rules(con)
-        cid = con.execute("""INSERT INTO kt_chek(student_id,user_id,yil,summa,sana,izoh,fname,mime,data,size,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                          (u["student_id"], u["id"], R["yil"], num(summa), pdate(sana), izoh[:300] or None, (file.filename or "chek")[:120], mime,
-                           data, len(data), db.now())).lastrowid
+        hsh = hashlib.sha256(data).hexdigest()
+        asl = re.sub(r"[^0-9a-f]", "", (asl_hash or "").lower())[:64] or None
+        TAKROR = "Bu chek avval yuklangan. Bir chekni ikki marta yuklab bo‘lmaydi – iltimos, buxgalteriyaga uchrashing."
+        if con.execute("SELECT 1 FROM kt_chek WHERE holat!='rad' AND (hash=? OR (? IS NOT NULL AND asl_hash=?))", (hsh, asl, asl)).fetchone():
+            raise HTTPException(409, TAKROR)
+        s_, a_ = pdate(sana), num(summa)
+        if s_ and a_ and con.execute("SELECT 1 FROM kt_chek WHERE student_id=? AND holat!='rad' AND sana=? AND summa=?", (u["student_id"], s_, a_)).fetchone():
+            raise HTTPException(409, "Shu sana va summadagi chek avval yuborilgan. Agar bu boshqa to‘lov bo‘lsa, buxgalteriyaga uchrashing.")
+        cid = con.execute("""INSERT INTO kt_chek(student_id,user_id,yil,summa,sana,izoh,fname,mime,data,size,created_at,hash,asl_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                          (u["student_id"], u["id"], R["yil"], a_, s_, izoh[:300] or None, (file.filename or "chek")[:120], mime,
+                           data, len(data), db.now(), hsh, asl)).lastrowid
         con.commit()
         SEC.audit(con, u, "kontrakt_chek_yuklandi", {"id": cid, "summa": num(summa)}, ip(request))
         return {"id": cid, "holat": "yangi"}
@@ -1586,6 +1865,17 @@ def register(app, M):
 
     @app.put("/api/kontrakt/chek/{cid}/ai", tags=["Kontrakt"])
     def kt_check_ai(cid: int, body: dict, u=Depends(view), con=Depends(kcon)):
+        doc = re.sub(r"\s+", "", str(body.get("hujjat") or ""))
+        if len(doc) >= 6:  # bir xil tranzaksiya raqami boshqa chekda ham bo‘lsa – takror
+            for o in con.execute("SELECT id, ai FROM kt_chek WHERE id!=? AND holat!='rad' AND ai IS NOT NULL", (cid,)):
+                try:
+                    od = re.sub(r"\s+", "", str(json.loads(o["ai"]).get("hujjat") or ""))
+                except ValueError:
+                    continue
+                if od == doc:
+                    body["takror"] = o["id"]
+                    body["ogohlantirish"] = (f"Takror chek: tranzaksiya raqami #{o['id']} chekdagi bilan bir xil. " + str(body.get("ogohlantirish") or "")).strip()
+                    break
         s = json.dumps(body, ensure_ascii=False)[:4000]
         con.execute("UPDATE kt_chek SET ai=? WHERE id=?", (s, cid))
         con.commit()
@@ -1601,6 +1891,8 @@ def register(app, M):
         if body.holat not in ("qabul", "rad"):
             raise HTTPException(400, "Qaror: qabul yoki rad")
         pid = None
+        if body.holat == "qabul" and r["ai"] and '"takror"' in r["ai"]:
+            raise HTTPException(409, "Bu chek boshqa chek bilan bir xil (takror) – qabul qilib bo‘lmaydi")
         if body.holat == "qabul":
             s, amt = pdate(body.sana or r["sana"] or ""), body.summa or r["summa"]
             if not s or not amt:
@@ -1727,6 +2019,10 @@ def register(app, M):
         except ValueError as e:
             raise HTTPException(400, str(e))
         SEC.audit(con, u, "kontrakt_yuklandi", {k: res[k] for k in ("turi", "qator", "topildi", "tolovlar")}, ip(request))
+        try:
+            res["xabar_yuborildi"] = tolov_xabarlar(con)
+        except Exception:
+            pass
         return res
 
     @app.get("/api/kontrakt/yuklashlar", tags=["Kontrakt"])
@@ -1820,6 +2116,10 @@ def register(app, M):
                     (sid, R["yil"], s, int(body.summa), body.hujjat[:60], "qolda", u["id"], db.now()))
         con.commit()
         SEC.audit(con, u, "kontrakt_tolov_qoshildi", {"sid": sid, "summa": body.summa}, ip(request))
+        try:
+            tolov_xabarlar(con)
+        except Exception:
+            pass
         return talaba_hisob(con, sid, R)
 
     @app.delete("/api/kontrakt/tolov/{pid}", tags=["Kontrakt"])
@@ -1994,7 +2294,7 @@ def register(app, M):
           "kontrakt_qoidalar": "Qoidalar o‘zgardi", "kontrakt_narx": "Narx o‘zgardi", "kontrakt_rol_berildi": "Rol berildi",
           "kontrakt_rol_olindi": "Rol olindi", "kontrakt_qaytarish_sorov": "Qaytarish so‘rovi", "kontrakt_qaytarish_qaytarildi": "Pul qaytarildi",
           "kontrakt_qaytarish_rad": "Qaytarish rad etildi", "kontrakt_eksport": "Excel yuklab olindi", "kontrakt_ogohlantirish": "Guruhlarga xat yuborildi",
-          "kontrakt_kassa_yuklab": "Kassa hisoboti yuklab olindi", "kontrakt_statistika_yuklab": "Statistika yuklab olindi"}
+          "kontrakt_kassa_yuklab": "Kassa hisoboti yuklab olindi", "kontrakt_statistika_yuklab": "Statistika yuklab olindi", "kontrakt_imtihon_sozlama": "Imtihon ogohlantirishi sozlandi"}
 
     @app.get("/api/kontrakt/jurnal", tags=["Kontrakt"])
     def kt_journal(q: str = "", amal: str = "", limit: int = 300, u=Depends(view), con=Depends(kcon)):
@@ -2081,6 +2381,80 @@ def register(app, M):
         SEC.audit(con, u, "kontrakt_ogohlantirish", {"guruhlar": len(gs), "yuborildi": sent}, ip(request))
         return {"ok": True, "yuborildi": sent, "guruhlar": len(gs)}
 
+    # ---------- yakuniy imtihon oldidan ogohlantirish
+    def _save_rule(con, key, val):
+        R = rules(con)
+        R[key] = val
+        db.set_setting(con, "kt_qoidalar", json.dumps(R, ensure_ascii=False))
+        con.commit()
+
+    @app.get("/api/kontrakt/imtihon", tags=["Kontrakt"])
+    def kt_exam(u=Depends(view), con=Depends(kcon)):
+        R = rules(con)
+        I = _imt(R)
+        xs = imtihonlar(con, R, kun_oldin=max(30, int(I["kun_oldin"])))
+        f = scope(con, u)
+        if f is not None:
+            ok = {r["id"] for r in con.execute("SELECT id FROM groups_ WHERE faculty_id=?", (f,))}
+            xs = [x for x in xs if x["group_id"] in ok]
+        for x in xs:
+            x.pop("_rows", None)
+        return {"sozlama": {**I, "shablon": I.get("shablon") or IMTIHON_SHABLON}, "imtihonlar": xs, "standart": IMTIHON_SHABLON,
+                "yozish": is_bux(con, u) or "registrator" in roles_of(con, u)}
+
+    @app.post("/api/kontrakt/imtihon/shablon-ai", tags=["Kontrakt"])
+    def kt_exam_ai(u=Depends(bux_or_reg), con=Depends(kcon)):
+        return imtihon_shablon_ai(con)
+
+    @app.put("/api/kontrakt/imtihon", tags=["Kontrakt"])
+    def kt_exam_put(body: dict, request: Request, u=Depends(bux_or_reg), con=Depends(kcon)):
+        I = {**_imt(rules(con)), **{k: v for k, v in body.items() if k in IMTIHON_DEFAULT}}
+        sh = str(I.get("shablon") or "").strip()
+        if sh:
+            miss = [k for k in ("{guruh}", "{sana}", "{fan}") if k not in sh]
+            if miss:
+                raise HTTPException(400, "Shablonda bo‘lishi shart: " + ", ".join(miss))
+            if any(w in sh.lower() for w in TAQIQ):
+                raise HTTPException(400, "Shablonda talabani ranjitishi mumkin bo‘lgan so‘z bor – tahrirlang")
+        I = {"yoqilgan": bool(I["yoqilgan"]), "kun_oldin": max(1, min(30, int(I["kun_oldin"] or 3))), "filtr": str(I.get("filtr") or "")[:60],
+             "shaxsiy": bool(I["shaxsiy"]), "shablon": sh[:2000] if sh != IMTIHON_SHABLON else ""}
+        _save_rule(con, "imtihon", I)
+        SEC.audit(con, u, "kontrakt_imtihon_sozlama", {"yoqilgan": I["yoqilgan"], "kun_oldin": I["kun_oldin"]}, ip(request))
+        return {"ok": True, "sozlama": I}
+
+    @app.post("/api/kontrakt/imtihon/yubor", tags=["Kontrakt"])
+    def kt_exam_send(request: Request, u=Depends(bux_or_reg), con=Depends(kcon)):
+        r = imtihon_ogoh(con, force=True)
+        SEC.audit(con, u, "kontrakt_ogohlantirish", {"imtihon": True, **r}, ip(request))
+        return r
+
+    # ---------- rektor / super admin hisobotlari
+    @app.get("/api/kontrakt/hisobotlar", tags=["Kontrakt"])
+    def kt_reports(tur: str = "", u=Depends(view), con=Depends(kcon)):
+        if u["role"] == "rahbariyat" and scope(con, u) is not None:
+            raise HTTPException(403, "Hisobotlar butun muassasa bo‘yicha – dekan uchun emas")
+        lazy(con)
+        sql, a = "SELECT id, tur, davr, matn, yuborildi, at FROM kt_hisobot", []
+        if tur:
+            sql += " WHERE tur=?"
+            a.append(tur)
+        R = rules(con)
+        ol = [dict(r) for r in con.execute(f"SELECT id, login, full_name FROM users WHERE id IN ({','.join('?' * len(hisobot_oluvchilar(con, R))) or 'NULL'})",
+                                            hisobot_oluvchilar(con, R))]
+        for o in ol:
+            o["telegram"] = bool(con.execute("SELECT name FROM sqlite_master WHERE name='tg_links'").fetchone() and
+                                 con.execute("SELECT 1 FROM tg_links WHERE user_id=?", (o["id"],)).fetchone())
+        return {"rows": [dict(r) for r in con.execute(sql + " ORDER BY id DESC LIMIT 120", a)], "oluvchilar": ol}
+
+    @app.post("/api/kontrakt/hisobotlar", tags=["Kontrakt"])
+    def kt_report_make(body: dict, u=Depends(role("admin", "rahbariyat")), con=Depends(kcon)):
+        tur = body.get("tur")
+        if tur not in ("kunlik", "haftalik", "oylik"):
+            raise HTTPException(400, "Tur: kunlik, haftalik yoki oylik")
+        if u["role"] == "rahbariyat" and not is_bux(con, u):
+            raise HTTPException(403, "Faqat administrator yoki buxgalteriya")
+        return hisobot_yarat(con, tur)
+
     # ---------- haftalik hisobot (kurator / dekan o‘z rolida ko‘radi)
     @app.get("/api/kontrakt/haftalik", tags=["Kontrakt"])
     def kt_weekly(u=Depends(current_user), con=Depends(kcon)):
@@ -2106,4 +2480,5 @@ def register(app, M):
         sec = db.get_setting(con, "tg_secret", "") or ""
         if not sec or k != sec[:16]:
             raise HTTPException(403, "Ruxsat yo‘q")
-        return {**tg_eslatma(con), "haftalik": tg_haftalik(con)}
+        return {**tg_eslatma(con), "haftalik": tg_haftalik(con), "tolov_xabar": tolov_xabarlar(con), "imtihon": imtihon_ogoh(con),
+                "rahbar": rahbar_hisobot(con)}
