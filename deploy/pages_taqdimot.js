@@ -167,13 +167,18 @@
       c.querySelector("#wGo").onclick = async () => {
         sync(); const err = c.querySelector("#wErr"); err.textContent = "";
         if (!st.topic.trim()) { err.textContent = t("Mavzuni kiriting"); return; }
-        const btn = c.querySelector("#wGo"); btn.disabled = true; btn.textContent = "⏳ " + t("Tayyorlanmoqda…");
+        let aiErr = null; const btn = c.querySelector("#wGo"); btn.disabled = true; btn.textContent = "⏳ " + t("Tayyorlanmoqda…");
         try {
           const body = { topic: st.topic, subject: st.subject, lesson_type: st.lesson_type, form: st.form, slides: st.slides, aspect: st.aspect, density: st.density, style: st.style, anim: st.anim, games: st.games, text: st.text, include: [...inc, "title"], institution: (ST.meta && ST.meta.institution) || "" };
           let deck = await api("/api/taqdimot/yarat", { method: "POST", body });
-          if (st.ai) { btn.textContent = "🤖 " + t("AI slaydlarni to‘ldirmoqda…"); deck = await aiFillDeck(deck, st); }
+          if (st.ai) {
+            btn.textContent = "🤖 " + t("AI slaydlarni to‘ldirmoqda…");
+            try { deck = await aiFillDeck(deck, st); } catch (ae) { aiErr = ae.message; }
+          }
           TQ.deck = prep(deck); TQ.id = null; TQ.sel = 0; TQ.dirty = true;
-          editor(); setTimeout(() => gamesModal(true), 300);
+          editor();
+          if (aiErr) modal(`<h3>⚠ ${t("AI ishlamadi")}</h3><div class="warnbox">${E(aiErr)}</div><p>${t("Taqdimot AI’siz, shablon va matningiz asosida tayyorlandi. Kalitni tuzatgach, muharrirdagi «🤖 AI» tugmasi bilan slaydlarni to‘ldirishingiz mumkin.")}</p><div class="row"><span class="spacer"></span><button class="btn ghost" id="aeS">⚙ ${t("AI sozlamasi")}</button><button class="btn" data-close>${t("Tushunarli")}</button></div>`, bg => { bg.querySelector("#aeS").onclick = () => { bg.remove(); aiSettings(); }; });
+          else setTimeout(() => gamesModal(true), 300);
         } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = "✨ " + t("Taqdimotni yaratish"); }
       };
       if (st.ai) c.querySelector("#wAiSt").textContent = localStorage.getItem(LS.key) ? "✓ " + t("AI ulangan") : "⚠ " + t("AI kaliti kiritilmagan – «AI sozlamasi»");
@@ -560,7 +565,7 @@
     modal(`<h3>🤖 ${t("Sun’iy intellektni ulash (Google Gemini)")}</h3>
       <ol style="padding-left:18px;line-height:1.7"><li>${t("O‘z Google hisobingiz bilan")} <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ${t("sahifasiga kiring")}.</li>
       <li>${t("«Create API key» tugmasini bosing va kalitni nusxalang (bepul limit mavjud).")}</li><li>${t("Kalitni pastga joylab «Tekshirish»ni bosing.")}</li></ol>
-      <div class="field"><label>API ${t("kalit")}</label><input id="aiK" type="password" value="${E(key)}" placeholder="AIza…" autocomplete="off"></div>
+      <div class="field"><label>API ${t("kalit")} <span class="muted">(AIza…)</span></label><input id="aiK" type="password" value="${E(key)}" placeholder="AIza…" autocomplete="off"></div>
       <div class="field"><label>${t("Model")}</label><select id="aiM">${model ? `<option>${E(model)}</option>` : `<option value="">${t("avval tekshiring")}</option>`}</select></div>
       <p class="muted">🔒 ${t("Kalit faqat shu brauzerda saqlanadi va serverga yuborilmaydi. So‘rovlar to‘g‘ridan-to‘g‘ri Google’ga boradi. Boshqa kompyuterda qayta kiritasiz.")}</p>
       <div class="err" id="aiE"></div><div class="row"><button class="btn ghost" id="aiDel">${t("Kalitni o‘chirish")}</button><span class="spacer"></span><button class="btn ghost" id="aiT">${t("Tekshirish")}</button><button class="btn" id="aiS">${t("Saqlash")}</button></div>`, bg => {
@@ -568,14 +573,21 @@
       bg.querySelector("#aiT").onclick = async () => {
         e.textContent = "⏳"; try { const ms = await listModels(bg.querySelector("#aiK").value.trim()); bg.querySelector("#aiM").innerHTML = ms.map(m => `<option>${E(m)}</option>`).join(""); e.textContent = ""; e.style.color = "var(--good-ink)"; e.textContent = "✓ " + t("Ulandi. Modellar: {0}", ms.length); } catch (x) { e.style.color = ""; e.textContent = x.message; }
       };
-      bg.querySelector("#aiS").onclick = () => { const k = bg.querySelector("#aiK").value.trim(), m = bg.querySelector("#aiM").value; if (!k) { e.textContent = t("Kalitni kiriting"); return; } localStorage.setItem(LS.key, k); if (m) localStorage.setItem(LS.model, m); bg.remove(); toast(t("AI ulandi"), "ok"); after && after(); if (TQ.deck) drawSide(); };
+      bg.querySelector("#aiS").onclick = async () => {
+        const k = bg.querySelector("#aiK").value.replace(/\s+/g, ""); let m = bg.querySelector("#aiM").value;
+        if (!k) { e.textContent = t("Kalitni kiriting"); return; }
+        if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(k)) { e.style.color = ""; e.textContent = t("Bu Gemini API kaliti emas. Kalit «AIza» bilan boshlanadi va taxminan 39 belgidan iborat. Loyiha nomi yoki raqamini emas, kalitning o‘zini nusxalang."); return; }
+        e.style.color = ""; e.textContent = "⏳ " + t("Kalit tekshirilmoqda…");
+        try { const ms = await listModels(k); if (!m || !ms.includes(m)) m = ms[0]; } catch (x) { e.textContent = x.message; return; }
+        localStorage.setItem(LS.key, k); localStorage.setItem(LS.model, m); bg.remove(); toast(t("AI ulandi"), "ok"); after && after(); if (TQ.deck) drawSide();
+      };
       bg.querySelector("#aiDel").onclick = () => { localStorage.removeItem(LS.key); localStorage.removeItem(LS.model); bg.remove(); toast(t("Kalit o‘chirildi")); };
     });
   }
   async function listModels(key) {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((j.error && j.error.message) || t("Kalit noto‘g‘ri yoki Google bilan aloqa yo‘q"));
+    if (!r.ok) { const msg = (j.error && j.error.message) || ""; throw new Error(/API key not valid|API_KEY_INVALID/i.test(msg + JSON.stringify(j.error || {})) ? t("Google kalitni qabul qilmadi: kalit noto‘g‘ri nusxalangan. aistudio.google.com/apikey sahifasida kalit yonidagi «Copy» tugmasini bosib, AIza bilan boshlanadigan to‘liq kalitni qayta joylang.") : (msg || t("Kalit noto‘g‘ri yoki Google bilan aloqa yo‘q"))); }
     const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent") && /gemini/.test(m.name) && !/image|tts|audio|live|embed|vision|thinking-exp|learnlm|robotics|computer/.test(m.name));
     const ver = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? +m[1] : 0; };
     const score = n => ver(n) * 10 + (/flash/.test(n) ? 3 : 0) + (/pro/.test(n) ? 1 : 0) - (/lite/.test(n) ? 2 : 0) - (/preview|exp/.test(n) ? 1.5 : 0) - (/-\d{3}$|\d{2}-\d{2}/.test(n) ? .5 : 0);
@@ -592,7 +604,7 @@
     if (json) body.generationConfig.responseMimeType = "application/json";
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": localStorage.getItem(LS.key) }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error("AI: " + ((j.error && j.error.message) || r.statusText));
+    if (!r.ok) { const msg = (j.error && j.error.message) || r.statusText; if (/API key not valid|API_KEY_INVALID/i.test(msg + JSON.stringify(j.error || {}))) { localStorage.removeItem(LS.key); localStorage.removeItem(LS.model); throw new Error(t("Google kalitni qabul qilmadi: kalit noto‘g‘ri nusxalangan. aistudio.google.com/apikey sahifasida kalit yonidagi «Copy» tugmasini bosib, AIza bilan boshlanadigan to‘liq kalitni qayta joylang.")); } throw new Error("AI: " + msg); }
     const txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
     if (!txt) throw new Error(t("AI javob bermadi (xavfsizlik filtri yoki limit). Qayta urinib ko‘ring."));
     if (!json) return txt;
