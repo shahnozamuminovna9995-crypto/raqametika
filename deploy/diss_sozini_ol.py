@@ -47,6 +47,13 @@ R = [
  ("Bu sahifa dissertatsiyadagi REI hisoblash algoritmi", "Bu sahifa REI hisoblash algoritmi"),
  ("Dissertatsiya 3.12-jadvali shakli", "Tajriba va nazorat guruhlari jadvali"),
  ("Hali dissertatsiya so‘rovnomasi yuborilmagan", "Hali raqamli etika so‘rovnomasi yuborilmagan"),
+ ("ilmiy tadqiqot (magistrlik dissertatsiyasi) doirasida", "ilmiy tadqiqot doirasida"),
+ ("ilmiy maqsadda (magistrlik dissertatsiyasi) ishlatiladi", "ilmiy maqsadda ishlatiladi"),
+ (" (magistrlik dissertatsiyasi)", ""),
+ ("Dastur magistrlik dissertatsiyasining III bobidagi modelni amalda bajaradi: «O‘quv jarayonida raqamli etika (digital ethics) tamoyillarini joriy etish uchun tahliliy platforma ishlab chiqish».", "Dastur raqamli etika modelini amalda bajaradi."),
+ ("### Dissertatsiya bilan moslik", "### Model va dastur mosligi"),
+ ("| Dissertatsiyada | Dasturda |", "| Modelda | Dasturda |"),
+ ("Dissertatsiya va qo‘llanma uchun skrinshotlar", "Qo‘llanma uchun skrinshotlar"),
  # ---------- ru ----------
  ("блок-схему алгоритма расчёта REI из диссертации", "блок-схему алгоритма расчёта REI"),
  ("Форма таблицы 3.12 диссертации", "Таблица экспериментальной и контрольной групп"),
@@ -143,6 +150,15 @@ def main():
                 con.execute("UPDATE surveys SET title=?, description=? WHERE id=?", (t2, d2, i))
             con.commit()
         print("Bazadagi so'rovnomalar:", [(r[0], r[1]) for r in rows])
+    if db and os.path.exists(db):
+        con = sqlite3.connect(db); dl = []
+        for (tb,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            for c in [r[1] for r in con.execute(f'PRAGMA table_info("{tb}")') if (r[2] or "").upper() in ("TEXT", "")]:
+                try:
+                    for r in con.execute(f'SELECT rowid, "{c}" FROM "{tb}" WHERE lower("{c}") LIKE ? OR "{c}" LIKE ?', ("%dissert%", "%диссерт%")):
+                        dl.append(f"{tb}.{c} #{r[0]}: {str(r[1])[:120]}")
+                except Exception: pass
+        print("Bazada qolgan uchrashuvlar (o'zgartirilmadi):", len(dl)); [print("  ", x) for x in dl[:40]]
     # qolganlari
     left = []
     for p in files(root):
