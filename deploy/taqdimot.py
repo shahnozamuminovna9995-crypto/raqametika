@@ -53,15 +53,58 @@ def sentences(text: str) -> list[str]:
     return out
 
 
+_SPECIAL = [  # xizmat bo‘limlari: mazmun slaydlariga emas, o‘z slaydiga boradi
+    ("agenda", r"(ma’ruza |mavzu |dars )?reja(si)?"), ("terms", r"(tayanch|asosiy|kalit) (tushuncha|ibora|so‘z)lar|atamalar|glossariy"),
+    ("goals", r"(o‘quv |dars )?maqsad(lar)?i?|maqsad va vazifalar"), ("summary", r"xulosa(lar)?"),
+    ("questions", r"(nazorat|mustahkamlash|muhokama) (savollari|uchun savollar)|savollar|test savollari"),
+    ("refs", r"(foydalanilgan |asosiy |tavsiya etilgan )?(adabiyotlar|manbalar)( ro‘yxati)?"), ("homework", r"uy vazifasi|mustaqil ish( topshiriqlari)?"),
+]
+_BIBLIO = re.compile(r"(nashriyot|Verlag|Nauka|Toshkent:|Moskva:|Москва|Тошкент|Press|Publishing|Tom|т\.\s*\d|ISBN|https?://|\d+\s*b\.|pp?\.\s*\d|jurnal)", re.I)
+
+
+def _norm_ap(x: str) -> str:
+    return x.replace("'", "’").replace("`", "‘").replace("ʻ", "‘").replace("ʼ", "’").replace("o’", "o‘").replace("g’", "g‘").replace("O’", "O‘").replace("G’", "G‘")
+
+
 def parse_text(text: str) -> dict:
     """Ma’ruza matnini bo‘limlar, tushunchalar, faktlar, bosqichlar, yillarga ajratadi."""
     sections: list[dict] = []
     cur = {"title": "", "lines": []}
     terms, steps, years, code, formulas = [], [], [], [], []
+    special: dict[str, list] = {}
+    mode = None  # joriy xizmat bo‘limi
+    topic = ""
     for raw in (text or "").splitlines():
         line = raw.rstrip()
         if not line.strip():
             continue
+        st0 = _norm_ap(_clean(line)).strip().strip("*#").strip()
+        low = re.sub(r"^\s*(\d+[.)]|[IVX]+\.)\s*", "", st0).strip().rstrip(":").strip().lower()
+        mt = re.match(r"^(mavzu|тема|topic)\s*[:\-–—]\s*(.+)$", st0, re.I)
+        if mt:
+            topic = topic or _clean(mt.group(2)).strip("«»\"").capitalize() if mt.group(2).isupper() else (topic or _clean(mt.group(2)).strip("«»\""))
+            continue
+        if re.match(r"^(fan|kafedra|guruh|o‘qituvchi|ma’ruzachi|soat|dars turi|kurs)\s*[:\-–—]", st0, re.I):
+            continue
+        if re.match(r"^(hurmatli|assalomu|aziz) ", low):
+            continue
+        kind = next((k for k, rx in _SPECIAL if re.fullmatch(rx, low)), None)
+        if kind and len(low) < 60:
+            if cur["lines"] or cur["title"]:
+                sections.append(cur)
+            cur = {"title": "", "lines": []}
+            mode = kind
+            continue
+        if mode and mode != "terms":
+            item = re.sub(r"^\s*(\d+[.)]|[-•*–])\s+", "", st0).strip()
+            is_head = bool(_HEAD.match(st0)) and len(st0) < 90 and not st0.endswith((".", ",", ";")) and mode not in ("agenda", "refs", "questions")
+            if not is_head:
+                if item:
+                    special.setdefault(mode, []).append(item)
+                continue
+            mode = None
+        if mode == "terms" and not any(rx.match(st0) for rx in _TERM) and _HEAD.match(st0):
+            mode = None
         if raw.startswith(("    ", "\t")) and re.search(r"[(){};=]|def |print|for |if ", line):
             code.append(line.strip("\n"))
             continue
@@ -79,14 +122,17 @@ def parse_text(text: str) -> dict:
             steps.append(st)
         for rx in _TERM:
             tm = rx.match(st)
-            if tm and len(tm.group(1).split()) <= 6:
+            if tm and len(tm.group(1).split()) <= 6 and not re.fullmatch(r"(qiziqarli fakt|fakt|misol|masalan|eslatma|izoh|savol|javob|xulosa|muhim|diqqat|topshiriq|vazifa|hayotiy misol|amaliy misol)", _clean(tm.group(1)).strip().lower()):
                 terms.append({"t": _clean(tm.group(1)).strip("«»\"").rstrip(" -–—"), "d": _short(tm.group(2), 160)})
                 break
+        if mode == "terms":
+            continue
         if "=" in st and len(st) < 120 and re.search(r"[a-zA-Z]\s*=|=\s*[\d a-zA-Z(]", st):
             formulas.append(st)
-        for sn in sentences(st):
-            for y in _YEAR.finditer(sn):
-                years.append((int(y.group(1)), _short(sn, 110)))
+        if not _BIBLIO.search(st):
+            for sn in sentences(st):
+                for y in _YEAR.finditer(sn):
+                    years.append((int(y.group(1)), _short(sn, 110)))
         cur["lines"].append(st)
     if cur["lines"] or cur["title"]:
         sections.append(cur)
@@ -103,8 +149,17 @@ def parse_text(text: str) -> dict:
         if y not in ys:
             ys.add(y)
             yy.append({"y": str(y), "t": s})
+    # reja bandlari bo‘lim sarlavhalari bilan bir xil bo‘lsa – takrorlanmasin
+    for k in list(special):
+        seen2, uniq = set(), []
+        for x in special[k]:
+            kk = x.lower()
+            if kk not in seen2:
+                seen2.add(kk)
+                uniq.append(x)
+        special[k] = uniq
     return {"sections": sections, "terms": tt[:20], "facts": facts[:40], "steps": steps[:12],
-            "years": yy[:8], "code": code[:30], "formulas": formulas[:6], "sentences": sents}
+            "years": yy[:8], "code": code[:30], "formulas": formulas[:6], "sentences": sents, "special": special, "topic": topic}
 
 
 # ================================================================== shablon matnlar (matn berilmaganda)
@@ -440,8 +495,12 @@ def generate(body: dict) -> dict:
         if k == "title":
             s["extra"] = {"subtitle": f"{lt['name']} · {subj['name']}", "author": body.get("author") or "",
                           "org": body.get("institution") or ""}
+        elif k in ("agenda", "goals", "summary", "refs", "homework") and (info.get("special") or {}).get(k):
+            s["items"] = [_short(x, 170) for x in info["special"][k][:7]]
+        elif k == "questions" and (info.get("special") or {}).get("questions"):
+            s["items"] = [_short(x, 170) for x in info["special"]["questions"][:7]]
         elif k == "agenda":
-            heads = [x["title"] for x in info["sections"] if x["title"]][:6]
+            heads = list(dict.fromkeys(x["title"] for x in info["sections"] if x["title"]))[:6]
             s["items"] = heads or _placeholder("agenda", T, lt_id, subj_id)["items"]
         elif k == "terms":
             s["items"] = [f"{x['t']} — {x['d']}" for x in info["terms"][:6]] or _placeholder("terms", T, lt_id, subj_id)["items"]
@@ -623,10 +682,39 @@ def to_pptx(deck: dict) -> bytes:
                 f'<a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{color}"/></a:solidFill>'
                 f'<a:ln><a:noFill/></a:ln></p:spPr></p:sp>')
 
-    files: dict[str, str] = {}
+    files: dict = {}
     m = int(W * 0.06)
+    imgs = deck.get("_images") or []  # brauzerda chizilgan slayd rasmlari (aynan dizayn)
+    import base64 as _b64
     for n, s in enumerate(slides, 1):
         k = s["type"]
+        img = imgs[n - 1] if n - 1 < len(imgs) and isinstance(imgs[n - 1], str) and imgs[n - 1].startswith("data:image/") else None
+        if img:
+            raw = _b64.b64decode(img.split(",", 1)[1])
+            ext = "jpeg" if img.startswith("data:image/jpeg") else "png"
+            files[f"ppt/media/slide{n}.{ext}"] = raw
+            alt = xesc(" · ".join([s.get("title") or ""] + [str(x) for x in (s.get("items") or [])])[:900])
+            pic = (f'<p:pic><p:nvPicPr><p:cNvPr id="2" name="Slayd {n}" descr="{alt}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+                   f'<p:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+                   f'<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{W}" cy="{H}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
+            files[f"ppt/slides/slide{n}.xml"] = (
+                f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{pic}</p:spTree></p:cSld>'
+                f'<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:transition spd="med"><p:fade/></p:transition></p:sld>')
+            rels = ('<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>'
+                    f'<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/slide{n}.{ext}"/>')
+            if s.get("notes"):
+                rels += f'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide{n}.xml"/>'
+                files[f"ppt/notesSlides/notesSlide{n}.xml"] = (
+                    f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notes {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
+                    f'<p:sp><p:nvSpPr><p:cNvPr id="2" name="Izoh"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/>'
+                    f'<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="uz-UZ"/><a:t>{xesc(s["notes"][:5000])}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>')
+                files[f"ppt/notesSlides/_rels/notesSlide{n}.xml.rels"] = (
+                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="../slides/slide{n}.xml"/>'
+                    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="../notesMasters/notesMaster1.xml"/></Relationships>')
+            files[f"ppt/slides/_rels/slide{n}.xml.rels"] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                                                           + rels + "</Relationships>")
+            continue
         big = k in ("title", "thanks", "section")
         shapes = rect(10, 0, 0, W, int(H * 0.018), pr) + rect(11, 0, H - int(H * 0.012), W, int(H * 0.012), ac)
         title = s.get("title") or ""
@@ -666,6 +754,7 @@ def to_pptx(deck: dict) -> bytes:
     has_notes = any(s.get("notes") for s in slides)
     ct = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+          '<Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>'
           '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
           '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>'
           '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>'

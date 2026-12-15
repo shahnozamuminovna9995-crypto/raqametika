@@ -571,7 +571,8 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
   function exportModal() {
     modal(`<h3>⬇ ${t("Eksport")}</h3><div class="tqx-pick tqx-lt">
       <button data-x="html"><i>🌐</i><b>HTML</b><small>${t("Internetsiz, istalgan brauzerda – barcha animatsiya va o‘yinlar bilan")}</small></button>
-      <button data-x="pptx"><i>📊</i><b>PowerPoint (.pptx)</b><small>${t("Matn, dizayn ranglari va izohlar (o‘yinlar matn ko‘rinishida)")}</small></button>
+      <button data-x="pptxi"><i>📊</i><b>PowerPoint (.pptx) – ${t("aynan dizayn")}</b><small>${t("Slaydlar saytdagidek ko‘rinadi (har slayd yuqori sifatli rasm), izohlar bilan")}</small></button>
+      <button data-x="pptx"><i>📝</i><b>PowerPoint (.pptx) – ${t("tahrirlanadigan matn")}</b><small>${t("Matnni PowerPoint’da o‘zgartirish mumkin, dizayn soddalashadi")}</small></button>
       <button data-x="pdf"><i>🖨</i><b>PDF / ${t("chop etish")}</b><small>${t("Har slayd alohida sahifa – «PDF sifatida saqlash»ni tanlang")}</small></button>
       <button data-x="doc"><i>📄</i><b>${t("Dars ishlanmasi")} (.doc)</b><small>${t("Bosqichlar, vaqt va ma’ruzachi matni")}</small></button>
       <button data-x="notes"><i>🗒</i><b>${t("Ma’ruza matni")} (.doc)</b><small>${t("Barcha slayd izohlari bitta hujjatda")}</small></button></div>
@@ -581,6 +582,13 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
         try {
           if (x === "html") await exportHtml(d);
           if (x === "pptx") dl(await api("/api/taqdimot/pptx", { method: "POST", body: d }), fname(d.title) + ".pptx");
+          if (x === "pptxi") {
+            const sm = b.querySelector("small"), old = sm.textContent, imgs = [];
+            for (let i = 0; i < d.slides.length; i++) { sm.textContent = "⏳ " + (i + 1) + " / " + d.slides.length; imgs.push(await TQP.toImage(d, i, { scale: 1.5 })); }
+            sm.textContent = "⏳ PowerPoint…";
+            const body = Object.assign({}, d, { _images: imgs }); delete body._design;
+            dl(await api("/api/taqdimot/pptx", { method: "POST", body }), fname(d.title) + ".pptx"); sm.textContent = old;
+          }
           if (x === "pdf") { bg.remove(); printDeck(d); }
           if (x === "doc") lessonDoc(d, await api("/api/taqdimot/reja", { method: "POST", body: d }));
           if (x === "notes") { const h = `<html><head><meta charset="utf-8"></head><body style="font-family:'Times New Roman';font-size:14pt"><h1 style="text-align:center">${E(d.title)}</h1>${d.slides.map((s, i) => `<h3>${i + 1}. ${E(s.title)}</h3>${(s.items || []).length ? `<ul>${s.items.map(z => `<li>${E(z)}</li>`).join("")}</ul>` : ""}<p>${E(s.notes || "")}</p>`).join("")}</body></html>`; dl(new Blob(["﻿" + h], { type: "application/msword" }), fname(d.title) + " - matn.doc"); }

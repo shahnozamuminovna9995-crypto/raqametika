@@ -271,5 +271,9 @@ Object.assign(DICT, {
 "AI javob bermadi, qayta urinib ko‘ring": ["ИИ не ответил, попробуйте ещё раз", "AI did not answer, try again"],
 "AI yozishni boshladi…": ["ИИ начал писать…", "AI started writing…"],
 "AI yozmoqda…": ["ИИ пишет…", "AI is writing…"],
-"so‘z": ["слов", "words"]
+"so‘z": ["слов", "words"],
+"aynan dizayn": ["точно как дизайн", "exact design"],
+"Slaydlar saytdagidek ko‘rinadi (har slayd yuqori sifatli rasm), izohlar bilan": ["Слайды выглядят как на сайте (каждый слайд – изображение высокого качества), с заметками", "Slides look exactly like on the site (each slide is a high-quality image), with notes"],
+"tahrirlanadigan matn": ["редактируемый текст", "editable text"],
+"Matnni PowerPoint’da o‘zgartirish mumkin, dizayn soddalashadi": ["Текст можно менять в PowerPoint, дизайн упрощается", "Text can be edited in PowerPoint, design is simplified"]
 });

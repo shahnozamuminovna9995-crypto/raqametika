@@ -20,6 +20,20 @@
 .tq-slide .tq-foot{position:absolute;left:80px;right:80px;bottom:16px;display:flex;justify-content:space-between;font-size:15px;color:var(--mu);z-index:3}
 .tq-slide .tq-prog{position:absolute;left:0;bottom:0;height:5px;background:var(--ac);z-index:3}
 .tq-deco{position:absolute;inset:0;z-index:1;pointer-events:none}
+.tq-hero{position:relative;z-index:2;display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;width:100%;height:100%;text-align:left}
+.tq-hero .tq-chip{margin-bottom:26px}.tq-hero h2{font-size:calc(66px*var(--fs));line-height:1.05;margin:0 0 22px;text-align:left}
+.tq-hero .tq-sub{text-align:left;font-size:calc(24px*var(--fs));opacity:.85}.tq-hero .tq-line{width:120px;height:6px;border-radius:6px;background:var(--ac);margin:0 0 22px}
+.tq-art{position:relative;width:100%;aspect-ratio:1/1;max-height:560px;justify-self:center}
+.tq-art .ring{position:absolute;inset:4%;border-radius:50%;border:3px dashed var(--pr);opacity:.25;animation:tqSpin 60s linear infinite}
+.tq-art .orb{position:absolute;inset:14%;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff8 0,transparent 32%),linear-gradient(140deg,var(--pr),var(--ac));box-shadow:0 30px 70px -20px var(--pr);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.tq-art .orb b{font-size:170px;line-height:1;filter:drop-shadow(0 10px 18px rgba(0,0,0,.25));color:#fff}
+.tq-art .orb img{width:100%;height:100%;object-fit:cover}
+.tq-art .bub{position:absolute;width:92px;height:92px;border-radius:26px;background:var(--sf);box-shadow:0 14px 30px -10px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-size:46px;animation:tqFloat 6s ease-in-out infinite}
+.tq-art .bub:nth-child(3){left:-2%;top:12%}.tq-art .bub:nth-child(4){right:-2%;top:6%;animation-delay:-1.5s}.tq-art .bub:nth-child(5){left:2%;bottom:6%;animation-delay:-3s}.tq-art .bub:nth-child(6){right:0;bottom:12%;animation-delay:-4.5s}
+@keyframes tqFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}@keyframes tqSpin{to{transform:rotate(360deg)}}
+.tq-noanim .tq-art .bub,.tq-noanim .tq-art .ring{animation:none}
+.tq-slide h2 .tq-hic{display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.25em;border-radius:.32em;background:var(--ac);color:var(--onac);font-size:.72em;margin-right:.4em;vertical-align:.12em}
+
 .tq-center{justify-content:center;align-items:center;text-align:center}
 .tq-center h2{font-size:calc(64px*var(--fs));margin-bottom:18px}
 .tq-sub{font-size:calc(30px*var(--fs));color:var(--mu);position:relative;z-index:2}
@@ -170,7 +184,7 @@
 /* pleyer */
 .tqp{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center;outline:none}
 .tqp-stage{position:relative}
-.tqp-stage>.tq-slide{position:absolute;left:0;top:0;transform-origin:0 0}
+.tqp-stage>.tq-slide,.tqp-stage>.tqp-sc{position:absolute;left:0;top:0;transform-origin:0 0}.tqp-sc>.tq-slide{position:relative}
 .tqp-bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:rgba(15,23,42,.82);color:#fff;border-radius:14px;padding:6px 8px;font:14px system-ui,sans-serif;opacity:.15;transition:opacity .3s;z-index:5;backdrop-filter:blur(6px)}
 .tqp-bar:hover,.tqp.ui .tqp-bar{opacity:1}
 .tqp-bar button{font:inherit;background:transparent;color:#fff;border:0;border-radius:8px;padding:6px 9px;cursor:pointer;min-width:34px}
@@ -288,6 +302,12 @@
     }
   }
 
+  const SUBJ_ART = { umumiy: ["💡", "📚", "🎯", "✨"], matematika: ["📐", "➗", "📊", "🔢"], informatika: ["🖥", "⌨", "🌐", "🤖"], fizika: ["🔭", "⚡", "🧲", "🚀"], kimyo: ["🧪", "🔬", "⚛", "💧"], biologiya: ["🌱", "🔬", "🦋", "🫀"], tarix: ["📜", "🏺", "🗺", "⚔"], til: ["📖", "🖋", "💬", "📚"], iqtisodiyot: ["💰", "📊", "🏦", "🌐"], pedagogika: ["🎓", "💡", "👥", "📚"], huquq: ["📜", "🏛", "🔏", "👥"], tibbiyot: ["🩺", "💊", "🫀", "🔬"], muhandislik: ["🔧", "🏗", "📐", "⚡"], geografiya: ["🗺", "🏔", "🌊", "🌿"], sanat: ["🎵", "🖌", "🎭", "📷"], chet_tili: ["💬", "🌐", "📖", "✈"], raqamli_etika: ["🔐", "🌐", "🤝", "💡"] };
+  function heroArt(deck, s) {
+    const ex = s.extra || {}, pool = SUBJ_ART[deck.subject] || SUBJ_ART.umumiy;
+    const icon = deck.subjectIcon && !/^[◈∑]$/.test(deck.subjectIcon) ? deck.subjectIcon : pool[0];
+    return `<div class="tq-art"><div class="ring"></div><div class="orb">${ex.image ? `<img src="${E(ex.image)}" alt="">` : `<b>${E(icon)}</b>`}</div>${pool.map(x => `<div class="bub">${E(x)}</div>`).join("")}</div>`;
+  }
   function slideHtml(deck, s, i, opt) {
     opt = opt || {};
     const d = deck._design, [W, H] = SIZE[deck.aspect] || SIZE["16:9"];
@@ -296,14 +316,22 @@
     const big = ["title", "section", "thanks"].includes(s.type);
     const ex = s.extra || {};
     let inner;
-    if (big) {
+    if (s.type === "title") {
+      const dt = ex.date || "";
+      inner = `<div class="tq-hero"><div>${(deck.subjectIcon || ex.subtitle) ? `<span class="tq-chip tq-a ${A}" data-st="0">${E(deck.subjectIcon || "")} ${E(ex.subtitle || "")}</span>` : ""}
+        <h2 class="tq-a ${A}" data-st="0">${E(s.title)}</h2><div class="tq-line tq-a ${A}" data-st="1"></div>
+        <div class="tq-sub tq-a ${A}" data-st="1">${E(ex.author || deck.author || "")}${ex.org ? "<br><small>" + E(ex.org) + "</small>" : ""}${dt ? "<br><small>" + E(dt) + "</small>" : ""}</div>
+        ${(s.items || []).length ? `<div class="tq-sub tq-a ${A}" data-st="2" style="margin-top:14px">${s.items.map(E).join("<br>")}</div>` : ""}</div>
+        <div class="tq-a an-zoom" data-st="0">${heroArt(deck, s)}</div></div>`;
+    } else if (big) {
       inner = `<div class="tq-body tq-center" style="display:flex;flex-direction:column">${s.type === "title" && deck.subjectIcon ? `<span class="tq-chip tq-a ${A}" data-st="0">${E(deck.subjectIcon)} ${E(ex.subtitle || "")}</span>` : (ex.subtitle && s.type === "title" ? `<span class="tq-chip tq-a ${A}" data-st="0">${E(ex.subtitle)}</span>` : "")}
         <h2 class="tq-a ${A}" data-st="0">${E(s.title)}</h2>${s.type !== "title" && ex.subtitle ? `<div class="tq-sub tq-a ${A}" data-st="1">${E(ex.subtitle)}</div>` : ""}
         ${s.type === "title" ? `<div class="tq-sub tq-a ${A}" data-st="1" style="margin-top:24px">${E(ex.author || deck.author || "")}${ex.org ? "<br><small>" + E(ex.org) + "</small>" : ""}</div>` : ""}
         ${(s.items || []).length ? `<div class="tq-sub tq-a ${A}" data-st="2">${s.items.map(E).join("<br>")}</div>` : ""}</div>`;
     } else {
       const b = bodyHtml(s, d, A);
-      inner = `<h2 class="tq-a ${A}" data-st="0">${E(s.title)}</h2><div class="tq-body">${b}</div>`;
+      const hic = s.type === "game" ? "" : (s.icon || ({ agenda: "🗂", goals: "🎯", terms: "🔑", problem: "❓", case: "🧩", summary: "✅", questions: "💬", homework: "📝", refs: "📚", timeline: "⏳", steps: "🪜", compare: "⚖", quote: "❝", safety: "⚠", equipment: "🧰", results: "📊", reflection: "🪞", table: "📋", chart: "📊", formula: "∑", code: "⌨", image: "🖼", cycle: "🔄" })[s.type] || "");
+      inner = `<h2 class="tq-a ${A}" data-st="0">${hic ? `<span class="tq-hic">${E(hic)}</span>` : ""}${E(s.title)}</h2><div class="tq-body">${b}</div>`;
     }
     const o = deck.opts || {}, N = deck.slides.length;
     const foot = big ? "" : `<div class="tq-foot"><span>${E(o.footer || "")}</span><span>${o.numbers !== false ? (i + 1) + " / " + N : ""}</span></div>`;
@@ -587,11 +615,11 @@
     const fit = () => {
       const sw = innerWidth, sh = innerHeight, sc = Math.min(sw / W, sh / H);
       stage.style.width = W * sc + "px"; stage.style.height = H * sc + "px";
-      const sl = stage.firstElementChild; if (sl) sl.style.transform = `scale(${sc})`;
+      const sc0 = stage.firstElementChild; if (sc0) sc0.style.transform = `scale(${sc})`;
       cv.width = sw; cv.height = sh;
     };
     const reveal = () => {
-      const sl = stage.firstElementChild; if (!sl) return;
+      const sl = stage.querySelector(".tq-slide"); if (!sl) return;
       sl.querySelectorAll(".tq-a").forEach(el => { const st = +el.dataset.st || 0; if (st <= step && !el.classList.contains("on")) { el.classList.add("on"); } });
       root.querySelector(".tqp-cap").textContent = capText();
     };
@@ -605,8 +633,8 @@
     const show = (i, back) => {
       cur = Math.max(0, Math.min(deck.slides.length - 1, i));
       const s = deck.slides[cur];
-      stage.innerHTML = slideHtml(deck, s, cur, {});
-      const sl = stage.firstElementChild; sl.dataset.idx = cur;
+      stage.innerHTML = `<div class="tqp-sc" style="width:${W}px;height:${H}px">${slideHtml(deck, s, cur, {})}</div>`;
+      const sl = stage.querySelector(".tq-slide"); sl.dataset.idx = cur;
       const tr = s.transition || (deck.anim && deck.anim.transition) || "fade";
       if (tr !== "none") sl.classList.add("tr-in", "tr-" + tr);
       maxStep = 0; sl.querySelectorAll(".tq-a").forEach(el => maxStep = Math.max(maxStep, +el.dataset.st || 0));
@@ -690,5 +718,22 @@
     return { el: root, next, prev, go: show, close, setRec: v => root.classList.toggle("rec", v) };
   }
 
-  root.TQP = { CSS, ensureCss, slideHtml, renderInto, present, bindGames, SIZE, esc: E, games: Object.keys(G) };
+  // Slaydni rasmga aylantirish (PowerPoint’ga aynan dizayn bilan): SVG foreignObject → canvas
+  function toImage(deck, i, opt) {
+    opt = opt || {};
+    const [W, H] = SIZE[deck.aspect] || SIZE["16:9"], k = opt.scale || 1.5;
+    const html = slideHtml(deck, deck.slides[i], i, { allOn: true }).replace(/<br>/g, "<br/>").replace(/<img([^>]*[^/])>/g, "<img$1/>").replace(/<input([^>]*[^/])>/g, "<input$1/>").replace(/<hr>/g, "<hr/>");
+    const css = CSS + ".tq-a{opacity:1!important;transform:none!important;animation:none!important}.tq-slide *{animation:none!important;transition:none!important}";
+    const doc = new DOMParser().parseFromString(`<div xmlns="http://www.w3.org/1999/xhtml"><style>${css.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</style>${html}</div>`, "text/html");
+    const xhtml = new XMLSerializer().serializeToString(doc.body.firstElementChild);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * k}" height="${H * k}"><foreignObject x="0" y="0" width="${W}" height="${H}" transform="scale(${k})">${xhtml}</foreignObject></svg>`;
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => { try { const c = document.createElement("canvas"); c.width = W * k; c.height = H * k; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0); res(c.toDataURL("image/jpeg", 0.9)); } catch (e) { rej(e); } };
+      img.onerror = () => rej(new Error("Slaydni rasmga aylantirib bo‘lmadi"));
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+  }
+
+  root.TQP = { CSS, ensureCss, slideHtml, renderInto, present, bindGames, SIZE, esc: E, games: Object.keys(G), toImage };
 })(typeof window !== "undefined" ? window : this);
