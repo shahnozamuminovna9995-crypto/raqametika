@@ -1,6 +1,7 @@
 /* Kontrakt moduli: talaba – o‘z kontrakti (chegirma, to‘langan, qarz, penya, muddatlar);
    rahbariyat/buxgalteriya – umumiy holat, qarzdorlar, fayl yuklash, qoidalar va narxlar; o‘qituvchi – guruhlaridagi qarzdorlar soni.
-   Administratorga to‘lov ma’lumotlari ko‘rsatilmaydi. */
+   Administrator barcha statistikani ko‘radi va yuklab oladi (o‘zgartirmaydi); registrator ofisi – to‘liq ko‘rish va dekanlarni belgilash;
+   dekan – faqat o‘z fakulteti; kurator – guruhlaridagi qarzdorlar summalari bilan. */
 "use strict";
 (function () {
   const K = "kontrakt";
@@ -10,7 +11,7 @@
     for (const r of ["talaba", "oqituvchi", "rahbariyat", "admin"]) {
       if (!M[r]) continue;
       const g = M[r][0][1];
-      if (!g.some(x => x[0] === K)) g.splice(Math.min(g.length, 2), 0, [K, "💳", r === "talaba" ? t("Mening kontraktim") : r === "admin" ? t("Buxgalteriya roli") : t("Kontrakt")]);
+      if (!g.some(x => x[0] === K)) g.splice(Math.min(g.length, 2), 0, [K, "💳", r === "talaba" ? t("Mening kontraktim") : t("Kontrakt")]);
     }
     return M;
   };
@@ -64,6 +65,11 @@
 .kt-ck img,.kt-ck .pdf{width:110px;height:80px;object-fit:cover;border-radius:10px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:28px;cursor:pointer}
 .kt-ai{background:linear-gradient(120deg,#f5f3ff,#eef2ff);border:1px solid #c4b5fd;border-radius:12px;padding:8px 10px;margin-top:6px;font-size:13px}
 .kt-ai.warn{background:#fff7ed;border-color:#fdba74}
+.kt-dl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.kt-spark{display:flex;align-items:flex-end;gap:3px;height:90px;margin:10px 0 4px}.kt-spark i{flex:1;background:#86efac;border-radius:4px 4px 0 0;min-height:2px}.kt-spark i.on{background:#059669}
+.kt-letter{white-space:pre-wrap;background:#f8fafc;border:1px dashed #94a3b8;border-radius:14px;padding:14px;font:inherit;width:100%;min-height:180px}
+.kt-role{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600;margin:1px;background:#e0e7ff;color:#3730a3}
+.kt-role.buxgalter{background:#dcfce7;color:#166534}.kt-role.dekan{background:#fef9c3;color:#854d0e}
 @media(max-width:640px){.kt-ck{grid-template-columns:80px 1fr}.kt-ck img,.kt-ck .pdf{width:80px;height:64px}}
 @media(max-width:640px){.kt-hero .big{font-size:30px}.kt-tbl{font-size:13px}}`;
   const addCss = () => { if (!document.getElementById("kt-css")) { const s = document.createElement("style"); s.id = "kt-css"; s.textContent = CSS; document.head.appendChild(s); } };
@@ -75,6 +81,7 @@
   const REJA = () => ({ toliq: t("To‘liq (bir yo‘la)"), "2": t("Ikkiga bo‘lib"), "4": t("To‘rtga bo‘lib") });
   const kk = (l, v, d, cls) => `<div class="kt-k ${cls || ""}"><div class="l">${l}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}</div>`;
   const dlBlob = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+  const STIP = () => ({ oddiy: "Oddiy (bazaviy)", oshirilgan: "Oshirilgan", nomli: "Nomli / Prezident", ijtimoiy: "Ijtimoiy" });
   const daysTo = s => Math.round((new Date(s + "T00:00:00") - new Date(new Date().toDateString())) / 864e5);
 
   function penyaText(q) {
@@ -182,34 +189,49 @@
         <ul>${q.chegirmalar.map(x => `<li>${esc(t(x.nomi))}: <b>${x.foiz}%</b> ${t("chegirma")} (${dd(x.muddat)} ${t("gacha")})</li>`).join("")}<li>${t("To‘rtga bo‘lib to‘lashda chegirma yo‘q")}</li>
           ${(q.imtiyozlar || []).map(x => `<li>${esc(x.nomi)}: <b>${x.foiz ? x.foiz + "%" : som(x.summa)}</b></li>`).join("")}</ul>
         ${q.shartlar ? `<pre style="white-space:pre-wrap;font:inherit">${esc(q.shartlar)}</pre>` : ""}</div>
+      <div class="card"><h3>📑 ${t("Akt sverka (o‘zaro hisob-kitob dalolatnomasi)")}</h3><p class="kt-mini">${t("Barcha hisoblangan summalar, chegirmalar, to‘lovlar va qoldiq bitta hujjatda.")}</p>
+        <div class="kt-dl"><button class="btn ghost" data-akt="pdf">⇩ PDF</button><button class="btn ghost" data-akt="excel">⇩ Excel</button></div></div>
+      ${h.ortiqcha > 0 ? `<div class="card"><h3>↩ ${t("Ortiqcha to‘lov")}: ${som(h.ortiqcha)}</h3><p class="kt-mini">${t("Ortiqcha summa keyingi yilga o‘tkazilishi yoki qaytarilishi mumkin. Qaytarish so‘rovini yuboring – buxgalteriya siz bilan bog‘lanadi. Karta raqamingizni bu yerga yozmang.")}</p>
+        <div class="kt-form"><input type="number" id="kqs" value="${h.ortiqcha}" max="${h.ortiqcha}"><input id="kqi" placeholder="${t("Izoh (ixtiyoriy)")}"><button class="btn" id="kqb">${t("Qaytarishni so‘rash")}</button></div></div>` : ""}
       ${rekHtml(d.rekvizit)}
       <div class="row"><a class="btn ghost" href="#/murojaat">✉ ${t("Kontrakt bo‘yicha savol berish")}</a></div>`;
     bindChek(c); bindRek(c, d.rekvizit);
+    c.querySelectorAll("[data-akt]").forEach(b => b.onclick = async () => { try { dlBlob(await api("/api/kontrakt/me/akt?tur=" + b.dataset.akt), "akt_sverka." + (b.dataset.akt === "pdf" ? "pdf" : "xlsx")); } catch (e) { toast(e.message, "bad"); } });
+    const qb = c.querySelector("#kqb"); if (qb) qb.onclick = async () => { try { await api("/api/kontrakt/qaytarish", { method: "POST", body: { summa: +c.querySelector("#kqs").value, izoh: c.querySelector("#kqi").value } }); toast(t("So‘rov yuborildi"), "ok"); } catch (e) { toast(e.message, "bad"); } };
   }
 
   /* ------------------------------------------------------------ o‘qituvchi */
   async function teacher(c) {
     const g = await api("/api/kontrakt/guruhlarim");
-    c.innerHTML = `<div class="kt-hero staff"><h2>${t("Kontrakt")}</h2><div class="big">${g.reduce((a, x) => a + x.qarzdorlar, 0)} ${t("qarzdor")}</div>
-      <div class="sub">${t("Kurator sifatida guruhlaringizdagi qarzdorlar soni. Summalar faqat buxgalteriya va rahbariyatga ko‘rinadi.")}</div></div>
-      <div class="card"><table class="kt-tbl"><thead><tr><th>${t("Guruh")}</th><th class="n">${t("Kontrakt bo‘yicha talabalar")}</th><th class="n">${t("Qarzdorlar")}</th></tr></thead><tbody>
-      ${g.map(x => `<tr><td>${esc(x.guruh)}</td><td class="n">${x.talabalar}</td><td class="n">${x.qarzdorlar ? `<span class="kt-st qarzdor">${x.qarzdorlar}</span>` : "0"}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">${t("Guruh biriktirilmagan")}</td></tr>`}</tbody></table></div>`;
+    const n = g.reduce((a, x) => a + x.qarzdorlar, 0), sm = g.reduce((a, x) => a + x.summa, 0);
+    c.innerHTML = `<div class="kt-hero ${n ? "bad" : ""}"><h2>${t("Kurator: guruhlarim bo‘yicha kontrakt")}</h2><div class="big">${n} ${t("qarzdor")}</div>
+      <div class="sub">${t("Jami qarz (penya bilan)")}: <b>${som(sm)}</b> · ${t("Har dushanba ro‘yxat Telegram botga ham keladi.")}</div></div>
+      ${g.map(x => `<div class="card"><h3>👥 ${esc(x.guruh)} <span class="kt-mini">· ${x.talabalar} ${t("talaba")} · ${t("to‘langan")} ${Math.round(x.tolangan_foiz * 100)}%</span></h3>
+        ${x.rows.length ? `<div style="overflow:auto"><table class="kt-tbl"><thead><tr><th>${t("F.I.Sh.")}</th><th class="n">${t("To‘lanishi kerak")}</th><th class="n">${t("To‘langan")}</th><th class="n">${t("Muddati o‘tgan")}</th><th class="n">${t("Kun")}</th><th class="n">${t("Penya")}</th><th class="n">${t("Jami")}</th><th>${t("Keyingi muddat")}</th></tr></thead><tbody>
+        ${x.rows.map(r => `<tr><td>${esc(r.fio || "—")}<div class="kt-mini">${esc(r.shartnoma_no || "")} ${r.daraja ? "· " + esc(t(r.daraja)) : ""}</div></td><td class="n">${som(r.tolanishi_kerak)}</td><td class="n">${som(r.tolangan)}</td><td class="n">${som(r.muddati_otgan)}</td><td class="n">${r.kechikkan_kun}</td><td class="n">${som(r.penya_qoldiq)}</td><td class="n"><b>${som(r.jami)}</b></td><td>${dd(r.keyingi)}</td></tr>`).join("")}
+        <tr><td><b>${t("Jami")}</b></td><td colspan="5"></td><td class="n"><b>${som(x.summa)}</b></td><td></td></tr></tbody></table></div>` : `<p class="muted">✅ ${t("Bu guruhda qarzdor yo‘q")}</p>`}</div>`).join("") || `<div class="card"><p class="muted">${t("Guruh biriktirilmagan")}</p></div>`}`;
   }
 
   /* ------------------------------------------------------------ rahbariyat / buxgalteriya */
   let TAB = "umumiy", FIL = { q: "", holat: "", fakultet: "", kurs: "", yonalish: "", kafedra: "" }, QF = { daraja_: "", xavf_: "" }, CF = { holat: "yangi", kun: "" };
-  let BUX = false;
+  let BUX = false, ROL = {};
   const xv = v => `<span class="kt-x ${v >= 60 ? "h" : v >= 30 ? "m" : "l"}" title="${t("To‘lov xavfi (0–100)")}">${v}</span>`;
   const roNote = () => BUX ? "" : `<div class="kt-warn">👁 ${t("Siz faqat ko‘rasiz. Yuklash, tahrirlash va cheklarni tasdiqlash – buxgalteriya roli uchun.")}</div>`;
   async function staff(c) {
-    try { BUX = (await api("/api/kontrakt/rol")).buxgalter; } catch (e) { BUX = false; }
+    try { ROL = await api("/api/kontrakt/rol"); BUX = ROL.buxgalter; } catch (e) { BUX = false; ROL = {}; }
+    const dek = ROL.rol === "dekan";
     const tabs = [["umumiy", "📊 " + t("Umumiy holat")], ["qarzdorlar", "⚠ " + t("Qarzdorlar")], ["cheklar", "🧾 " + t("To‘lov cheklari")], ["talabalar", "👥 " + t("Talabalar")],
-      ["yuklash", "⇪ " + t("Buxgalteriya yuklashi")], ["sozlama", "⚙ " + t("Qoidalar va penya")], ["narx", "🏷 " + t("Narxlar")]];
-    c.innerHTML = `<div class="kt-tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${TAB === k ? "on" : ""}">${l}<span data-badge="${k}"></span></button>`).join("")}</div><div id="ktb"></div>`;
+      ["kassa", "💵 " + t("Kunlik kassa")], ["ortiqcha", "↩ " + t("Ortiqcha va qaytarish")], ["grant", "🎓 " + t("Grant va stipendiya")], ["haftalik", "📬 " + t("Haftalik hisobot")],
+      ...(BUX || ROL.rol === "registrator" ? [["xat", "✉ " + t("Guruhlarga xat")]] : []), ...(dek ? [] : [["jurnal", "📜 " + t("O‘zgarishlar jurnali")]]),
+      ["yuklash", "⇪ " + t("Buxgalteriya yuklashi")], ["sozlama", "⚙ " + t("Qoidalar va penya")], ["narx", "🏷 " + t("Narxlar")], ...(ROL.rol_boshqaruv ? [["rollar", "🔑 " + t("Rollar")]] : [])];
+    if (!tabs.some(x => x[0] === TAB)) TAB = "umumiy";
+    const head = ROL.rol_nomi || ST.me.role === "admin" ? `<div class="kt-mini" style="margin-bottom:8px">${ST.me.role === "admin" ? "🛡 " + t("Administrator: barcha to‘lov statistikasini ko‘rasiz va yuklab olasiz") : "🔑 " + esc(t(ROL.rol_nomi))}${ROL.fakultet ? " · " + esc(ROL.fakultet) : ""}</div>` : "";
+    c.innerHTML = `${head}<div class="kt-tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${TAB === k ? "on" : ""}">${l}<span data-badge="${k}"></span></button>`).join("")}</div><div id="ktb"></div>`;
     c.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; staff(c); });
     const box = c.querySelector("#ktb");
     box.innerHTML = `<p class="muted">${t("Yuklanmoqda…")}</p>`;
-    try { await ({ umumiy: overview, qarzdorlar: debtors, cheklar: checks, talabalar: list, yuklash: upload, sozlama: settings, narx: prices })[TAB](box, c); }
+    try { await ({ umumiy: overview, qarzdorlar: debtors, cheklar: checks, talabalar: list, yuklash: upload, sozlama: settings, narx: prices,
+      kassa: kassaTab, ortiqcha: overTab, grant: grantTab, haftalik: weekTab, xat: letterTab, jurnal: journalTab, rollar: rolesTab })[TAB](box, c); }
     catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   }
   const go = (c, tab, f) => { TAB = tab; if (f) Object.assign(tab === "qarzdorlar" ? QF : tab === "cheklar" ? CF : FIL, f); staff(c); };
@@ -229,6 +251,7 @@
       <div class="kt-hero staff"><h2>${t("Kontrakt to‘lovlari")} · ${esc(d.yil)}</h2><div class="big">${Math.round(j.yigish_foizi * 100)}% ${t("yig‘ildi")}</div>
         <div class="sub">${som(j.tolangan)} / ${som(j.tolanishi_kerak)} · ${t("Ma’lumot yangilangan")}: ${esc(fdate(d.yangilangan) || "—")}</div>
         <div class="kt-bar"><i style="width:${Math.round(j.yigish_foizi * 100)}%"></i></div></div>
+      <div class="kt-dl"><button class="btn ghost" id="kstat">⇩ ${t("To‘liq statistika (Excel)")}</button><button class="btn ghost" id="kall">⇩ ${t("Barcha talabalar (Excel)")}</button></div>
       ${att.length ? `<h3>⚡ ${t("Diqqat talab qiladi")}</h3><div class="kt-att">${att.join("")}</div>` : ""}
       <div class="kt-grid">${kk(t("Talabalar"), j.soni, t("{0} to‘liq to‘lagan", j.toladi))}${kk(t("Kontrakt summasi"), som(j.kontrakt))}${kk(t("Berilgan chegirmalar"), som(j.chegirma), "", "green")}
         ${kk(t("Jami to‘langan"), som(j.tolangan), "", "green")}${kk(t("Qoldiq"), som(j.qoldiq), "", "blue")}${kk(t("Muddati o‘tgan qarz"), som(j.muddati_otgan), t("{0} qarzdor", j.qarzdorlar), "red")}${kk(t("Penya"), som(j.penya), "", "red")}
@@ -236,6 +259,8 @@
       ${d.prognoz.length ? `<div class="card"><h3>📈 ${t("Kutilayotgan tushum (to‘lov grafigi bo‘yicha)")}</h3><p class="kt-mini">${t("Ko‘k – grafik bo‘yicha, quyuq – talabalar xavfini hisobga olgan ehtimoliy tushum")}</p>
         <div class="kt-hbar" style="margin-bottom:24px">${d.prognoz.map(p => `<div style="height:${Math.max(4, p.summa / mx * 100)}%${p.oy[0] === "m" ? ";background:#fda4af" : ""}"><i style="position:absolute;left:0;right:0;bottom:0;height:${Math.round(p.ehtimol / Math.max(1, p.summa) * 100)}%;background:rgba(30,64,175,.45);border-radius:8px 8px 0 0"></i><em>${(p.summa / 1e6).toFixed(1)}M</em><span>${esc(p.oy[0] === "m" ? t("Muddati o‘tgan") : p.oy)}</span></div>`).join("")}</div></div>` : ""}
       ${brk("daraja", t("Qarz darajasi"))}${brk("fakultet", t("Fakultet"))}${brk("kafedra", t("Kafedra"))}${brk("yonalish", t("Yo‘nalish"))}${brk("kurs", t("Kurs"))}${brk("shakl", t("Ta’lim shakli"))}`;
+    box.querySelector("#kstat").onclick = async () => { try { dlBlob(await api("/api/kontrakt/statistika"), "kontrakt_statistika.xlsx"); } catch (e) { toast(e.message, "bad"); } };
+    box.querySelector("#kall").onclick = async () => { try { dlBlob(await api("/api/kontrakt/eksport"), "kontrakt_holati.xlsx"); } catch (e) { toast(e.message, "bad"); } };
     box.querySelectorAll("[data-go]").forEach(a => a.onclick = () => a.dataset.go === "xavf" ? go(c, "qarzdorlar", { xavf_: "yuqori", daraja_: "" }) : go(c, "cheklar", { holat: "yangi" }));
   }
 
@@ -375,6 +400,9 @@ Universitet rekvizitlari: ${cn.rekvizit || "kiritilmagan"}.`;
     const W = d.buxgalter;
     modal(`<h3>${esc(tl.full_name || s.fio || "")} ${xv(d.xavf)}</h3><p class="kt-mini">${esc([tl.grp || s.guruh, s.kurs || tl.course ? (s.kurs || tl.course) + "-" + t("kurs") : "", s.yonalish || tl.direction, tl.faculty || s.fakultet, s.kafedra, s.shakl ? t(s.shakl) : "", s.shartnoma_no].filter(Boolean).join(" · "))}</p>
       <div class="kt-grid">${kk(t("To‘lanishi kerak"), som(h.tolanishi_kerak), h.chegirma_foiz ? `−${h.chegirma_foiz}%` : "")}${kk(t("Jami to‘langan"), som(h.tolangan), "", "green")}${kk(t("Muddati o‘tgan qarz"), som(h.muddati_otgan), d.daraja ? t(d.daraja) : "", "red")}${kk(t("Penya"), som(h.penya_qoldiq), "", "red")}${kk(t("Jami"), som(h.jami), "", "blue")}</div>
+      <div class="kt-dl"><span class="kt-mini">📑 ${t("Akt sverka")}:</span><button class="btn ghost small" data-akt="pdf">PDF</button><button class="btn ghost small" data-akt="excel">Excel</button>
+        ${s.toifa === "grant" ? `<span class="kt-role">🎓 ${t("Grant")}</span>` : ""}${s.stipendiya ? `<span class="kt-role">🏅 ${esc(s.stipendiya)}</span>` : ""}
+        ${h.ortiqcha > 0 ? `<span class="kt-st muddatida">↩ ${t("Ortiqcha")}: ${som(h.ortiqcha)}</span>${W ? `<button class="btn ghost small" id="kqadd">${t("Qaytarishga")}</button>` : ""}` : ""}</div>
       ${grafikTbl(h.grafik)}
       <h4>${t("To‘lovlar")}</h4><table class="kt-tbl"><tbody>${d.tolovlar.map(p => `<tr><td>${dd(p.sana)}</td><td class="n">${som(p.summa)}</td><td>${esc(p.hujjat || p.manba)}</td><td>${W ? `<button class="btn ghost small" data-del="${p.id}">✕</button>` : ""}</td></tr>`).join("") || `<tr><td class="muted">—</td></tr>`}</tbody></table>
       ${d.cheklar.length ? `<h4>${t("Cheklar")}</h4><table class="kt-tbl"><tbody>${d.cheklar.map(x => `<tr><td>${esc(fdate(x.created_at))}</td><td class="n">${x.summa ? som(x.summa) : "—"}</td><td>${chSt(x.holat)}</td><td><a class="btn ghost small" href="/api/kontrakt/chek/${x.id}/fayl" target="_blank" rel="noopener">${t("Ko‘rish")}</a></td></tr>`).join("")}</tbody></table>` : ""}
@@ -384,16 +412,21 @@ Universitet rekvizitlari: ${cn.rekvizit || "kiritilmagan"}.`;
         <label>${t("To‘lov turi")}<select id="ker"><option value="">${t("avtomatik")}</option>${Object.entries(REJA()).map(([k, v]) => `<option value="${k}" ${s.reja === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
         <label>${t("Chegirma %")} <span class="kt-mini">(${t("bo‘sh = avtomatik")})</span><input type="number" id="kec" value="${s.chegirma_foiz ?? ""}"></label>
         <label>${t("Imtiyoz turi")}<select id="ket"><option value="">—</option>${(d.qoidalar.imtiyozlar || []).map(x => `<option ${s.imtiyoz_turi === x.nomi ? "selected" : ""}>${esc(x.nomi)}</option>`).join("")}</select></label>
-        <label>${t("Imtiyoz summa")}<input type="number" id="kei" value="${s.imtiyoz || 0}"></label></div>` : ""}
+        <label>${t("Imtiyoz summa")}<input type="number" id="kei" value="${s.imtiyoz || 0}"></label>
+        <label>${t("To‘lov asosi")}<select id="kett"><option value="kontrakt">${t("Kontrakt")}</option><option value="grant" ${s.toifa === "grant" ? "selected" : ""}>${t("Davlat granti")}</option></select></label>
+        <label>${t("Stipendiya")}<select id="kest"><option value="">—</option>${["oddiy", "oshirilgan", "nomli", "ijtimoiy"].map(k => `<option value="${k}" ${s.stipendiya === k ? "selected" : ""}>${esc(t(STIP()[k]))}</option>`).join("")}${s.stipendiya && !STIP()[s.stipendiya] ? `<option selected>${esc(s.stipendiya)}</option>` : ""}</select></label></div>` : ""}
       <div class="err" id="kerr"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Yopish")}</button>${W ? `<button class="btn" id="kesave">${t("Saqlash")}</button>` : ""}</div>`, bg => {
+      bg.querySelectorAll("[data-akt]").forEach(b => b.onclick = async () => { try { dlBlob(await api(`/api/kontrakt/akt/${sid}?tur=${b.dataset.akt}`), `akt_sverka_${sid}.${b.dataset.akt === "pdf" ? "pdf" : "xlsx"}`); } catch (e) { toast(e.message, "bad"); } });
       if (!W) return;
+      const qa = bg.querySelector("#kqadd"); if (qa) qa.onclick = async () => { const v = window.prompt(t("Qaytariladigan summa"), h.ortiqcha); if (!v) return; try { await api(`/api/kontrakt/talaba/${sid}/qaytarish`, { method: "POST", body: { summa: +v, izoh: t("Buxgalteriya yaratdi") } }); toast(t("Saqlandi"), "ok"); } catch (e) { err(e.message); } };
       const err = m => bg.querySelector("#kerr").textContent = m;
       const reload = () => { bg.remove(); after && after(); detail(sid, after); };
       bg.querySelector("#kpadd").onclick = async () => { try { await api(`/api/kontrakt/talaba/${sid}/tolov`, { method: "POST", body: { sana: bg.querySelector("#kps").value, summa: +bg.querySelector("#kpa").value, hujjat: bg.querySelector("#kph").value } }); toast(t("Saqlandi"), "ok"); reload(); } catch (e) { err(e.message); } };
       bg.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!window.confirm(t("To‘lov o‘chirilsinmi?"))) return; try { await api("/api/kontrakt/tolov/" + b.dataset.del, { method: "DELETE" }); reload(); } catch (e) { err(e.message); } });
       bg.querySelector("#kesave").onclick = async () => {
         const cv = bg.querySelector("#kec").value;
-        const body = { summa: +bg.querySelector("#kes").value || null, reja: bg.querySelector("#ker").value || null, imtiyoz: +bg.querySelector("#kei").value || 0, imtiyoz_turi: bg.querySelector("#ket").value || null };
+        const body = { summa: +bg.querySelector("#kes").value || null, reja: bg.querySelector("#ker").value || null, imtiyoz: +bg.querySelector("#kei").value || 0, imtiyoz_turi: bg.querySelector("#ket").value || null,
+          toifa: bg.querySelector("#kett").value, stipendiya: bg.querySelector("#kest").value || null };
         if (cv === "") body.chegirma_auto = true; else body.chegirma_foiz = +cv;
         try { await api("/api/kontrakt/talaba/" + sid, { method: "PATCH", body }); toast(t("Saqlandi"), "ok"); reload(); } catch (e) { err(e.message); }
       };
@@ -427,16 +460,137 @@ Universitet rekvizitlari: ${cn.rekvizit || "kiritilmagan"}.`;
     };
   }
 
-  async function buxCard(box) {
-    const el = box.querySelector("#kbux"); if (!el) return;
-    const us = await api("/api/kontrakt/buxgalterlar");
-    el.innerHTML = `<h3>🧮 ${t("Buxgalteriya xodimlari")}</h3><p class="kt-mini">${t("Buxgalterlar kontrakt fayllarini yuklaydi, cheklarni tasdiqlaydi va qoidalarni o‘zgartiradi. Rahbariyat faqat ko‘radi. Buxgalter belgilanmaguncha barcha rahbariyat yoza oladi.")}</p>
-      <table class="kt-tbl"><tbody>${us.map(x => `<tr><td>${esc(x.full_name || "")}</td><td class="kt-mini">${esc(x.login)}</td><td>${x.bux ? `<span class="kt-st tolandi">${t("Buxgalter")}</span>` : ""}</td>
-        <td>${x.bux ? `<button class="btn ghost small" data-bdel="${x.id}">${t("Olib tashlash")}</button>` : `<button class="btn ghost small" data-badd="${x.id}">${t("Buxgalter qilish")}</button>`}</td></tr>`).join("")}</tbody></table>
-      <h4>${t("Yangi buxgalter hisobi")}</h4><div class="kt-form"><input id="kbn" placeholder="${t("F.I.Sh.")}"><input id="kbl" placeholder="${t("Login")}"><input id="kbp" type="password" placeholder="${t("Parol")}"><button class="btn" id="kbadd">${t("Yaratish")}</button></div><div class="err" id="kbe"></div>`;
-    el.querySelectorAll("[data-badd]").forEach(b => b.onclick = async () => { try { await api("/api/kontrakt/buxgalterlar", { method: "POST", body: { user_id: +b.dataset.badd } }); buxCard(box); } catch (e) { toast(e.message, "bad"); } });
-    el.querySelectorAll("[data-bdel]").forEach(b => b.onclick = async () => { try { await api("/api/kontrakt/buxgalterlar/" + b.dataset.bdel, { method: "DELETE" }); buxCard(box); } catch (e) { toast(e.message, "bad"); } });
-    el.querySelector("#kbadd").onclick = async () => { try { await api("/api/kontrakt/buxgalterlar", { method: "POST", body: { full_name: el.querySelector("#kbn").value, login: el.querySelector("#kbl").value.trim(), password: el.querySelector("#kbp").value } }); toast(t("Saqlandi"), "ok"); buxCard(box); } catch (e) { el.querySelector("#kbe").textContent = e.message; } };
+  /* ---------- kunlik kassa */
+  let KUN = "";
+  async function kassaTab(box) {
+    const k = await api("/api/kontrakt/kassa" + (KUN ? "?kun=" + KUN : ""));
+    KUN = k.kun;
+    const mx = Math.max(1, ...k.qator.map(x => x.summa));
+    const diff = k.oldingi_kun ? Math.round((k.kirim - k.oldingi_kun) / k.oldingi_kun * 100) : null;
+    box.innerHTML = `<div class="kt-hero"><h2>💵 ${t("Kunlik kassa hisoboti")} · ${dd(k.kun)}</h2><div class="big">${som(k.kirim)}</div>
+        <div class="sub">${k.soni} ${t("ta to‘lov")}${diff != null ? ` · ${t("oldingi kunga nisbatan")} ${diff >= 0 ? "+" : ""}${diff}%` : ""}${k.qaytarildi ? ` · ${t("qaytarildi")}: ${som(k.qaytarildi)}` : ""}</div></div>
+      <div class="card"><div class="kt-dl"><input type="date" id="kkun" value="${k.kun}"><button class="btn ghost" data-kd="pdf">⇩ PDF</button><button class="btn ghost" data-kd="excel">⇩ Excel</button></div>
+        <div class="kt-grid">${kk(t("Bugungi kirim"), som(k.kirim), k.soni + " " + t("ta to‘lov"), "green")}${kk(t("Oldingi kun"), som(k.oldingi_kun))}${kk(t("Oy boshidan"), som(k.oy_jami), "", "blue")}${kk(t("O‘quv yili boshidan"), som(k.yil_jami), "", "blue")}</div>
+        <h4>${t("So‘nggi 30 kun")}</h4><div class="kt-spark">${k.qator.map(x => `<i class="${x.kun === k.kun ? "on" : ""}" style="height:${Math.max(2, x.summa / mx * 100)}%" title="${dd(x.kun)}: ${som(x.summa)}"></i>`).join("")}</div>
+        ${k.manbalar.length ? `<h4>${t("Manbalar")}</h4><div class="kt-grid">${k.manbalar.map(m => kk(esc(t(m.nomi)), som(m.summa), m.soni + " " + t("ta"))).join("")}</div>` : ""}</div>
+      <div class="card"><h3>${t("To‘lovlar ro‘yxati")}</h3><div style="overflow:auto"><table class="kt-tbl"><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Guruh")}</th><th>${t("Fakultet")}</th><th class="n">${t("Summa")}</th><th>${t("Manba")}</th><th>${t("Hujjat")}</th></tr></thead><tbody>
+        ${k.tolovlar.map(p => `<tr class="click" data-sid="${p.sid}"><td>${esc(p.fio || "—")}</td><td>${esc(p.guruh || "—")}</td><td>${esc(p.fakultet || "—")}</td><td class="n" style="${p.summa < 0 ? "color:#e11d48" : ""}">${som(p.summa)}</td><td>${esc(t(({ qolda: "Buxgalteriya kiritdi", fayl: "Bank ko‘chirmasi", chek: "Talaba cheki", qaytarish: "Qaytarildi" })[p.manba] || p.manba))}</td><td>${esc(p.hujjat || "")}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">${t("Bu kunda to‘lov yo‘q")}</td></tr>`}</tbody></table></div></div>`;
+    box.querySelector("#kkun").onchange = e => { KUN = e.target.value; kassaTab(box); };
+    box.querySelectorAll("[data-kd]").forEach(b => b.onclick = async () => { try { dlBlob(await api(`/api/kontrakt/kassa?kun=${k.kun}&tur=${b.dataset.kd}`), `kassa_${k.kun}.${b.dataset.kd === "pdf" ? "pdf" : "xlsx"}`); } catch (e) { toast(e.message, "bad"); } });
+    bindRows(box, () => kassaTab(box));
+  }
+
+  /* ---------- ortiqcha to‘lov va qaytarish */
+  const Q_ST = () => ({ yangi: t("Yangi so‘rov"), qaytarildi: t("Qaytarildi"), rad: t("Rad etildi") });
+  async function overTab(box) {
+    const d = await api("/api/kontrakt/ortiqcha");
+    const yangi = d.sorovlar.filter(x => x.holat === "yangi");
+    box.innerHTML = `${roNote()}<div class="kt-hero staff"><h2>↩ ${t("Ortiqcha to‘lovlar")}</h2><div class="big">${som(d.jami)}</div><div class="sub">${d.soni} ${t("talaba")} · ${t("qaytarilgan")}: ${som(d.qaytarilgan)} · ${t("yangi so‘rovlar")}: ${yangi.length}</div></div>
+      <div class="card"><h3>📨 ${t("Qaytarish so‘rovlari")}</h3><div style="overflow:auto"><table class="kt-tbl"><thead><tr><th>${t("Sana")}</th><th>${t("F.I.Sh.")}</th><th>${t("Guruh")}</th><th class="n">${t("Summa")}</th><th>${t("Izoh")}</th><th>${t("Holat")}</th><th></th></tr></thead><tbody>
+        ${d.sorovlar.map(x => `<tr><td>${esc(fdate(x.created_at))}</td><td>${esc(x.fio || "—")}</td><td>${esc(x.guruh || "—")}</td><td class="n">${som(x.summa)}</td><td>${esc(x.izoh || "")}${x.javob ? `<div class="kt-mini">${esc(x.javob)}</div>` : ""}</td>
+          <td><span class="kt-st ${x.holat === "qaytarildi" ? "tolandi" : x.holat === "rad" ? "kechikdi" : "kutilmoqda"}">${esc(Q_ST()[x.holat] || x.holat)}</span></td>
+          <td>${d.buxgalter && x.holat === "yangi" ? `<button class="btn small" data-qok="${x.id}">✓ ${t("Qaytarildi")}</button> <button class="btn ghost small" data-qno="${x.id}">✕</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">${t("So‘rovlar yo‘q")}</td></tr>`}</tbody></table></div></div>
+      <div class="card"><h3>💰 ${t("Ortiqcha to‘lagan talabalar")}</h3><div style="overflow:auto"><table class="kt-tbl"><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Guruh")}</th><th>${t("Fakultet")}</th><th class="n">${t("To‘lanishi kerak")}</th><th class="n">${t("To‘langan")}</th><th class="n">${t("Ortiqcha")}</th></tr></thead><tbody>
+        ${d.rows.map(r => `<tr class="click" data-sid="${r.sid}"><td>${esc(r.fio || "—")}</td><td>${esc(r.guruh || "—")}</td><td>${esc(r.fakultet || "—")}</td><td class="n">${som(r.tolanishi_kerak)}</td><td class="n">${som(r.tolangan)}</td><td class="n"><b>${som(r.ortiqcha)}</b></td></tr>`).join("") || `<tr><td colspan="6" class="muted">${t("Ortiqcha to‘lov yo‘q")}</td></tr>`}</tbody></table></div></div>`;
+    box.querySelectorAll("[data-qok]").forEach(b => b.onclick = () => modal(`<h3>✓ ${t("Pul qaytarildi")}</h3><div class="kt-form"><label>${t("Sana")}<input type="date" id="qs" value="${new Date().toISOString().slice(0, 10)}"></label><label>${t("Hujjat raqami")}<input id="qh"></label></div>
+        <div class="err" id="qe"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="qgo">${t("Tasdiqlash")}</button></div>`, bg => {
+      bg.querySelector("#qgo").onclick = async () => { try { await api(`/api/kontrakt/qaytarish/${b.dataset.qok}/qaror`, { method: "POST", body: { holat: "qaytarildi", sana: bg.querySelector("#qs").value, hujjat: bg.querySelector("#qh").value } }); bg.remove(); toast(t("Saqlandi"), "ok"); overTab(box); } catch (e) { bg.querySelector("#qe").textContent = e.message; } };
+    }));
+    box.querySelectorAll("[data-qno]").forEach(b => b.onclick = async () => { const j = window.prompt(t("Rad etish sababi")); if (!j) return; try { await api(`/api/kontrakt/qaytarish/${b.dataset.qno}/qaror`, { method: "POST", body: { holat: "rad", javob: j } }); overTab(box); } catch (e) { toast(e.message, "bad"); } });
+    bindRows(box, () => overTab(box));
+  }
+
+  /* ---------- grant va stipendiya */
+  let GT = "grant";
+  async function grantTab(box) {
+    const d = await api("/api/kontrakt/grantlar");
+    const rows = GT === "grant" ? d.grant : d.stipendiya;
+    const chips = xs => xs.map(x => `<span class="kt-role">${esc(t(d.stip_nomlari[x.nomi] || x.nomi))}: ${x.soni}</span>`).join(" ");
+    box.innerHTML = `<div class="kt-grid">${kk("🎓 " + t("Davlat granti"), d.grant_soni, t("talaba"), "green")}${kk("💳 " + t("Kontrakt"), d.kontrakt_soni, t("talaba"), "blue")}${kk("🏅 " + t("Stipendiyatlar"), d.stip_soni, d.stip_qarzdor ? t("{0} tasi kontrakt bo‘yicha qarzdor", d.stip_qarzdor) : "", "green")}</div>
+      <div class="card"><div class="kt-tabs"><button data-gt="grant" class="${GT === "grant" ? "on" : ""}">🎓 ${t("Grant hisoboti")}</button><button data-gt="stip" class="${GT === "stip" ? "on" : ""}">🏅 ${t("Stipendiyatlar ro‘yxati")}</button>
+        <button class="btn ghost" id="kgx">⇩ Excel</button></div>
+        <p class="kt-mini">${GT === "grant" ? t("Fakultetlar") + ": " + chips(d.grant_fakultet) : t("Stipendiya turlari") + ": " + chips(d.stip_turi)}</p>
+        <p class="kt-mini">${t("Grant va stipendiya buxgalteriya faylidagi «To‘lov asosi» va «Stipendiya» ustunlaridan yoki talaba kartasidan olinadi.")}</p>
+        <div style="overflow:auto"><table class="kt-tbl"><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Guruh")}</th><th>${t("Kurs")}</th><th>${t("Yo‘nalish")}</th><th>${t("Fakultet")}</th><th>${t("Stipendiya")}</th>${GT === "stip" ? `<th>${t("Toifa")}</th><th class="n">${t("Kontrakt qarzi")}</th>` : ""}</tr></thead><tbody>
+        ${rows.map(r => `<tr class="click" data-sid="${r.sid}"><td>${esc(r.fio || "—")}</td><td>${esc(r.guruh || "—")}</td><td>${r.kurs || "—"}</td><td>${esc(r.yonalish || "—")}</td><td>${esc(r.fakultet || "—")}</td><td>${esc(t(d.stip_nomlari[r.stipendiya] || r.stipendiya || "—"))}</td>
+          ${GT === "stip" ? `<td>${r.toifa === "grant" ? t("Grant") : t("Kontrakt")}</td><td class="n">${r.jami ? som(r.jami) : "—"}</td>` : ""}</tr>`).join("") || `<tr><td colspan="8" class="muted">${t("Ma’lumot yo‘q")}</td></tr>`}</tbody></table></div></div>`;
+    box.querySelectorAll("[data-gt]").forEach(b => b.onclick = () => { GT = b.dataset.gt; grantTab(box); });
+    box.querySelector("#kgx").onclick = async () => { try { dlBlob(await api("/api/kontrakt/grantlar?tur=excel"), "grant_stipendiya.xlsx"); } catch (e) { toast(e.message, "bad"); } };
+    bindRows(box, () => grantTab(box));
+  }
+
+  /* ---------- haftalik hisobot (dekan, registrator, rahbariyat) */
+  async function weekTab(box) {
+    const d = await api("/api/kontrakt/haftalik");
+    box.innerHTML = `<div class="kt-hero bad"><h2>📬 ${t("Haftalik qarzdorlar hisoboti")}${ROL.fakultet ? " · " + esc(ROL.fakultet) : ""}</h2><div class="big">${d.soni} ${t("qarzdor")}</div><div class="sub">${t("Jami qarz (penya bilan)")}: <b>${som(d.summa)}</b></div></div>
+      <div class="card"><p class="kt-mini">${t("Har dushanba 09:00 dan keyin kuratorlarga – o‘z guruhlari, dekanlarga – o‘z fakulteti bo‘yicha qarzdorlar ro‘yxati va summalari yuboriladi (platformada shu yerda, Telegram botga ulangan bo‘lsa – botga ham).")}</p>
+        ${(BUX || ROL.rol === "registrator") ? `<button class="btn ghost" id="kwsend">✈ ${t("Hozir yuborish")}</button>` : ""}
+        ${d.oldingi.length ? `<h4>${t("Oldingi haftalar")}</h4><div class="kt-grid">${d.oldingi.map(x => kk(esc(x.hafta), x.soni + " " + t("qarzdor"), som(x.summa))).join("")}</div>` : ""}</div>
+      <div class="card">${rowTbl(d.rows, true)}</div>`;
+    const b = box.querySelector("#kwsend"); if (b) b.onclick = async () => { try { const r = await api("/api/kontrakt/haftalik/yubor", { method: "POST" }); toast(t("Yuborildi: {0}", r.sent), "ok"); } catch (e) { toast(e.message, "bad"); } };
+    bindRows(box, () => weekTab(box));
+  }
+
+  /* ---------- guruh chatlariga AI yozgan xushmuomala xat */
+  async function letterTab(box) {
+    const d = await api("/api/kontrakt/ogohlantirish");
+    const gs = d.guruhlar.filter(g => g.qarzdorlar);
+    box.innerHTML = `<div class="kt-hero staff"><h2>✉ ${t("Guruhlarga rasmiy, xushmuomala xat")}</h2><div class="big">${gs.length} ${t("guruh")}</div><div class="sub">${t("Bot har bir guruh chatiga alohida xat yuboradi: ismlar yozilmaydi, faqat qarzdorlar soni va buxgalteriyaga taklif.")}</div></div>
+      <div class="card"><h3>${t("Telegram chatiga ulangan guruhlar")}</h3>${d.guruhlar.length ? `<table class="kt-tbl"><thead><tr><th></th><th>${t("Guruh")}</th><th class="n">${t("Qarzdorlar")}</th><th class="n">${t("Summa")}</th></tr></thead><tbody>
+        ${d.guruhlar.map(g => `<tr><td><input type="checkbox" data-g="${g.group_id}" ${g.qarzdorlar ? "checked" : "disabled"}></td><td>${esc(g.guruh)}</td><td class="n">${g.qarzdorlar}</td><td class="n">${som(g.summa)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">${t("Hali birorta guruh chati botga ulanmagan. Kurator guruhni «Telegram bot» sahifasidan ulaydi.")}</p>`}</div>
+      <div class="card"><h3>🤖 ${t("Xat matni")}</h3><div class="kt-dl"><button class="btn ghost" id="kxai">🤖 ${t("AI bilan yozdirish")}</button><span class="kt-mini">${t("{guruh} va {soni} o‘rniga har bir guruh nomi va soni qo‘yiladi. Matn bo‘sh bo‘lsa – har bir guruhga AI alohida yozadi.")}</span></div>
+        <textarea class="kt-letter" id="kxm" placeholder="${t("Bo‘sh qoldirsangiz, AI har bir guruh uchun alohida yozadi")}"></textarea>
+        <p class="kt-mini">✔ ${t("Ranjituvchi so‘zlar (jazo, chetlatish, ism-familiya va h.k.) avtomatik tekshiriladi.")}</p>
+        <div class="err" id="kxe"></div><div class="row"><span class="spacer"></span><button class="btn" id="kxsend" ${gs.length ? "" : "disabled"}>✈ ${t("Guruhlarga yuborish")}</button></div></div>`;
+    const sel = () => [...box.querySelectorAll("[data-g]:checked")].map(x => +x.dataset.g);
+    box.querySelector("#kxai").onclick = async () => { const b = box.querySelector("#kxai"); b.disabled = true; try { const r = await api("/api/kontrakt/ogohlantirish/korish", { method: "POST", body: { group_ids: sel(), ai: true } }); box.querySelector("#kxm").value = r.matn.split(r.guruh).join("{guruh}"); toast(r.ai ? t("AI xat tayyorladi") : t("AI javob bermadi – tayyor shablon qo‘yildi"), "ok"); } catch (e) { box.querySelector("#kxe").textContent = e.message; } b.disabled = false; };
+    box.querySelector("#kxsend").onclick = async () => {
+      if (!window.confirm(t("Xat {0} ta guruh chatiga yuborilsinmi?", sel().length))) return;
+      try { const r = await api("/api/kontrakt/ogohlantirish", { method: "POST", body: { group_ids: sel(), matn: box.querySelector("#kxm").value.trim() || null, ai: true } }); toast(t("Yuborildi: {0}", r.yuborildi), "ok"); } catch (e) { box.querySelector("#kxe").textContent = e.message; }
+    };
+  }
+
+  /* ---------- o‘zgarishlar jurnali */
+  let JF = { q: "", amal: "" };
+  async function journalTab(box) {
+    const d = await api("/api/kontrakt/jurnal?" + new URLSearchParams(JF));
+    const det = r => { const x = r.details || {}; if (x.oldin && x.keyin) return Object.keys(x.keyin).map(k => `${esc(k)}: ${esc(String(x.oldin[k] ?? "—"))} → <b>${esc(String(x.keyin[k] ?? "—"))}</b>`).join("<br>");
+      return Object.entries(x).filter(([k]) => k !== "sid").map(([k, v]) => `${esc(k)}: ${esc(typeof v === "object" ? JSON.stringify(v) : String(v))}`).join(" · "); };
+    box.innerHTML = `<div class="card"><h3>📜 ${t("O‘zgarishlar jurnali")}</h3><p class="kt-mini">${t("To‘lovlar, shartnomalar, qoidalar va rollar bo‘yicha har bir o‘zgarish: kim, qachon, nima edi va nima bo‘ldi. Rahbariyat, buxgalteriya, registrator ofisi va administratorga ko‘rinadi.")}</p>
+      <div class="kt-form"><input id="kjq" placeholder="${t("Qidirish (login, talaba…)")}" value="${esc(JF.q)}"><select id="kja"><option value="">${t("Barcha amallar")}</option>${Object.entries(d.amallar).map(([k, v]) => `<option value="${k}" ${JF.amal === k ? "selected" : ""}>${esc(t(v))}</option>`).join("")}</select></div></div>
+      <div class="card"><div style="overflow:auto"><table class="kt-tbl"><thead><tr><th>${t("Vaqt")}</th><th>${t("Kim")}</th><th>${t("Amal")}</th><th>${t("Talaba")}</th><th>${t("Tafsilot")}</th></tr></thead><tbody>
+      ${d.rows.map(r => `<tr><td style="white-space:nowrap">${esc(fdate(r.ts))}</td><td>${esc(r.login || "—")}<div class="kt-mini">${esc(r.role || "")}</div></td><td>${esc(t(r.amal_nomi))}</td><td>${r.details && r.details.sid ? `<a href="javascript:void 0" data-sid="${r.details.sid}">${esc(r.talaba || "#" + r.details.sid)}</a>` : "—"}</td><td class="kt-mini">${det(r)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">${t("Yozuvlar yo‘q")}</td></tr>`}</tbody></table></div></div>`;
+    box.querySelector("#kjq").onchange = e => { JF.q = e.target.value; journalTab(box); };
+    box.querySelector("#kja").onchange = e => { JF.amal = e.target.value; journalTab(box); };
+    bindRows(box, () => journalTab(box));
+  }
+
+  /* ---------- rollar: buxgalteriya, registrator ofisi, dekan */
+  const ROLN = () => ({ buxgalter: t("Buxgalteriya"), registrator: t("Registrator ofisi"), dekan: t("Dekan") });
+  async function rolesTab(box) {
+    const d = await api("/api/kontrakt/rollar");
+    const adm = ST.me.role === "admin";
+    const can = r => adm || (r === "dekan" && ROL.rol === "registrator") || (r === "buxgalter" && BUX);
+    const opts = Object.entries(ROLN()).filter(([k]) => can(k));
+    box.innerHTML = `<div class="card"><h3>🔑 ${t("Kontrakt rollari")}</h3>
+      <ul class="kt-mini"><li><b>${t("Buxgalteriya")}</b> – ${t("fayl yuklaydi, to‘lov va cheklarni tasdiqlaydi, qaytarishni rasmiylashtiradi, qoidalarni o‘zgartiradi.")}</li>
+        <li><b>${t("Registrator ofisi")}</b> – ${t("rahbariyatdagi hamma narsa + to‘liq kontrakt paneli; dekanlarni qo‘shadi; guruhlarga xat yuboradi.")}</li>
+        <li><b>${t("Dekan")}</b> – ${t("rahbariyat imkoniyatlari + faqat o‘z fakulteti bo‘yicha kontrakt paneli va har haftalik qarzdorlar ro‘yxati.")}</li>
+        <li>${t("Administrator va rahbariyat barcha statistikani ko‘radi, o‘zgartirmaydi.")}</li></ul>
+      <div style="overflow:auto"><table class="kt-tbl"><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Login")}</th><th>${t("Rollar")}</th><th></th></tr></thead><tbody>
+      ${d.users.map(u => `<tr><td>${esc(u.full_name || "")}</td><td class="kt-mini">${esc(u.login)}</td><td>${u.rollar.map(r => `<span class="kt-role ${r}">${esc(ROLN()[r] || r)}${r === "dekan" && u.fakultet ? " · " + esc(u.fakultet) : ""}${can(r) ? ` <a href="javascript:void 0" data-rdel="${u.id}/${r}" title="${t("Olib tashlash")}">✕</a>` : ""}</span>`).join("") || `<span class="kt-mini">${t("rahbariyat")}</span>`}</td>
+        <td>${opts.length ? `<button class="btn ghost small" data-radd="${u.id}">+ ${t("Rol")}</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>
+      ${opts.length ? `<div class="card"><h3>➕ ${t("Yangi hisob va rol")}</h3><div class="kt-form"><select id="krr">${opts.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
+        <select id="krf"><option value="">${t("Fakultet (dekan uchun)")}</option>${d.fakultetlar.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select>
+        <input id="krn" placeholder="${t("F.I.Sh.")}"><input id="krl" placeholder="${t("Login")}"><input id="krp" type="password" placeholder="${t("Parol")}"><button class="btn" id="kradd">${t("Yaratish")}</button></div><div class="err" id="kre"></div></div>` : ""}`;
+    const err = m => { const e = box.querySelector("#kre"); if (e) e.textContent = m; else toast(m, "bad"); };
+    box.querySelectorAll("[data-rdel]").forEach(a => a.onclick = async () => { const [id, r] = a.dataset.rdel.split("/"); try { await api(`/api/kontrakt/rollar/${id}/${r}`, { method: "DELETE" }); rolesTab(box); } catch (e) { err(e.message); } });
+    box.querySelectorAll("[data-radd]").forEach(b => b.onclick = () => modal(`<h3>+ ${t("Rol berish")}</h3><div class="kt-form"><select id="mr">${opts.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
+        <select id="mf"><option value="">${t("Fakultet (dekan uchun)")}</option>${d.fakultetlar.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select></div>
+        <div class="err" id="me"></div><div class="row"><span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="mgo">${t("Saqlash")}</button></div>`, bg => {
+      bg.querySelector("#mgo").onclick = async () => { try { await api("/api/kontrakt/rollar", { method: "POST", body: { user_id: +b.dataset.radd, rol: bg.querySelector("#mr").value, faculty_id: +bg.querySelector("#mf").value || null } }); bg.remove(); rolesTab(box); } catch (e) { bg.querySelector("#me").textContent = e.message; } };
+    }));
+    const ad = box.querySelector("#kradd"); if (ad) ad.onclick = async () => { try { await api("/api/kontrakt/rollar", { method: "POST", body: { rol: box.querySelector("#krr").value, faculty_id: +box.querySelector("#krf").value || null, full_name: box.querySelector("#krn").value, login: box.querySelector("#krl").value.trim(), password: box.querySelector("#krp").value } }); toast(t("Saqlandi"), "ok"); rolesTab(box); } catch (e) { err(e.message); } };
   }
 
   async function settings(box) {
@@ -461,9 +615,7 @@ Universitet rekvizitlari: ${cn.rekvizit || "kiritilmagan"}.`;
       <div class="card"><h3>✈ ${t("Eslatmalar")}</h3><label><input type="checkbox" id="kteg" ${q.tg_eslatma ? "checked" : ""}> ${t("Telegram botga ulangan talabalarga muddatdan 7, 3, 1 kun oldin va kechikkanda eslatma yuborilsin (har kuni 09:00 dan keyin)")}</label></div>
       <div class="card"><h3>📜 ${t("Shartnoma shartlari (talabaga ko‘rinadi)")}</h3><textarea id="ksh" rows="6" style="width:100%">${esc(q.shartlar || "")}</textarea>
         <h3>🏦 ${t("To‘lov rekvizitlari")}</h3><textarea id="krk" rows="4" style="width:100%">${esc(d.rekvizit || "")}</textarea></div>
-      <div class="card" id="kbux"></div>
       <div class="err" id="kse"></div>${BUX ? `<div class="row"><button class="btn" id="ksave">${t("Saqlash")}</button></div>` : ""}`;
-    buxCard(box);
     const sv = box.querySelector("#ksave"); if (!sv) return;
     sv.onclick = async () => {
       const $$ = s => box.querySelectorAll(s);
@@ -496,22 +648,17 @@ Universitet rekvizitlari: ${cn.rekvizit || "kiritilmagan"}.`;
     };
   }
 
-  /* administrator: faqat buxgalterlarni belgilaydi (to‘lov ma’lumotlarini ko‘rmaydi) */
-  async function admin(c) {
-    c.innerHTML = `<div class="kt-hero staff"><h2>${t("Kontrakt")}</h2><div class="big">${t("Buxgalteriya roli")}</div><div class="sub">${t("To‘lov ma’lumotlari administratorga ko‘rinmaydi. Bu yerda faqat buxgalter hisoblarini belgilaysiz.")}</div></div><div class="card" id="kbux"></div>`;
-    await buxCard(c);
-  }
-
-  /* buxgalter: rol yorlig‘i va menyu nomi */
+  /* buxgalteriya / registrator ofisi / dekan: rol yorlig‘i va menyu nomi */
   const prevShell = window.shell;
   if (typeof prevShell === "function") {
     window.shell = function () {
       const r = prevShell.apply(this, arguments);
       try {
         if (ST.me && ST.me.role === "rahbariyat") {
-          const k = "kt_bux_" + ST.me.id; const set = v => { if (v === "1") { const tg = document.querySelector(".role-tag"); if (tg) tg.textContent = t("Buxgalteriya"); const a = document.querySelector('a[data-k="kontrakt"]'); if (a && a.lastChild) a.lastChild.textContent = t("Buxgalteriya (kontrakt)"); } };
+          const k = "kt_rol_" + ST.me.id;
+          const set = v => { if (!v) return; const tg = document.querySelector(".role-tag"); if (tg) tg.textContent = t(v); const a = document.querySelector('a[data-k="kontrakt"]'); if (a && a.lastChild) a.lastChild.textContent = v === "Buxgalteriya" ? t("Buxgalteriya (kontrakt)") : t("Kontrakt paneli"); };
           const v = sessionStorage.getItem(k); if (v != null) set(v);
-          else api("/api/kontrakt/rol").then(x => { const s = x.buxgalter && x.belgilangan ? "1" : "0"; sessionStorage.setItem(k, s); set(s); }).catch(() => { });
+          else api("/api/kontrakt/rol").then(x => { const s = x.rol === "buxgalter" ? "Buxgalteriya" : x.rol_nomi || ""; sessionStorage.setItem(k, s); set(s); }).catch(() => { });
         }
       } catch (e) { }
       return r;
@@ -537,8 +684,7 @@ Universitet rekvizitlari: ${cn.rekvizit || "kiritilmagan"}.`;
     const r = ST.me.role;
     if (r === "talaba") return student(c);
     if (r === "oqituvchi") return teacher(c);
-    if (r === "rahbariyat") return staff(c);
-    if (r === "admin") return admin(c);
+    if (r === "rahbariyat" || r === "admin") return staff(c);
     c.innerHTML = `<div class="card"><p>${t("Kontrakt ma’lumotlari faqat buxgalteriya va rahbariyatga ko‘rinadi.")}</p></div>`;
   };
 })();

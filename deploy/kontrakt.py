@@ -90,8 +90,16 @@ CREATE TABLE IF NOT EXISTS kt_chek(
   holat TEXT NOT NULL DEFAULT 'yangi', javob TEXT, tolov_id INTEGER, ai TEXT, created_at TEXT NOT NULL,
   reviewed_by INTEGER, reviewed_at TEXT, yuklandi INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS kt_chek_h ON kt_chek(holat, created_at);
-CREATE TABLE IF NOT EXISTS kt_buxgalter(
-  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, added_by INTEGER, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS kt_rol(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, rol TEXT NOT NULL, faculty_id INTEGER,
+  added_by INTEGER, at TEXT NOT NULL, PRIMARY KEY(user_id, rol));
+CREATE TABLE IF NOT EXISTS kt_qaytarish(
+  id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE, yil TEXT NOT NULL,
+  summa INTEGER NOT NULL, izoh TEXT, holat TEXT NOT NULL DEFAULT 'yangi', javob TEXT, tolov_id INTEGER,
+  created_at TEXT NOT NULL, by_user INTEGER, reviewed_by INTEGER, reviewed_at TEXT);
+CREATE TABLE IF NOT EXISTS kt_haftalik(
+  user_id INTEGER NOT NULL, hafta TEXT NOT NULL, tur TEXT NOT NULL, soni INTEGER, summa INTEGER, data TEXT, at TEXT NOT NULL,
+  PRIMARY KEY(user_id, hafta, tur));
 CREATE TABLE IF NOT EXISTS kt_esl(
   student_id INTEGER NOT NULL, kalit TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(student_id, kalit));
 CREATE TABLE IF NOT EXISTS kt_yuklash(
@@ -117,6 +125,8 @@ COLS = {
     "tolov": ("tolovsummasi", "summa", "tolov", "amount"),
     "imtiyoz_turi": ("imtiyozturi", "chegirmaturi", "imtiyoznomi"),
     "kafedra": ("kafedra", "department"),
+    "toifa": ("tolovasosi", "tolovasosigrantkontrakt", "oqishasosi", "asos", "grant", "byudjet", "toifa"),
+    "stipendiya": ("stipendiya", "stipendiyaturi", "stipendiyat"),
     "fakultet": ("fakultet", "faculty"),
     "hujjat": ("hujjatraqami", "tolovhujjati", "hujjat", "kvitansiya", "chekraqami"),
 }
@@ -195,6 +205,22 @@ def norm_shakl(s: str | None) -> str | None:
     return str(s).strip().lower()[:30]
 
 
+def norm_toifa(s) -> str | None:
+    x = _n(s)
+    if not x:
+        return None
+    if "grant" in x or "byudjet" in x or "davlat" in x or x in ("ha", "1", "yes"):
+        return "grant"
+    return "kontrakt"
+
+
+def norm_stip(s) -> str | None:
+    x = str(s or "").strip()
+    if not x or _n(x) in ("yoq", "0", "no", "-", "yo"):
+        return None
+    return "Stipendiya" if _n(x) in ("ha", "1", "yes", "bor") else x[:80]
+
+
 def norm_reja(s) -> str | None:
     x = _n(s)
     if not x:
@@ -231,7 +257,7 @@ def rules(con) -> dict:
 def ensure(con):
     con.executescript(SCHEMA)
     cols = {r[1] for r in con.execute("PRAGMA table_info(kt_shartnoma)")}
-    for c in ("imtiyoz_turi", "kafedra", "fakultet"):
+    for c in ("imtiyoz_turi", "kafedra", "fakultet", "toifa", "stipendiya"):
         if c not in cols:
             con.execute(f"ALTER TABLE kt_shartnoma ADD COLUMN {c} TEXT")
     if not con.execute("SELECT 1 FROM kt_narx LIMIT 1").fetchone():
@@ -255,7 +281,7 @@ def narx(con, yil, yonalish, shakl) -> int | None:
 def hisob(sh: dict, tolovlar: list[dict], R: dict, bugun: date | None = None, narx_summa: int | None = None) -> dict:
     """Bitta talaba kontrakti: chegirma, grafik, qarz, penya."""
     bugun = bugun or date.today()
-    base = int(sh.get("summa") or narx_summa or 0)
+    base = 0 if sh.get("toifa") == "grant" else int(sh.get("summa") or narx_summa or 0)
     pays = sorted(({"sana": p["sana"][:10], "summa": int(p["summa"])} for p in tolovlar), key=lambda p: p["sana"])
     paid = sum(p["summa"] for p in pays)
     shakl = sh.get("shakl") or ""
@@ -317,9 +343,15 @@ def hisob(sh: dict, tolovlar: list[dict], R: dict, bugun: date | None = None, na
     cur = {i: rem[i] for i in range(len(parts))}
     timeline = []  # (sana, i, qoldiq_bundan_keyin)
     j = 0
+    extra = 0  # barcha bosqichlardan ortgan (ortiqcha) summa
     for p in pays:
         amt = p["summa"]
-        if amt < 0:  # tuzatish (kamaytirish) – oxirgi yopilgan bosqichdan
+        if amt < 0:  # qaytarish/tuzatish – avval ortiqchadan, keyin oxirgi yopilgan bosqichdan
+            back = min(-amt, extra)
+            extra -= back
+            amt += back
+            if amt >= 0:
+                continue
             for i in reversed(range(len(parts))):
                 back = min(-amt, parts[i]["summa"] - cur[i])
                 if back > 0:
@@ -329,6 +361,7 @@ def hisob(sh: dict, tolovlar: list[dict], R: dict, bugun: date | None = None, na
                     closed[i] = None
                 if amt >= 0:
                     break
+            j = next((i for i in range(len(parts)) if cur[i] > 0), len(parts))
             continue
         while amt > 0 and j < len(parts):
             take = min(amt, cur[j])
@@ -338,6 +371,7 @@ def hisob(sh: dict, tolovlar: list[dict], R: dict, bugun: date | None = None, na
             if cur[j] <= 0:
                 closed[j] = p["sana"]
                 j += 1
+        extra += max(0, amt)
         while j < len(parts) and cur[j] <= 0:
             j += 1
     ortiqcha = max(0, paid - due)
@@ -478,8 +512,8 @@ def all_rows(con, R, bugun=None):
     for p in con.execute("SELECT student_id, sana, summa FROM kt_tolov WHERE yil=?", (R["yil"],)):
         pays_all.setdefault(p["student_id"], []).append({"sana": p["sana"], "summa": p["summa"]})
     prices = {}
-    for sh in con.execute(f"""SELECT k.*, COALESCE(r.full_name, k.fio) name, g.name grp, COALESCE(f.name, k.fakultet) faculty,
-            COALESCE(k.kurs, r.course, g.course) kurs2, COALESCE(k.yonalish, g.direction) yon2, COALESCE(k.kafedra, {gk}) kaf
+    for sh in con.execute(f"""SELECT k.*, COALESCE(r.full_name, k.fio, (SELECT us.full_name FROM users us WHERE us.student_id=k.student_id LIMIT 1)) name, g.name grp, COALESCE(f.name, k.fakultet) faculty,
+            COALESCE(k.kurs, r.course, g.course) kurs2, COALESCE(k.yonalish, g.direction) yon2, COALESCE(k.kafedra, {gk}) kaf, g.faculty_id fid
             FROM kt_shartnoma k LEFT JOIN roster r ON r.student_id=k.student_id LEFT JOIN students s ON s.id=k.student_id
             LEFT JOIN groups_ g ON g.id=s.group_id LEFT JOIN faculties f ON f.id=g.faculty_id WHERE k.yil=?""", (R["yil"],)):
         sh = dict(sh)
@@ -491,7 +525,8 @@ def all_rows(con, R, bugun=None):
                     "kafedra": sh["kaf"], "kurs": sh["kurs2"], "yonalish": sh["yon2"], "shakl": sh["shakl"], "shartnoma_no": sh["shartnoma_no"],
                     **{k: h[k] for k in ("summa", "chegirma_foiz", "chegirma_summa", "imtiyoz", "tolanishi_kerak", "tolangan", "qoldiq",
                                          "muddati_otgan", "kechikkan_kun", "penya_qoldiq", "jami", "holat", "reja", "foiz_tolangan")},
-                    "daraja": daraja(h, R), "xavf": xavf(h, bugun),
+                    "daraja": daraja(h, R), "xavf": xavf(h, bugun), "fid": sh["fid"], "toifa": sh.get("toifa") or "kontrakt",
+                    "stipendiya": sh.get("stipendiya"), "ortiqcha": h["ortiqcha"], "imtiyoz_turi": sh.get("imtiyoz_turi"),
                     "kech_soni": sum(1 for p in h["grafik"] if p["holat"] in ("kech_tolandi", "kechikdi")),
                     "keyingi": h["keyingi"]["muddat"] if h["keyingi"] else None})
     return out
@@ -542,6 +577,7 @@ def import_file(con, fname: str, data: bytes, user_id: int | None, R: dict, turi
                 "imtiyoz": num(get(r, "imtiyoz")),
                 "imtiyoz_turi": get(r, "imtiyoz_turi")[:80] or None, "kafedra": get(r, "kafedra")[:120] or None,
                 "fakultet": get(r, "fakultet")[:120] or None,
+                "toifa": norm_toifa(get(r, "toifa")), "stipendiya": norm_stip(get(r, "stipendiya")),
             }
             if ex:
                 sets = {k: v for k, v in vals.items() if v is not None}
@@ -594,10 +630,11 @@ def shablon_xlsx() -> bytes:
     ws = wb.active
     ws.title = "Kontraktlar"
     h = ["Talaba ID", "F.I.Sh.", "Fakultet", "Kafedra", "Yo‘nalish", "Ta’lim shakli", "Kurs", "Guruh", "Shartnoma raqami", "Shartnoma sanasi",
-         "Shartnoma summasi", "To‘lov turi", "Chegirma %", "Imtiyoz turi", "Imtiyoz summa", "To‘langan", "Oxirgi to‘lov sanasi"]
+         "Shartnoma summasi", "To‘lov turi", "Chegirma %", "Imtiyoz turi", "Imtiyoz summa", "To‘langan", "Oxirgi to‘lov sanasi",
+         "To‘lov asosi (grant/kontrakt)", "Stipendiya"]
     ws.append(h)
     ws.append(["508231100001", "Namuna Talaba", "Iqtisodiyot", "Iqtisodiyot kafedrasi", "Iqtisodiyot", "Kunduzgi", 2, "IQ-24-01", "K-2026/0001", "01.08.2026",
-               26510000, "2 ga bo‘lib", "", "", 0, 11929500, "28.08.2026"])
+               26510000, "2 ga bo‘lib", "", "", 0, 11929500, "28.08.2026", "Kontrakt", "Oddiy"])
     ws2 = wb.create_sheet("To‘lovlar (ixtiyoriy)")
     ws2.append(["Talaba ID", "F.I.Sh.", "To‘lov sanasi", "To‘lov summasi", "Hujjat raqami"])
     ws2.append(["508231100001", "Namuna Talaba", "28.08.2026", 11929500, "PP-1234"])
@@ -605,7 +642,7 @@ def shablon_xlsx() -> bytes:
         for c in w[1]:
             c.font = Font(bold=True, color="FFFFFF")
             c.fill = PatternFill("solid", fgColor="1D4ED8")
-        for col in "ABCDEFGHIJKLMNOPQ":
+        for col in "ABCDEFGHIJKLMNOPQRS":
             w.column_dimensions[col].width = 18
     ws3 = wb.create_sheet("Yo‘riqnoma")
     for line in ["Kontraktlar varag‘i: har bir talaba uchun bitta qator. «To‘langan» – shu kungacha jami to‘langan summa.",
@@ -736,6 +773,10 @@ class ShartnomaPatch(BaseModel):
     yonalish: str | None = None
     shakl: str | None = None
     izoh: str | None = None
+    imtiyoz_turi: str | None = None
+    toifa: str | None = None
+    stipendiya: str | None = None
+    kafedra: str | None = None
 
 
 class TolovIn(BaseModel):
@@ -752,7 +793,25 @@ class ChekQaror(BaseModel):
     javob: str = ""
 
 
+class QaytIn(BaseModel):
+    summa: int
+    izoh: str = ""
+
+class QaytQaror(BaseModel):
+    holat: str  # qaytarildi | rad
+    sana: str | None = None
+    hujjat: str = ""
+    javob: str = ""
+
+class OgohIn(BaseModel):
+    group_ids: list[int] = []
+    matn: str | None = None
+    ai: bool = True
+
+
 class BuxIn(BaseModel):
+    rol: str | None = None
+    faculty_id: int | None = None
     user_id: int | None = None
     login: str | None = None
     full_name: str | None = None
@@ -799,17 +858,24 @@ def pdf_pages(pages: list[dict]) -> bytes:
         objs.append(b)
         return len(objs)
     font = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    mono = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
     kids = []
     W, H = 595, 842
     page_ids = []
     for pg in pages:
         ops = []
         y = H - 40
-        for k, ln in enumerate(pg.get("lines", [])[:12]):
+        if pg.get("mono"):  # jadval sahifasi: 1-qator sarlavha, qolgani Courier
+            for k, ln in enumerate(pg.get("lines", [])[:72]):
+                sz, f = (12, "F1") if k == 0 else (7.6, "F2")
+                t = _ascii(ln).replace("\\", "/").replace("(", "[").replace(")", "]")
+                ops.append(f"BT /{f} {sz} Tf 28 {y} Td ({t}) Tj ET")
+                y -= sz + 3
+        for k, ln in enumerate([] if pg.get("mono") else pg.get("lines", [])[:12]):
             sz = 13 if k == 0 else 10
             ops.append(f"BT /F1 {sz} Tf 40 {y} Td ({_ascii(ln)}) Tj ET")
             y -= sz + 6
-        res = f"/Font << /F1 {font} 0 R >>"
+        res = f"/Font << /F1 {font} 0 R /F2 {mono} 0 R >>"
         img = pg.get("jpeg")
         if img and _jpeg_size(img):
             iw, ih = _jpeg_size(img)
@@ -964,6 +1030,336 @@ def tg_eslatma(con, force=False) -> dict:
     return {"sent": sent}
 
 
+# ------------------------------------------------------------------ jadval PDF / Excel yordamchilari
+def _fmt(v) -> str:
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return f"{int(round(v)):,}".replace(",", " ")
+    return str(v if v is not None else "")
+
+
+def _sana(s) -> str:
+    s = str(s or "")
+    return f"{s[8:10]}.{s[5:7]}.{s[:4]}" if len(s) >= 10 and s[4] == "-" else s
+
+
+def pdf_table(title: str, info: list[str], header: list[str], rows: list[list], widths: list[int], footer: list[str] | None = None) -> bytes:
+    """Courier shriftli oddiy jadval PDF (bir nechta sahifa)."""
+    def line(cells, head=False):
+        out = []
+        for i, (c, w) in enumerate(zip(cells, widths)):
+            if head:
+                num_col = any(isinstance(r[i], (int, float)) for r in rows[:50] if len(r) > i)
+                out.append(str(c)[:w].rjust(w) if num_col else str(c)[:w].ljust(w))
+                continue
+            t = _fmt(c) if not isinstance(c, str) else c
+            t = t[:w]
+            out.append(t.rjust(w) if not isinstance(c, str) or (t and t.replace(" ", "").lstrip("-").isdigit()) else t.ljust(w))
+        return " ".join(out)
+    sep = "-" * (sum(widths) + len(widths) - 1)
+    body = [line(r) for r in rows]
+    pages, first = [], True
+    per = 62
+    while body or first:
+        head = [title] + (info if first else []) + [sep, line(header, True), sep]
+        take = per - len(head)
+        chunk, body = body[:take], body[take:]
+        lines = head + chunk
+        if not body and footer:
+            lines += [sep] + footer
+        pages.append({"mono": True, "lines": lines})
+        first = False
+    return pdf_pages(pages)
+
+
+def xlsx_sheets(sheets: list[tuple]) -> bytes:
+    """sheets: [(nomi, sarlavhalar, qatorlar, [yuqori izoh qatorlari])]"""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook()
+    wb.remove(wb.active)
+    for sh in sheets:
+        name, header, rows = sh[0], sh[1], sh[2]
+        top = sh[3] if len(sh) > 3 else []
+        ws = wb.create_sheet(_ascii(name)[:31] or "List")
+        for t in top:
+            ws.append([t])
+            ws.cell(ws.max_row, 1).font = Font(bold=True)
+        if top:
+            ws.append([])
+        ws.append(header)
+        hr = ws.max_row
+        for c in ws[hr]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="1D4ED8")
+        for r in rows:
+            ws.append(list(r))
+        for i in range(1, len(header) + 1):
+            ws.column_dimensions[ws.cell(hr, i).column_letter].width = 15 if i > 1 else 30
+    bio = io.BytesIO()
+    wb.save(bio)
+    return bio.getvalue()
+
+
+# ------------------------------------------------------------------ akt sverka (o‘zaro hisob-kitob dalolatnomasi)
+MANBA_N = {"qolda": "Buxgalteriya kiritdi", "fayl": "Bank ko‘chirmasi", "chek": "Talaba cheki", "qaytarish": "Qaytarildi"}
+
+
+def akt_data(t: dict, info: dict, bugun: date | None = None) -> dict:
+    bugun = bugun or date.today()
+    sh, h = t["shartnoma"], t["hisob"]
+    start = (sh.get("sana") or f"{sh['yil'][:4]}-09-01")[:10]
+    rows = [{"sana": start, "amal": f"Shartnoma {sh.get('shartnoma_no') or ''} bo‘yicha kontrakt summasi".replace("  ", " "), "debet": h["summa"], "kredit": 0}]
+    if h["chegirma_summa"]:
+        rows.append({"sana": start, "amal": f"Chegirma {h['chegirma_foiz']:g}%", "debet": 0, "kredit": h["chegirma_summa"]})
+    if h["imtiyoz"]:
+        rows.append({"sana": start, "amal": "Imtiyoz" + (f" ({h['imtiyoz_nomi']})" if h["imtiyoz_nomi"] else ""), "debet": 0, "kredit": h["imtiyoz"]})
+    for p in t["tolovlar"]:
+        nom = ", ".join(x for x in (MANBA_N.get(p.get("manba"), ""), f"hujjat {p['hujjat']}" if p.get("hujjat") else "") if x)
+        if p["summa"] >= 0:
+            rows.append({"sana": p["sana"][:10], "amal": "To‘lov" + (f" ({nom})" if nom else ""), "debet": 0, "kredit": p["summa"]})
+        else:
+            rows.append({"sana": p["sana"][:10], "amal": "Ortiqcha to‘lov qaytarildi" + (f", {p['hujjat']}" if p.get("hujjat") else ""),
+                         "debet": -p["summa"], "kredit": 0})
+    if h["penya"]:
+        rows.append({"sana": bugun.isoformat(), "amal": f"Penya ({bugun.strftime('%d.%m.%Y')} holatiga)",
+                     "debet": h["penya"], "kredit": 0})
+    rows.sort(key=lambda r: (r["sana"], -r["debet"]))
+    bal = 0
+    for r in rows:
+        bal += r["debet"] - r["kredit"]
+        r["qoldiq"] = bal
+    return {"rows": rows, "debet": sum(r["debet"] for r in rows), "kredit": sum(r["kredit"] for r in rows), "saldo": bal,
+            "fio": info.get("full_name") or sh.get("fio") or "", "guruh": info.get("grp") or sh.get("guruh") or "",
+            "fakultet": info.get("faculty") or sh.get("fakultet") or "", "yonalish": info.get("direction") or sh.get("yonalish") or "",
+            "shartnoma_no": sh.get("shartnoma_no") or "", "yil": sh["yil"], "sana": bugun.isoformat()}
+
+
+def _saldo_matn(a):
+    s = a["saldo"]
+    return (f"Saldo: talabaning qarzi {_fmt(s)} so‘m" if s > 0 else f"Saldo: ortiqcha to‘lov {_fmt(-s)} so‘m (talaba foydasiga)" if s < 0
+            else "Saldo: 0 so‘m – hisob-kitob to‘liq yopilgan")
+
+
+def akt_pdf(a: dict, muassasa: str = "") -> bytes:
+    info = [f"{muassasa}".strip() or "Oliy ta'lim muassasasi buxgalteriyasi",
+            f"Talaba: {a['fio']}   Guruh: {a['guruh']}   Fakultet: {a['fakultet']}",
+            f"Yo'nalish: {a['yonalish']}   Shartnoma: {a['shartnoma_no']}   O'quv yili: {a['yil']}   Holat sanasi: {_sana(a['sana'])}"]
+    rows = [[_sana(r["sana"]), r["amal"], r["debet"] or "", r["kredit"] or "", r["qoldiq"]] for r in a["rows"]]
+    foot = [f"{'JAMI':<{10 + 1 + 52}} {_fmt(a['debet']):>14} {_fmt(a['kredit']):>14}", _saldo_matn(a), "",
+            "Buxgalter: ____________________        Talaba: ____________________"]
+    return pdf_table("O'ZARO HISOB-KITOBLAR DALOLATNOMASI (AKT SVERKA)", info, ["Sana", "Mazmuni", "Debet", "Kredit", "Qoldiq"],
+                     rows, [10, 52, 14, 14, 14], foot)
+
+
+def akt_xlsx(a: dict) -> bytes:
+    top = ["O‘zaro hisob-kitoblar dalolatnomasi (akt sverka)", f"Talaba: {a['fio']} · {a['guruh']} · {a['fakultet']}",
+           f"Shartnoma: {a['shartnoma_no']} · O‘quv yili: {a['yil']} · Holat: {_sana(a['sana'])}"]
+    rows = [[_sana(r["sana"]), r["amal"], r["debet"], r["kredit"], r["qoldiq"]] for r in a["rows"]]
+    rows += [["", "JAMI", a["debet"], a["kredit"], a["saldo"]], ["", _saldo_matn(a), None, None, None]]
+    return xlsx_sheets([("Akt sverka", ["Sana", "Mazmuni", "Debet (hisoblangan)", "Kredit (to‘langan)", "Qoldiq"], rows, top)])
+
+
+# ------------------------------------------------------------------ kunlik kassa
+def kassa(con, R, kun: str, fid: int | None = None) -> dict:
+    """Kun bo‘yicha tushumlar: manba kesimida, ro‘yxat, oldingi kun va 30 kunlik qator."""
+    flt = ""
+    args = [R["yil"]]
+    if fid is not None:
+        flt = " AND t.student_id IN (SELECT s.id FROM students s JOIN groups_ g ON g.id=s.group_id WHERE g.faculty_id=?)"
+        args.append(fid)
+    q = f"""SELECT t.id, t.student_id sid, t.sana, t.summa, t.hujjat, t.manba, t.created_at, COALESCE(r.full_name, k.fio, (SELECT us.full_name FROM users us WHERE us.student_id=k.student_id LIMIT 1)) fio,
+            COALESCE(g.name, k.guruh) guruh, f.name fakultet FROM kt_tolov t LEFT JOIN kt_shartnoma k ON k.student_id=t.student_id AND k.yil=t.yil
+            LEFT JOIN roster r ON r.student_id=t.student_id LEFT JOIN students s ON s.id=t.student_id LEFT JOIN groups_ g ON g.id=s.group_id
+            LEFT JOIN faculties f ON f.id=g.faculty_id WHERE t.yil=?{flt}"""
+    allp = [dict(r) for r in con.execute(q + " ORDER BY t.sana, t.id", args)]
+    day = [p for p in allp if p["sana"][:10] == kun]
+    kirim = [p for p in day if p["summa"] > 0]
+    chiqim = [p for p in day if p["summa"] < 0]
+    by = {}
+    for p in kirim:
+        m = by.setdefault(p["manba"], {"manba": p["manba"], "nomi": MANBA_N.get(p["manba"], p["manba"]), "soni": 0, "summa": 0})
+        m["soni"] += 1
+        m["summa"] += p["summa"]
+    d0 = _d(kun)
+    series = []
+    for i in range(29, -1, -1):
+        dd = (d0 - timedelta(days=i)).isoformat()
+        series.append({"kun": dd, "summa": sum(p["summa"] for p in allp if p["sana"][:10] == dd and p["summa"] > 0)})
+    prev = series[-2]["summa"] if len(series) > 1 else 0
+    oy = kun[:7]
+    return {"kun": kun, "kirim": sum(p["summa"] for p in kirim), "soni": len(kirim), "qaytarildi": -sum(p["summa"] for p in chiqim),
+            "manbalar": sorted(by.values(), key=lambda x: -x["summa"]), "tolovlar": day, "oldingi_kun": prev, "qator": series,
+            "oy_jami": sum(p["summa"] for p in allp if p["sana"][:7] == oy and p["summa"] > 0),
+            "yil_jami": sum(p["summa"] for p in allp if p["summa"] > 0)}
+
+
+def kassa_xlsx(k: dict) -> bytes:
+    top = [f"Kunlik kassa hisoboti – {_sana(k['kun'])}", f"Kirim: {_fmt(k['kirim'])} so‘m ({k['soni']} ta to‘lov) · Qaytarildi: {_fmt(k['qaytarildi'])} so‘m",
+           f"Oy boshidan: {_fmt(k['oy_jami'])} so‘m · O‘quv yili boshidan: {_fmt(k['yil_jami'])} so‘m"]
+    rows = [[p["fio"], p["guruh"], p["fakultet"], p["summa"], MANBA_N.get(p["manba"], p["manba"]), p["hujjat"]] for p in k["tolovlar"]]
+    return xlsx_sheets([("Kassa", ["F.I.Sh.", "Guruh", "Fakultet", "Summa", "Manba", "Hujjat"], rows, top),
+                        ("Manbalar", ["Manba", "Soni", "Summa"], [[m["nomi"], m["soni"], m["summa"]] for m in k["manbalar"]]),
+                        ("30 kun", ["Kun", "Kirim"], [[_sana(s["kun"]), s["summa"]] for s in k["qator"]])])
+
+
+def kassa_pdf(k: dict) -> bytes:
+    info = [f"Kirim: {_fmt(k['kirim'])} so'm ({k['soni']} ta)   Qaytarildi: {_fmt(k['qaytarildi'])} so'm   Oldingi kun: {_fmt(k['oldingi_kun'])} so'm",
+            f"Oy boshidan: {_fmt(k['oy_jami'])} so'm   O'quv yili boshidan: {_fmt(k['yil_jami'])} so'm",
+            "Manbalar: " + "; ".join(f"{m['nomi']} {m['soni']} ta {_fmt(m['summa'])}" for m in k["manbalar"])]
+    rows = [[p["fio"] or "", p["guruh"] or "", p["summa"], MANBA_N.get(p["manba"], p["manba"]), p["hujjat"] or ""] for p in k["tolovlar"]]
+    return pdf_table(f"KUNLIK KASSA HISOBOTI - {_sana(k['kun'])}", info, ["F.I.Sh.", "Guruh", "Summa", "Manba", "Hujjat"],
+                     rows, [34, 12, 14, 20, 16], [f"Jami kirim: {_fmt(k['kirim'])} so'm"])
+
+
+# ------------------------------------------------------------------ grant va stipendiya
+STIP_N = {"oddiy": "Oddiy (bazaviy)", "oshirilgan": "Oshirilgan", "nomli": "Nomli / Prezident", "ijtimoiy": "Ijtimoiy"}
+
+
+def grant_hisobot(rows: list[dict]) -> dict:
+    g = [r for r in rows if r.get("toifa") == "grant"]
+    st = [r for r in rows if r.get("stipendiya")]
+    def by(rs, key):
+        d = {}
+        for r in rs:
+            d[str(r.get(key) or "—")] = d.get(str(r.get(key) or "—"), 0) + 1
+        return sorted(({"nomi": k, "soni": v} for k, v in d.items()), key=lambda x: -x["soni"])
+    return {"grant": g, "stipendiya": st, "grant_soni": len(g), "kontrakt_soni": len(rows) - len(g), "stip_soni": len(st),
+            "grant_fakultet": by(g, "fakultet"), "grant_kurs": by(g, "kurs"), "stip_turi": by(st, "stipendiya"),
+            "stip_fakultet": by(st, "fakultet"), "stip_qarzdor": sum(1 for r in st if r["holat"] == "qarzdor")}
+
+
+def grant_xlsx(gh: dict) -> bytes:
+    def rr(rs):
+        return [[r["fio"], r["fakultet"], r["kafedra"], r["guruh"], r["kurs"], r["yonalish"], r["shakl"],
+                 STIP_N.get(r.get("stipendiya"), r.get("stipendiya") or ""), r["toifa"], r["jami"]] for r in rs]
+    hd = ["F.I.Sh.", "Fakultet", "Kafedra", "Guruh", "Kurs", "Yo‘nalish", "Shakl", "Stipendiya", "Toifa", "Kontrakt qarzi"]
+    return xlsx_sheets([("Grant", hd, rr(gh["grant"]), [f"Davlat granti asosida: {gh['grant_soni']} talaba"]),
+                        ("Stipendiya", hd, rr(gh["stipendiya"]), [f"Stipendiya oluvchilar: {gh['stip_soni']} talaba"]),
+                        ("Svod", ["Ko‘rsatkich", "Soni"], [["Grant", gh["grant_soni"]], ["Kontrakt", gh["kontrakt_soni"]],
+                                                         ["Stipendiyatlar", gh["stip_soni"]]] + [[f"Stipendiya: {STIP_N.get(x['nomi'], x['nomi'])}", x["soni"]] for x in gh["stip_turi"]])])
+
+
+def statistika_xlsx(rows: list[dict], sv: dict) -> bytes:
+    """Admin/rahbariyat: to‘liq statistika (svod, kesimlar, barcha talabalar)."""
+    hd = ["Nomi", "Talaba", "Kontrakt", "Chegirma", "To‘lanishi kerak", "To‘langan", "Qoldiq", "Muddati o‘tgan", "Penya", "Qarzdorlar", "Yig‘ish %"]
+    def rr(xs):
+        return [[x.get("nomi", "Jami"), x["soni"], x["kontrakt"], x["chegirma"], x["tolanishi_kerak"], x["tolangan"], x["qoldiq"],
+                 x["muddati_otgan"], x["penya"], x["qarzdorlar"], round(x["yigish_foizi"] * 100, 1)] for x in xs]
+    sheets = [("Umumiy", hd, rr([{"nomi": "Jami", **sv["jami"]}]), [f"Kontrakt statistikasi · {date.today().strftime('%d.%m.%Y')}"])]
+    for key, nom in (("fakultet", "Fakultetlar"), ("kafedra", "Kafedralar"), ("yonalish", "Yo‘nalishlar"), ("kurs", "Kurslar"),
+                     ("guruh", "Guruhlar"), ("shakl", "Ta’lim shakli"), ("daraja", "Qarz darajasi")):
+        sheets.append((nom, hd, rr(sv[key])))
+    cols = ["fio", "fakultet", "kafedra", "guruh", "kurs", "yonalish", "shakl", "toifa", "summa", "chegirma_summa", "imtiyoz",
+            "tolanishi_kerak", "tolangan", "qoldiq", "muddati_otgan", "kechikkan_kun", "penya_qoldiq", "jami", "ortiqcha", "holat", "daraja", "xavf"]
+    sheets.append(("Talabalar", cols, [[r.get(c) for c in cols] for r in rows]))
+    return xlsx_sheets(sheets)
+
+
+# ------------------------------------------------------------------ guruh chatlariga xushmuomala ogohlantirish
+TAQIQ = ("qarzdor talaba", "jazo", "haydal", "chetlat", "uyat", "ism", "familiya", "beparvo", "mas’uliyatsiz", "masuliyatsiz", "ogohlantiramiz")
+
+
+def _ogoh_fallback(guruh: str, n: int) -> str:
+    return (f"Assalomu alaykum, aziz {guruh} guruhi talabalari! 🌿\n\n"
+            "Buxgalteriyadan do‘stona eslatma: guruhingizda kontrakt to‘lovi bo‘yicha hisob-kitobini aniqlashtirish kerak bo‘lgan "
+            f"{n} nafar talaba bor. Har kim o‘z holatini platformadagi «Kontrakt» bo‘limida ko‘rishi mumkin.\n\n"
+            "Agar savolingiz bo‘lsa yoki to‘lov muddatini kelishib olmoqchi bo‘lsangiz, buxgalteriyaga bemalol tashrif buyuring – "
+            "sizga albatta yordam beramiz. Vaqtida to‘lov penyadan asraydi. 🙂\n\nHurmat bilan, buxgalteriya")
+
+
+def ogoh_matn(con, guruh: str, n: int, ai: bool = True) -> dict:
+    """AI yozgan, hech kimni nomlamaydigan, ranjitmaydigan xat (bo‘lmasa – tayyor shablon)."""
+    if ai:
+        try:
+            from . import telegram_bot as TG
+            pr = (f"Universitet buxgalteriyasi nomidan {guruh} talabalar guruhi Telegram chatiga qisqa (60–90 so‘z), samimiy va hurmatli xat yoz, "
+                  f"o‘zbek tilida (lotin). Mazmuni: guruhda {n} nafar talabaning kontrakt to‘lovi bo‘yicha qarzi bor; har kim o‘z holatini "
+                  "platformadagi «Kontrakt» bo‘limida ko‘rishi mumkin; savol bo‘lsa yoki muddatni kelishish uchun buxgalteriyaga kelishlarini so‘ra; "
+                  "vaqtida to‘lash penyadan asrashini yumshoq eslat. QAT’IY: hech kimning ismini yozma, ayblama, qo‘rqitma, 'qarzdor talaba', 'jazo', "
+                  "'chetlatish' kabi so‘zlar ishlatma, kamsitma. 1–2 ta yumshoq emoji mumkin. Faqat xat matnini qaytar, oxirida 'Hurmat bilan, buxgalteriya'.")
+            t = (TG._gem(con, pr) or "").strip()
+            low = t.lower()
+            if 120 < len(t) < 1200 and not any(w in low for w in TAQIQ):
+                return {"matn": t, "ai": True}
+        except Exception:
+            pass
+    return {"matn": _ogoh_fallback(guruh, n), "ai": False}
+
+
+def guruh_qarz(con, R, rows=None) -> list[dict]:
+    """Telegram chatiga ulangan guruhlar va ulardagi qarzdorlar soni."""
+    if not con.execute("SELECT name FROM sqlite_master WHERE name='tg_groups'").fetchone():
+        return []
+    rows = rows if rows is not None else all_rows(con, R)
+    out = []
+    for g in con.execute("SELECT t.chat_id, t.group_id, g.name FROM tg_groups t JOIN groups_ g ON g.id=t.group_id WHERE t.active=1 ORDER BY g.name"):
+        sids = {r["id"] for r in con.execute("SELECT id FROM students WHERE group_id=?", (g["group_id"],))}
+        q = [r for r in rows if r["sid"] in sids and r["holat"] == "qarzdor"]
+        out.append({"chat_id": g["chat_id"], "group_id": g["group_id"], "guruh": g["name"], "qarzdorlar": len(q), "summa": sum(r["jami"] for r in q)})
+    return out
+
+
+# ------------------------------------------------------------------ haftalik: kuratorlar va dekanlarga
+def _qarz_qatorlar(rs: list[dict], limit: int = 40) -> str:
+    rs = sorted(rs, key=lambda r: -r["jami"])
+    out = [f"{i}. {r['fio'] or '—'} ({r['guruh'] or '—'}) – {_fmt(r['jami'])} so‘m, {r['kechikkan_kun']} kun" for i, r in enumerate(rs[:limit], 1)]
+    if len(rs) > limit:
+        out.append(f"… yana {len(rs) - limit} nafar (to‘liq ro‘yxat platformada)")
+    return "\n".join(out)
+
+
+def haftalik_data(con, R, rows=None) -> dict:
+    rows = rows if rows is not None else all_rows(con, R)
+    q = [r for r in rows if r["holat"] == "qarzdor"]
+    kur, dek = [], []
+    for t in con.execute("SELECT DISTINCT user_id FROM teacher_groups"):
+        sids = {r["id"] for r in con.execute("SELECT s.id FROM students s JOIN teacher_groups tg ON tg.group_id=s.group_id WHERE tg.user_id=?", (t["user_id"],))}
+        rs = [r for r in q if r["sid"] in sids]
+        kur.append({"user_id": t["user_id"], "rows": rs})
+    for d in con.execute("SELECT user_id, faculty_id FROM kt_rol WHERE rol='dekan'"):
+        rs = [r for r in q if r["fid"] == d["faculty_id"]]
+        dek.append({"user_id": d["user_id"], "faculty_id": d["faculty_id"], "rows": rs})
+    return {"kurator": kur, "dekan": dek}
+
+
+def tg_haftalik(con, force=False) -> dict:
+    """Har dushanba 09:00 dan keyin: kuratorga – guruhlaridagi, dekanga – fakultetidagi qarzdorlar ro‘yxati va summalari."""
+    t = _tz_now()
+    hafta = f"{t.isocalendar()[0]}-W{t.isocalendar()[1]:02d}"
+    if not force and (t.weekday() != 0 or t.hour < 9 or db.get_setting(con, "kt_haftalik", "") == hafta):
+        return {"sent": 0}
+    db.set_setting(con, "kt_haftalik", hafta)
+    con.commit()
+    R = rules(con)
+    data = haftalik_data(con, R)
+    sent = 0
+    try:
+        from . import telegram_bot as TG
+    except Exception:
+        TG = None
+    for kind, items in (("kurator", data["kurator"]), ("dekan", data["dekan"])):
+        for it in items:
+            rs = it["rows"]
+            con.execute("INSERT OR REPLACE INTO kt_haftalik(user_id,hafta,tur,soni,summa,data,at) VALUES(?,?,?,?,?,?,?)",
+                        (it["user_id"], hafta, kind, len(rs), sum(r["jami"] for r in rs),
+                         json.dumps([{k: r[k] for k in ("sid", "fio", "guruh", "jami", "kechikkan_kun")} for r in rs], ensure_ascii=False), db.now()))
+            if not TG:
+                continue
+            sar = "👩‍🏫 Kurator uchun haftalik kontrakt hisoboti" if kind == "kurator" else "🏛 Dekan uchun haftalik kontrakt hisoboti"
+            if rs:
+                matn = (f"<b>{sar}</b>\n{t.strftime('%d.%m.%Y')} holatiga qarzdorlar: {len(rs)} nafar, jami {_fmt(sum(r['jami'] for r in rs))} so‘m.\n\n"
+                        + _qarz_qatorlar(rs) + "\n\nIltimos, talabalar bilan muloyim suhbatlashib, buxgalteriyaga yo‘naltiring.")
+            else:
+                matn = f"<b>{sar}</b>\nAjoyib! {t.strftime('%d.%m.%Y')} holatiga qarzdor talaba yo‘q. 👏"
+            try:
+                if TG.notify_user(con, it["user_id"], matn):
+                    sent += 1
+            except Exception:
+                pass
+    con.commit()
+    return {"sent": sent, "hafta": hafta, "kurator": len(data["kurator"]), "dekan": len(data["dekan"])}
+
+
 # ------------------------------------------------------------------ API
 def register(app, M):
     role, get_con, current_user = M.role, M.get_con, M.current_user
@@ -975,46 +1371,91 @@ def register(app, M):
     def ip(request: Request):
         return request.client.host if request.client else "-"
 
+    def roles_of(con, u) -> dict:
+        return {r["rol"]: r["faculty_id"] for r in con.execute("SELECT rol, faculty_id FROM kt_rol WHERE user_id=?", (u["id"],))}
+
     def is_bux(con, u) -> bool:
         if u["role"] != "rahbariyat":
             return False
-        if not con.execute("SELECT 1 FROM kt_buxgalter LIMIT 1").fetchone():
-            return True  # buxgalter hali belgilanmagan – rahbariyat yozishi mumkin
-        return bool(con.execute("SELECT 1 FROM kt_buxgalter WHERE user_id=?", (u["id"],)).fetchone())
+        rs = roles_of(con, u)
+        if "buxgalter" in rs:
+            return True
+        if "dekan" in rs or "registrator" in rs:
+            return False
+        return not con.execute("SELECT 1 FROM kt_rol WHERE rol='buxgalter' LIMIT 1").fetchone()  # buxgalter hali yo‘q
 
-    def view(u=Depends(role("rahbariyat"))):
-        return u  # rahbariyat va buxgalteriya ko‘radi; administrator ko‘rmaydi
+    def scope(con, u):
+        """None – hamma; son – faqat shu fakultet (dekan)."""
+        if u["role"] == "rahbariyat":
+            rs = roles_of(con, u)
+            if "dekan" in rs and "buxgalter" not in rs and "registrator" not in rs:
+                return rs["dekan"] or -1
+        return None
+
+    def view(u=Depends(role("rahbariyat", "admin"))):
+        return u  # rahbariyat, buxgalteriya, registrator ofisi, dekan (o‘z fakulteti) va administrator ko‘radi
 
     def bux(u=Depends(role("rahbariyat")), con=Depends(kcon)):
         if not is_bux(con, u):
             raise HTTPException(403, "Bu amal faqat buxgalteriya uchun")
         return u
 
+    def scoped_rows(con, u, R):
+        rows = all_rows(con, R)
+        f = scope(con, u)
+        return rows if f is None else [r for r in rows if r["fid"] == f]
+
+    def check_sid(con, u, sid):
+        f = scope(con, u)
+        if f is not None:
+            r = con.execute("SELECT g.faculty_id FROM students s LEFT JOIN groups_ g ON g.id=s.group_id WHERE s.id=?", (sid,)).fetchone()
+            if not r or r["faculty_id"] != f:
+                raise HTTPException(403, "Bu talaba sizning fakultetingizda emas")
+
     def lazy(con):
-        try:
-            tg_eslatma(con)
-        except Exception:
-            pass
+        for fn in (tg_eslatma, tg_haftalik):
+            try:
+                fn(con)
+            except Exception:
+                pass
 
     def public_rules(R):
         return {k: R[k] for k in ("yil", "chegirmalar", "chegirma_shakllar", "rejalar", "penya", "namuna_tasdiq", "shartlar", "imtiyozlar")}
 
-    # ---------- rol
+    # ---------- rollar: buxgalteriya, registrator ofisi, dekan
+    ROL_N = {"buxgalter": "Buxgalteriya", "registrator": "Registrator ofisi", "dekan": "Dekan"}
+
     @app.get("/api/kontrakt/rol", tags=["Kontrakt"])
     def kt_role(u=Depends(current_user), con=Depends(kcon)):
-        return {"buxgalter": is_bux(con, u), "korish": u["role"] == "rahbariyat",
-                "belgilangan": bool(con.execute("SELECT 1 FROM kt_buxgalter LIMIT 1").fetchone())}
+        rs = roles_of(con, u) if u["role"] == "rahbariyat" else {}
+        nom = "buxgalter" if "buxgalter" in rs else "registrator" if "registrator" in rs else "dekan" if "dekan" in rs else ""
+        f = scope(con, u) if u["role"] == "rahbariyat" else None
+        fn = con.execute("SELECT name FROM faculties WHERE id=?", (f,)).fetchone() if f else None
+        return {"buxgalter": is_bux(con, u), "korish": u["role"] in ("rahbariyat", "admin"), "rol": nom, "rol_nomi": ROL_N.get(nom, ""),
+                "fakultet": fn["name"] if fn else None, "rollar": list(rs),
+                "belgilangan": bool(con.execute("SELECT 1 FROM kt_rol WHERE rol='buxgalter' LIMIT 1").fetchone()),
+                "rol_boshqaruv": u["role"] == "admin" or "registrator" in rs or is_bux(con, u)}
 
-    @app.get("/api/kontrakt/buxgalterlar", tags=["Kontrakt"])
-    def kt_bux_list(u=Depends(role("admin", "rahbariyat")), con=Depends(kcon)):
-        rows = con.execute("""SELECT u.id, u.login, u.full_name, u.active, (b.user_id IS NOT NULL) bux FROM users u
-                              LEFT JOIN kt_buxgalter b ON b.user_id=u.id WHERE u.role='rahbariyat' ORDER BY bux DESC, u.full_name""").fetchall()
-        return [dict(r) for r in rows]
+    @app.get("/api/kontrakt/rollar", tags=["Kontrakt"])
+    def kt_roles_list(u=Depends(role("admin", "rahbariyat")), con=Depends(kcon)):
+        rows = con.execute("""SELECT u.id, u.login, u.full_name, u.active, group_concat(k.rol) rollar, max(f.name) fakultet FROM users u
+                              LEFT JOIN kt_rol k ON k.user_id=u.id LEFT JOIN faculties f ON f.id=k.faculty_id
+                              WHERE u.role='rahbariyat' GROUP BY u.id ORDER BY rollar IS NULL, u.full_name""").fetchall()
+        facs = [dict(r) for r in con.execute("SELECT id, name FROM faculties ORDER BY name")]
+        return {"users": [{**dict(r), "rollar": (r["rollar"] or "").split(",") if r["rollar"] else []} for r in rows], "fakultetlar": facs}
 
-    @app.post("/api/kontrakt/buxgalterlar", tags=["Kontrakt"])
-    def kt_bux_add(body: BuxIn, request: Request, u=Depends(role("admin", "rahbariyat")), con=Depends(kcon)):
-        if u["role"] == "rahbariyat" and not is_bux(con, u):
-            raise HTTPException(403, "Buxgalterni administrator yoki buxgalteriya belgilaydi")
+    @app.post("/api/kontrakt/rollar", tags=["Kontrakt"])
+    def kt_roles_add(body: BuxIn, request: Request, u=Depends(role("admin", "rahbariyat")), con=Depends(kcon)):
+        rol = body.rol or "buxgalter"
+        if rol not in ROL_N:
+            raise HTTPException(400, "Rol noto‘g‘ri")
+        if u["role"] == "rahbariyat":
+            rs = roles_of(con, u)
+            ok = (rol == "dekan" and "registrator" in rs) or (rol == "buxgalter" and is_bux(con, u))
+            if not ok:
+                raise HTTPException(403, "Bu rolni administrator (dekanni – registrator ofisi ham) belgilaydi")
+        if rol == "dekan" and not body.faculty_id:
+            raise HTTPException(400, "Dekan uchun fakultetni tanlang")
         uid = body.user_id
         if not uid:
             login = (body.login or "").strip()
@@ -1026,22 +1467,25 @@ def register(app, M):
             if err:
                 raise HTTPException(400, err)
             uid = con.execute("INSERT INTO users(login,password_hash,role,full_name,active,created_at) VALUES(?,?,?,?,1,?)",
-                              (login, SEC.hash_password(body.password), "rahbariyat", (body.full_name or "Buxgalter")[:120], db.now())).lastrowid
+                              (login, SEC.hash_password(body.password), "rahbariyat", (body.full_name or ROL_N[rol])[:120], db.now())).lastrowid
         r = con.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
         if not r or r["role"] != "rahbariyat":
-            raise HTTPException(400, "Buxgalter rahbariyat (xodim) hisobi bo‘lishi kerak")
-        con.execute("INSERT OR IGNORE INTO kt_buxgalter VALUES(?,?,?)", (uid, u["id"], db.now()))
+            raise HTTPException(400, "Bu rol rahbariyat (xodim) hisobiga beriladi")
+        con.execute("INSERT INTO kt_rol(user_id,rol,faculty_id,added_by,at) VALUES(?,?,?,?,?) ON CONFLICT(user_id,rol) DO UPDATE SET faculty_id=excluded.faculty_id",
+                    (uid, rol, body.faculty_id if rol == "dekan" else None, u["id"], db.now()))
         con.commit()
-        SEC.audit(con, u, "kontrakt_buxgalter_qoshildi", {"user_id": uid}, ip(request))
+        SEC.audit(con, u, "kontrakt_rol_berildi", {"user_id": uid, "rol": rol, "fakultet": body.faculty_id}, ip(request))
         return {"ok": True, "user_id": uid}
 
-    @app.delete("/api/kontrakt/buxgalterlar/{uid}", tags=["Kontrakt"])
-    def kt_bux_del(uid: int, request: Request, u=Depends(role("admin", "rahbariyat")), con=Depends(kcon)):
-        if u["role"] == "rahbariyat" and not is_bux(con, u):
-            raise HTTPException(403, "Buxgalterni administrator yoki buxgalteriya belgilaydi")
-        con.execute("DELETE FROM kt_buxgalter WHERE user_id=?", (uid,))
+    @app.delete("/api/kontrakt/rollar/{uid}/{rol}", tags=["Kontrakt"])
+    def kt_roles_del(uid: int, rol: str, request: Request, u=Depends(role("admin", "rahbariyat")), con=Depends(kcon)):
+        if u["role"] == "rahbariyat":
+            rs = roles_of(con, u)
+            if not ((rol == "dekan" and "registrator" in rs) or (rol == "buxgalter" and is_bux(con, u))):
+                raise HTTPException(403, "Bu rolni administrator olib tashlaydi")
+        con.execute("DELETE FROM kt_rol WHERE user_id=? AND rol=?", (uid, rol))
         con.commit()
-        SEC.audit(con, u, "kontrakt_buxgalter_olindi", {"user_id": uid}, ip(request))
+        SEC.audit(con, u, "kontrakt_rol_olindi", {"user_id": uid, "rol": rol}, ip(request))
         return {"ok": True}
 
     # ---------- talaba
@@ -1102,8 +1546,10 @@ def register(app, M):
             raise HTTPException(404, "Chek topilmadi")
         if u["role"] == "talaba" and r["student_id"] != u["student_id"]:
             raise HTTPException(403, "Ruxsat yo‘q")
-        if u["role"] not in ("talaba", "rahbariyat"):
+        if u["role"] not in ("talaba", "rahbariyat", "admin"):
             raise HTTPException(403, "Ruxsat yo‘q")
+        if u["role"] == "rahbariyat":
+            check_sid(con, u, r["student_id"])
         return dict(r)
 
     @app.get("/api/kontrakt/chek/{cid}/fayl", tags=["Kontrakt"])
@@ -1126,6 +1572,9 @@ def register(app, M):
             w.append("c.holat=?"); a.append(holat)
         if kun:
             w.append("substr(datetime(c.created_at, '+5 hours'),1,10)=?"); a.append(kun)
+        f = scope(con, u)
+        if f is not None:
+            w.append("g.faculty_id=?"); a.append(f)
         sql = CHEK_SQL.replace("SELECT c.*", "SELECT c.id,c.student_id,c.summa,c.sana,c.izoh,c.fname,c.mime,c.size,c.holat,c.javob,c.tolov_id,c.ai,c.created_at,c.reviewed_at,c.yuklandi")
         rows = [dict(r) for r in con.execute(sql + (" WHERE " + " AND ".join(w) if w else "") + " ORDER BY c.id DESC LIMIT 500", a)]
         if q:
@@ -1179,7 +1628,9 @@ def register(app, M):
     @app.get("/api/kontrakt/cheklar/kunlik", tags=["Kontrakt"])
     def kt_checks_day(request: Request, kun: str = "", tur: str = "zip", u=Depends(view), con=Depends(kcon)):
         kun = kun or _tz_now().date().isoformat()
-        rows = [dict(r) for r in con.execute(CHEK_SQL + " WHERE substr(datetime(c.created_at,'+5 hours'),1,10)=? ORDER BY c.id", (kun,))]
+        f = scope(con, u)
+        rows = [dict(r) for r in con.execute(CHEK_SQL + " WHERE substr(datetime(c.created_at,'+5 hours'),1,10)=?" + (" AND g.faculty_id=?" if f is not None else "") + " ORDER BY c.id",
+                                             (kun,) + ((f,) if f is not None else ()))]
         if not rows:
             raise HTTPException(404, "Bu kunda chek yuklanmagan")
         SEC.audit(con, u, "kontrakt_cheklar_yuklab_olindi", {"kun": kun, "soni": len(rows), "tur": tur}, ip(request))
@@ -1248,7 +1699,7 @@ def register(app, M):
                 "jadval": [{"yonalish": k, **v} for k, v in table.items()]}
 
     @app.put("/api/kontrakt/narxlar", tags=["Kontrakt"])
-    def kt_price_put(body: NarxIn, u=Depends(bux), con=Depends(kcon)):
+    def kt_price_put(body: NarxIn, request: Request, u=Depends(bux), con=Depends(kcon)):
         if body.shakl not in SHAKLLAR or not body.yonalish.strip():
             raise HTTPException(400, "Yo‘nalish yoki ta’lim shakli noto‘g‘ri")
         if body.summa:
@@ -1257,6 +1708,7 @@ def register(app, M):
         else:
             con.execute("DELETE FROM kt_narx WHERE yil=? AND yonalish=? AND shakl=?", (body.yil, body.yonalish, body.shakl))
         con.commit()
+        SEC.audit(con, u, "kontrakt_narx", body.model_dump(), ip(request))
         return {"ok": True}
 
     # ---------- yuklash
@@ -1289,7 +1741,7 @@ def register(app, M):
                 yonalish: str = "", kafedra: str = "", u=Depends(view), con=Depends(kcon)):
         lazy(con)
         R = rules(con)
-        rows = all_rows(con, R)
+        rows = scoped_rows(con, u, R)
         sv = svod(rows)
         f = rows
         if q:
@@ -1313,7 +1765,7 @@ def register(app, M):
 
     @app.get("/api/kontrakt/eksport", tags=["Kontrakt"])
     def kt_export(request: Request, holat: str = "", u=Depends(view), con=Depends(kcon)):
-        rows = all_rows(con, rules(con))
+        rows = scoped_rows(con, u, rules(con))
         if holat:
             rows = [r for r in rows if r["holat"] == holat]
         SEC.audit(con, u, "kontrakt_eksport", {"soni": len(rows)}, ip(request))
@@ -1322,6 +1774,7 @@ def register(app, M):
 
     @app.get("/api/kontrakt/talaba/{sid}", tags=["Kontrakt"])
     def kt_student(sid: int, u=Depends(view), con=Depends(kcon)):
+        check_sid(con, u, sid)
         R = rules(con)
         t = talaba_hisob(con, sid, R)
         if not t:
@@ -1342,12 +1795,17 @@ def register(app, M):
             raise HTTPException(400, "To‘lov turi: toliq, 2 yoki 4")
         if "shakl" in d:
             d["shakl"] = norm_shakl(d["shakl"])
+        if "toifa" in d:
+            d["toifa"] = norm_toifa(d["toifa"])
+        if "stipendiya" in d:
+            d["stipendiya"] = norm_stip(d["stipendiya"])
         if auto:
             d["chegirma_foiz"] = None
+        old = dict(con.execute("SELECT * FROM kt_shartnoma WHERE id=?", (ex["id"],)).fetchone())
         if d:
             con.execute(f"UPDATE kt_shartnoma SET {', '.join(k + '=?' for k in d)}, updated_at=? WHERE id=?", (*d.values(), db.now(), ex["id"]))
             con.commit()
-        SEC.audit(con, u, "kontrakt_tahrir", {"sid": sid, **{k: v for k, v in d.items() if k != "izoh"}}, ip(request))
+        SEC.audit(con, u, "kontrakt_tahrir", {"sid": sid, "oldin": {k: old.get(k) for k in d}, "keyin": d}, ip(request))
         return talaba_hisob(con, sid, R)
 
     @app.post("/api/kontrakt/talaba/{sid}/tolov", tags=["Kontrakt"])
@@ -1386,26 +1844,266 @@ def register(app, M):
 
     @app.get("/api/kontrakt/guruhlarim", tags=["Kontrakt"])
     def kt_teacher(u=Depends(role("oqituvchi")), con=Depends(kcon)):
-        """O‘qituvchi (kurator): o‘z guruhlarida nechta talaba kontrakt bo‘yicha qarzdor – summalarsiz."""
+        """Kurator: o‘z guruhlari bo‘yicha qarzdorlar – to‘liq ma’lumot va summalar bilan."""
         R = rules(con)
+        rows = all_rows(con, R)
         out = []
         for g in con.execute("SELECT g.id, g.name FROM teacher_groups t JOIN groups_ g ON g.id=t.group_id WHERE t.user_id=? ORDER BY g.name", (u["id"],)):
-            n = debt = 0
-            for s in con.execute("SELECT k.student_id FROM kt_shartnoma k JOIN students s ON s.id=k.student_id WHERE s.group_id=? AND k.yil=?",
-                                 (g["id"], R["yil"])):
-                n += 1
-                if talaba_hisob(con, s["student_id"], R)["hisob"]["holat"] == "qarzdor":
-                    debt += 1
-            out.append({"guruh": g["name"], "talabalar": n, "qarzdorlar": debt})
+            sids = {r["id"] for r in con.execute("SELECT id FROM students WHERE group_id=?", (g["id"],))}
+            rs = [r for r in rows if r["sid"] in sids]
+            q = sorted((r for r in rs if r["holat"] == "qarzdor"), key=lambda r: -r["jami"])
+            out.append({"guruh": g["name"], "talabalar": len(rs), "qarzdorlar": len(q), "summa": sum(r["jami"] for r in q),
+                        "tolangan_foiz": round(sum(min(r["tolangan"], r["tolanishi_kerak"]) for r in rs) / (sum(r["tolanishi_kerak"] for r in rs) or 1), 4),
+                        "rows": [{k: r[k] for k in ("sid", "fio", "shartnoma_no", "tolanishi_kerak", "tolangan", "muddati_otgan", "penya_qoldiq",
+                                                    "jami", "kechikkan_kun", "daraja", "keyingi")} for r in q]})
         return out
 
     @app.post("/api/kontrakt/eslatma", tags=["Kontrakt"])
     def kt_remind_now(u=Depends(bux), con=Depends(kcon)):
         return tg_eslatma(con, force=True)
 
+    # ---------- akt sverka
+    def _akt_resp(con, sid, tur, R):
+        t = talaba_hisob(con, sid, R)
+        if not t:
+            raise HTTPException(404, "Kontrakt topilmadi")
+        a = akt_data(t, _student_info(con, sid))
+        nom = re.sub(r"[^A-Za-z0-9_-]+", "_", _ascii(a["fio"]))[:40] or str(sid)
+        if tur == "excel":
+            return Response(akt_xlsx(a), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            headers={"Content-Disposition": f'attachment; filename="akt_sverka_{nom}.xlsx"'})
+        if tur == "pdf":
+            return Response(akt_pdf(a, db.get_setting(con, "kt_muassasa", "") or ""), media_type="application/pdf",
+                            headers={"Content-Disposition": f'attachment; filename="akt_sverka_{nom}.pdf"'})
+        return a
+
+    @app.get("/api/kontrakt/akt/{sid}", tags=["Kontrakt"])
+    def kt_akt(sid: int, tur: str = "json", u=Depends(view), con=Depends(kcon)):
+        check_sid(con, u, sid)
+        return _akt_resp(con, sid, tur, rules(con))
+
+    @app.get("/api/kontrakt/me/akt", tags=["Kontrakt"])
+    def kt_akt_me(tur: str = "json", u=Depends(role("talaba")), con=Depends(kcon)):
+        if not u["student_id"]:
+            raise HTTPException(404, "Kontrakt topilmadi")
+        return _akt_resp(con, u["student_id"], tur, rules(con))
+
+    # ---------- ortiqcha to‘lov va qaytarish
+    QSQL = """SELECT q.*, COALESCE(r.full_name, k.fio, (SELECT us.full_name FROM users us WHERE us.student_id=k.student_id LIMIT 1)) fio, COALESCE(g.name, k.guruh) guruh, g.faculty_id fid FROM kt_qaytarish q
+              LEFT JOIN kt_shartnoma k ON k.student_id=q.student_id AND k.yil=q.yil LEFT JOIN roster r ON r.student_id=q.student_id
+              LEFT JOIN students s ON s.id=q.student_id LEFT JOIN groups_ g ON g.id=s.group_id"""
+
+    @app.get("/api/kontrakt/ortiqcha", tags=["Kontrakt"])
+    def kt_over(u=Depends(view), con=Depends(kcon)):
+        R = rules(con)
+        rows = [r for r in scoped_rows(con, u, R) if r["ortiqcha"] > 0]
+        rows.sort(key=lambda r: -r["ortiqcha"])
+        f = scope(con, u)
+        reqs = [dict(r) for r in con.execute(QSQL + " WHERE q.yil=? ORDER BY q.holat!='yangi', q.id DESC", (R["yil"],))]
+        if f is not None:
+            reqs = [r for r in reqs if r["fid"] == f]
+        return {"rows": rows, "jami": sum(r["ortiqcha"] for r in rows), "soni": len(rows), "sorovlar": reqs,
+                "qaytarilgan": sum(r["summa"] for r in reqs if r["holat"] == "qaytarildi"), "buxgalter": is_bux(con, u)}
+
+    def _qayt_add(con, sid, summa, izoh, by, R):
+        t = talaba_hisob(con, sid, R)
+        if not t:
+            raise HTTPException(404, "Kontrakt topilmadi")
+        ort = t["hisob"]["ortiqcha"]
+        band = con.execute("SELECT COALESCE(SUM(summa),0) s FROM kt_qaytarish WHERE student_id=? AND yil=? AND holat='yangi'", (sid, R["yil"])).fetchone()["s"]
+        if summa <= 0 or summa > ort - band:
+            raise HTTPException(400, f"Qaytarish mumkin bo‘lgan summa: {_fmt(max(0, ort - band))} so‘m")
+        qid = con.execute("INSERT INTO kt_qaytarish(student_id,yil,summa,izoh,created_at,by_user) VALUES(?,?,?,?,?,?)",
+                          (sid, R["yil"], summa, (izoh or "")[:500], db.now(), by)).lastrowid
+        con.commit()
+        return qid
+
+    @app.post("/api/kontrakt/qaytarish", tags=["Kontrakt"])
+    def kt_refund_req(body: QaytIn, request: Request, u=Depends(role("talaba")), con=Depends(kcon)):
+        """Talaba ortiqcha to‘lovni qaytarishni so‘raydi (karta raqami so‘ralmaydi – rekvizitlar buxgalteriyada aniqlanadi)."""
+        if not u["student_id"]:
+            raise HTTPException(404, "Kontrakt topilmadi")
+        qid = _qayt_add(con, u["student_id"], int(body.summa), body.izoh, u["id"], rules(con))
+        SEC.audit(con, u, "kontrakt_qaytarish_sorov", {"sid": u["student_id"], "summa": body.summa}, ip(request))
+        return {"ok": True, "id": qid}
+
+    @app.post("/api/kontrakt/talaba/{sid}/qaytarish", tags=["Kontrakt"])
+    def kt_refund_add(sid: int, body: QaytIn, request: Request, u=Depends(bux), con=Depends(kcon)):
+        qid = _qayt_add(con, sid, int(body.summa), body.izoh, u["id"], rules(con))
+        SEC.audit(con, u, "kontrakt_qaytarish_sorov", {"sid": sid, "summa": body.summa}, ip(request))
+        return {"ok": True, "id": qid}
+
+    @app.post("/api/kontrakt/qaytarish/{qid}/qaror", tags=["Kontrakt"])
+    def kt_refund_decide(qid: int, body: QaytQaror, request: Request, u=Depends(bux), con=Depends(kcon)):
+        q = con.execute("SELECT * FROM kt_qaytarish WHERE id=?", (qid,)).fetchone()
+        if not q:
+            raise HTTPException(404, "So‘rov topilmadi")
+        if q["holat"] != "yangi":
+            raise HTTPException(400, "So‘rov allaqachon ko‘rib chiqilgan")
+        pid = None
+        if body.holat == "qaytarildi":
+            s = pdate(body.sana) if body.sana else date.today().isoformat()
+            pid = con.execute("INSERT INTO kt_tolov(student_id,yil,sana,summa,hujjat,manba,by_user,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                              (q["student_id"], q["yil"], s, -int(q["summa"]), (body.hujjat or "")[:60], "qaytarish", u["id"], db.now())).lastrowid
+        elif body.holat == "rad":
+            if not body.javob.strip():
+                raise HTTPException(400, "Rad etish sababini yozing")
+        else:
+            raise HTTPException(400, "Holat: qaytarildi yoki rad")
+        con.execute("UPDATE kt_qaytarish SET holat=?, javob=?, tolov_id=?, reviewed_by=?, reviewed_at=? WHERE id=?",
+                    (body.holat, body.javob[:500], pid, u["id"], db.now(), qid))
+        con.commit()
+        SEC.audit(con, u, "kontrakt_qaytarish_" + body.holat, {"sid": q["student_id"], "summa": q["summa"]}, ip(request))
+        try:
+            from . import telegram_bot as TG
+            us = con.execute("SELECT id FROM users WHERE student_id=?", (q["student_id"],)).fetchone()
+            if us:
+                TG.notify_user(con, us["id"], f"💳 Ortiqcha to‘lovni qaytarish so‘rovingiz ({_fmt(q['summa'])} so‘m): " +
+                               ("qaytarildi ✅" if body.holat == "qaytarildi" else f"rad etildi. Sabab: {body.javob}"))
+        except Exception:
+            pass
+        return {"ok": True}
+
+    # ---------- kunlik kassa
+    @app.get("/api/kontrakt/kassa", tags=["Kontrakt"])
+    def kt_cash(request: Request, kun: str = "", tur: str = "json", u=Depends(view), con=Depends(kcon)):
+        kun = pdate(kun) if kun else _tz_now().date().isoformat()
+        if not kun:
+            raise HTTPException(400, "Sana noto‘g‘ri")
+        k = kassa(con, rules(con), kun, scope(con, u))
+        if tur == "excel":
+            SEC.audit(con, u, "kontrakt_kassa_yuklab", {"kun": kun}, ip(request))
+            return Response(kassa_xlsx(k), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            headers={"Content-Disposition": f'attachment; filename="kassa_{kun}.xlsx"'})
+        if tur == "pdf":
+            SEC.audit(con, u, "kontrakt_kassa_yuklab", {"kun": kun}, ip(request))
+            return Response(kassa_pdf(k), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="kassa_{kun}.pdf"'})
+        return k
+
+    # ---------- to‘liq statistika (admin va rahbariyat istalgan vaqtda yuklab oladi)
+    @app.get("/api/kontrakt/statistika", tags=["Kontrakt"])
+    def kt_stats(request: Request, u=Depends(view), con=Depends(kcon)):
+        rows = scoped_rows(con, u, rules(con))
+        SEC.audit(con, u, "kontrakt_statistika_yuklab", {"soni": len(rows)}, ip(request))
+        return Response(statistika_xlsx(rows, svod(rows)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="kontrakt_statistika_{date.today().isoformat()}.xlsx"'})
+
+    # ---------- o‘zgarishlar jurnali
+    JN = {"kontrakt_tahrir": "Shartnoma tahrirlandi", "kontrakt_tolov_qoshildi": "To‘lov qo‘shildi", "kontrakt_tolov_ochirildi": "To‘lov o‘chirildi",
+          "kontrakt_yuklandi": "Fayl yuklandi", "kontrakt_chek_yuklandi": "Talaba chek yukladi", "kontrakt_chek_qabul": "Chek qabul qilindi", "kontrakt_chek_rad": "Chek rad etildi",
+          "kontrakt_qoidalar": "Qoidalar o‘zgardi", "kontrakt_narx": "Narx o‘zgardi", "kontrakt_rol_berildi": "Rol berildi",
+          "kontrakt_rol_olindi": "Rol olindi", "kontrakt_qaytarish_sorov": "Qaytarish so‘rovi", "kontrakt_qaytarish_qaytarildi": "Pul qaytarildi",
+          "kontrakt_qaytarish_rad": "Qaytarish rad etildi", "kontrakt_eksport": "Excel yuklab olindi", "kontrakt_ogohlantirish": "Guruhlarga xat yuborildi",
+          "kontrakt_kassa_yuklab": "Kassa hisoboti yuklab olindi", "kontrakt_statistika_yuklab": "Statistika yuklab olindi"}
+
+    @app.get("/api/kontrakt/jurnal", tags=["Kontrakt"])
+    def kt_journal(q: str = "", amal: str = "", limit: int = 300, u=Depends(view), con=Depends(kcon)):
+        if u["role"] == "rahbariyat" and scope(con, u) is not None:
+            raise HTTPException(403, "Jurnal rahbariyat, buxgalteriya, registrator ofisi va administrator uchun")
+        sql, a = "SELECT id, ts, login, role, action, details FROM audit_log WHERE action LIKE 'kontrakt%'", []
+        if amal:
+            sql += " AND action=?"
+            a.append(amal)
+        if q:
+            sql += " AND (login LIKE ? OR details LIKE ?)"
+            a += [f"%{q}%", f"%{q}%"]
+        rows = [dict(r) for r in con.execute(sql + " ORDER BY id DESC LIMIT ?", (*a, max(1, min(limit, 2000))))]
+        names = {}
+        for r in rows:
+            try:
+                d = json.loads(r["details"] or "{}")
+            except ValueError:
+                d = {}
+            r["details"] = d
+            r["amal_nomi"] = JN.get(r["action"], r["action"])
+            sid = d.get("sid") if isinstance(d, dict) else None
+            if sid and sid not in names:
+                x = con.execute("SELECT COALESCE(r.full_name, k.fio, (SELECT us.full_name FROM users us WHERE us.student_id=k.student_id LIMIT 1)) n FROM kt_shartnoma k LEFT JOIN roster r ON r.student_id=k.student_id WHERE k.student_id=?",
+                                (sid,)).fetchone()
+                names[sid] = x["n"] if x else None
+            r["talaba"] = names.get(sid)
+        return {"rows": rows, "amallar": JN}
+
+    # ---------- grant va stipendiya
+    @app.get("/api/kontrakt/grantlar", tags=["Kontrakt"])
+    def kt_grants(tur: str = "json", u=Depends(view), con=Depends(kcon)):
+        gh = grant_hisobot(scoped_rows(con, u, rules(con)))
+        if tur == "excel":
+            return Response(grant_xlsx(gh), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            headers={"Content-Disposition": 'attachment; filename="grant_stipendiya.xlsx"'})
+        return {**gh, "stip_nomlari": STIP_N}
+
+    # ---------- guruh chatlariga xushmuomala xat (AI)
+    def bux_or_reg(u=Depends(role("rahbariyat")), con=Depends(kcon)):
+        if not (is_bux(con, u) or "registrator" in roles_of(con, u)):
+            raise HTTPException(403, "Bu amal buxgalteriya yoki registrator ofisi uchun")
+        return u
+
+    @app.get("/api/kontrakt/ogohlantirish", tags=["Kontrakt"])
+    def kt_warn_list(u=Depends(view), con=Depends(kcon)):
+        gs = guruh_qarz(con, rules(con))
+        f = scope(con, u)
+        if f is not None:
+            ok = {r["id"] for r in con.execute("SELECT id FROM groups_ WHERE faculty_id=?", (f,))}
+            gs = [g for g in gs if g["group_id"] in ok]
+        return {"guruhlar": gs, "tg": bool(gs) or bool(con.execute("SELECT name FROM sqlite_master WHERE name='tg_groups'").fetchone())}
+
+    @app.post("/api/kontrakt/ogohlantirish/korish", tags=["Kontrakt"])
+    def kt_warn_preview(body: OgohIn, u=Depends(bux_or_reg), con=Depends(kcon)):
+        gs = [g for g in guruh_qarz(con, rules(con)) if g["qarzdorlar"] and (not body.group_ids or g["group_id"] in body.group_ids)]
+        if not gs:
+            raise HTTPException(400, "Telegram chatiga ulangan va qarzdori bor guruh yo‘q")
+        g = gs[0]
+        return {**ogoh_matn(con, g["guruh"], g["qarzdorlar"], body.ai), "guruh": g["guruh"], "soni": len(gs)}
+
+    @app.post("/api/kontrakt/ogohlantirish", tags=["Kontrakt"])
+    def kt_warn_send(body: OgohIn, request: Request, u=Depends(bux_or_reg), con=Depends(kcon)):
+        """Har bir guruhga alohida xat: ismlar yo‘q, faqat soni va buxgalteriyaga taklif."""
+        gs = [g for g in guruh_qarz(con, rules(con)) if g["qarzdorlar"] and (not body.group_ids or g["group_id"] in body.group_ids)]
+        try:
+            from . import telegram_bot as TG
+        except Exception:
+            raise HTTPException(400, "Telegram bot moduli o‘rnatilmagan")
+        sent = 0
+        for g in gs:
+            if body.matn:
+                low = body.matn.lower()
+                if any(w in low for w in TAQIQ):
+                    raise HTTPException(400, "Matnda talabani ranjitishi mumkin bo‘lgan so‘z bor – tahrirlang")
+                txt = body.matn.replace("{guruh}", g["guruh"]).replace("{soni}", str(g["qarzdorlar"]))
+            else:
+                txt = ogoh_matn(con, g["guruh"], g["qarzdorlar"], body.ai)["matn"]
+            try:
+                TG.send(con, g["chat_id"], txt)
+                sent += 1
+            except Exception:
+                pass
+        SEC.audit(con, u, "kontrakt_ogohlantirish", {"guruhlar": len(gs), "yuborildi": sent}, ip(request))
+        return {"ok": True, "yuborildi": sent, "guruhlar": len(gs)}
+
+    # ---------- haftalik hisobot (kurator / dekan o‘z rolida ko‘radi)
+    @app.get("/api/kontrakt/haftalik", tags=["Kontrakt"])
+    def kt_weekly(u=Depends(current_user), con=Depends(kcon)):
+        lazy(con)
+        R = rules(con)
+        if u["role"] == "oqituvchi":
+            sids = {r["id"] for r in con.execute("SELECT s.id FROM students s JOIN teacher_groups tg ON tg.group_id=s.group_id WHERE tg.user_id=?", (u["id"],))}
+            rs = [r for r in all_rows(con, R) if r["sid"] in sids and r["holat"] == "qarzdor"]
+        elif u["role"] in ("rahbariyat", "admin"):
+            rs = [r for r in scoped_rows(con, u, R) if r["holat"] == "qarzdor"]
+        else:
+            raise HTTPException(403, "Ruxsat yo‘q")
+        prev = [dict(r) for r in con.execute("SELECT hafta, soni, summa FROM kt_haftalik WHERE user_id=? ORDER BY hafta DESC LIMIT 8", (u["id"],))]
+        rs.sort(key=lambda r: -r["jami"])
+        return {"soni": len(rs), "summa": sum(r["jami"] for r in rs), "rows": rs, "oldingi": prev}
+
+    @app.post("/api/kontrakt/haftalik/yubor", tags=["Kontrakt"])
+    def kt_weekly_send(u=Depends(bux_or_reg), con=Depends(kcon)):
+        return tg_haftalik(con, force=True)
+
     @app.get("/api/v1/kontrakt/cron", tags=["Kontrakt"])
     def kt_cron(k: str = "", con=Depends(kcon)):
         sec = db.get_setting(con, "tg_secret", "") or ""
         if not sec or k != sec[:16]:
             raise HTTPException(403, "Ruxsat yo‘q")
-        return tg_eslatma(con)
+        return {**tg_eslatma(con), "haftalik": tg_haftalik(con)}
