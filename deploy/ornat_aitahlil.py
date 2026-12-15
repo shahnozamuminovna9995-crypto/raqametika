@@ -29,7 +29,7 @@ r = subprocess.run(["python3.12", "-c", "import app.main as m; print('import OK'
 print(r.stdout.strip(), r.stderr[-600:])
 if "import OK" not in r.stdout:
     for p, b in bak.items():
-        if p.endswith(".py"): shutil.copy2(b, p)
+        if p.endswith(("main.py", "index.html")): shutil.copy2(b, p)
     if not bak.get(f"{A}/ai_tahlil.py"): os.remove(f"{A}/ai_tahlil.py")
     print("XATO: .py fayllar tiklandi"); sys.exit(1)
 os.utime("/var/www/raqametikanavoiy_pythonanywhere_com_wsgi.py"); print("wsgi touched")
