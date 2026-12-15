@@ -30,6 +30,8 @@
 .tqx-step h3{margin:0;font-size:16px}
 .tqx-ed{display:grid;grid-template-columns:200px 1fr 340px;gap:12px;align-items:start}
 .tqx-tb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0}
+.tqx-st{font-size:12.5px;padding:4px 9px;border-radius:999px;background:var(--surface2);color:var(--muted)}.tqx-st.ok{color:#15803d;background:rgba(22,163,74,.12)}.tqx-st.wait{color:#b45309;background:rgba(245,158,11,.14)}.tqx-st.bad{color:#b91c1c;background:rgba(220,38,38,.12)}
+.tqx-where{margin:4px 0 12px;padding:9px 12px;border-radius:10px;background:rgba(37,99,235,.08);font-size:13.5px;line-height:1.45}
 .tqx-tb input.tt{font:inherit;font-weight:700;font-size:16px;padding:7px 10px;border-radius:10px;border:1px solid var(--input-line);background:var(--input);color:var(--ink);min-width:240px;flex:1}
 .tqx-thumbs{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 170px);overflow:auto;padding-right:4px}
 .tqx-thumbs .th{position:relative;border-radius:8px;border:3px solid transparent;cursor:pointer}
@@ -78,9 +80,11 @@
   const wideModal = (html, fn) => modal(html, bg => { bg.querySelector(".modal").classList.add("tqx-wide"); fn && fn(bg); });
   const dl = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
   const fname = s => (String(s || "taqdimot").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "taqdimot");
-  const mark = () => { TQ.dirty = true; const b = document.getElementById("tqSave"); if (b) b.textContent = "💾 " + t("Saqlash") + " •"; };
+  const saveSt = (txt, cls) => { const el = document.getElementById("tqSt"); if (el) { el.textContent = txt; el.className = "tqx-st " + (cls || ""); } };
+  const mark = () => { TQ.dirty = true; saveSt("✎ " + t("O‘zgarishlar saqlanmoqda…"), "wait"); clearTimeout(TQ.autoT); TQ.autoT = setTimeout(() => { if (TQ.dirty && TQ.deck) save(true); }, 3000); };
 
   /* ================================================================== KUTUBXONA */
+  window.addEventListener("beforeunload", e => { if (TQ.deck && TQ.dirty) { save(true); e.preventDefault(); e.returnValue = ""; } });
   PAGES.taqdimot = async c => {
     TQ.c = c; css(); await cat(); await aiState();
     if (TQ.deck && TQ.dirty) return editor();
@@ -93,7 +97,8 @@
     c.innerHTML = `<div class="tqx-hero"><h2>🎞 ${t("Taqdimot konstruktori")}</h2>
       <p>${t("Mavzu, fan va dars turini tanlang – platforma pedagogik tuzilmaga mos, animatsiyali, zamonaviy taqdimot va mavzuga oid interfaol o‘yinlarni tayyorlaydi. Maqsad – talabani fanga qiziqtiradigan dars.")}</p>
       <div class="row"><button class="btn" id="tqNew">＋ ${t("Yangi taqdimot")}</button>${aiOn() ? `<button class="btn ghost" id="tqAiNew">🤖 ${t("AI bilan yaratish")}</button><button class="btn ghost" id="tqLect">📖 ${t("Ma’ruza matni tayyorlash")}</button>` : ""}<button class="btn ghost" id="tqLive">📡 ${t("Jonli dars (talabalar telefondan)")}</button>${TQ.ai && TQ.ai.can_set ? `<button class="btn ghost" id="tqAiSet">⚙ ${t("AI sozlamasi")}</button>` : ""}</div></div>
-      <div class="card"><h3>${t("Mening taqdimotlarim")} <span class="muted">(${list.length})</span></h3>
+      <div class="card"><h3>📁 ${t("Mening taqdimotlarim")} <span class="muted">(${list.length})</span></h3>
+      <p class="tqx-where">☁ ${t("Taqdimotlaringiz platforma serverida, shaxsiy hisobingizda saqlanadi. Boshqa kompyuter yoki telefondan kirsangiz ham shu ro‘yxatda turadi. Muharrirdagi har bir o‘zgarish 3 soniyada avtomatik saqlanadi. Faylni kompyuterga olish uchun muharrirda «⬇ Eksport» (PowerPoint, PDF, HTML) tugmasini bosing.")}</p>
       ${list.length ? `<div class="tqx-lib">${list.map(x => `<div class="it" data-id="${x.id}"><div class="th" data-th="${x.id}" style="min-height:130px;background:var(--surface2)"></div><div class="meta"><b>${E(x.title)}</b>
         <span class="muted">${E((K.lesson_types[x.lesson_type] || {}).name || "")} · ${E((K.subjects[x.subject] || {}).name || "")} · ${x.n_slides} ${t("slayd")}</span><span class="muted">${fdate(x.updated_at)}</span>
         <div class="row"><button class="btn small" data-o="${x.id}">✎ ${t("Ochish")}</button><button class="btn ghost small" data-p="${x.id}">▶</button><button class="btn ghost small" data-c="${x.id}" title="${t("Nusxa")}">⧉</button><span class="spacer"></span><button class="btn ghost small" data-d="${x.id}" title="${t("O‘chirish")}">🗑</button></div></div></div>`).join("")}</div>`
@@ -175,7 +180,7 @@
             try { deck = await aiFillDeck(deck, st); } catch (ae) { aiErr = ae.message; }
           }
           TQ.deck = prep(deck); TQ.id = null; TQ.sel = 0; TQ.dirty = true;
-          editor();
+          editor(); save(true);
           if (aiErr) modal(`<h3>⚠ ${t("AI ishlamadi")}</h3><div class="warnbox">${E(aiErr)}</div><p>${t("Taqdimot AI’siz, shablon va matningiz asosida tayyorlandi. Keyinroq muharrirdagi «🤖 AI» tugmasi bilan slaydlarni to‘ldirishingiz mumkin.")}</p><div class="row"><span class="spacer"></span>${TQ.ai && TQ.ai.can_set ? `<button class="btn ghost" id="aeS">⚙ ${t("AI sozlamasi")}</button>` : ""}<button class="btn" data-close>${t("Tushunarli")}</button></div>`, bg => { const b = bg.querySelector("#aeS"); if (b) b.onclick = () => { bg.remove(); aiSettings(); }; });
           else setTimeout(() => gamesModal(true), 300);
         } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = "✨ " + t("Taqdimotni yaratish"); }
@@ -190,17 +195,17 @@
     c.innerHTML = `<div class="tqx-tb"><button class="btn ghost small" id="eLib">← ${t("Kutubxona")}</button><input class="tt" id="eTitle" value="${E(d.title)}">
       <button class="btn ghost small" id="eDes">🎨 ${t("Dizayn")}</button><button class="btn ghost small" id="eAn">✨ ${t("Animatsiya")}</button><button class="btn ghost small" id="eGm">🎮 ${t("O‘yinlar")}</button>
       <button class="btn ghost small" id="ePl">🧭 ${t("Pedagogik tahlil")}</button>${aiOn() ? `<button class="btn ghost small" id="eAi">🤖 AI</button>` : ""}<button class="btn ghost small" id="eVid">🎬 ${t("Video darslik")}</button>
-      <button class="btn ghost small" id="eExp">⬇ ${t("Eksport")}</button><button class="btn ghost small" id="eLive">📡 ${t("Jonli dars")}</button><button class="btn small" id="ePres">▶ ${t("Namoyish")}</button><button class="btn small" id="tqSave">💾 ${t("Saqlash")}${TQ.dirty ? " •" : ""}</button></div>
+      <button class="btn ghost small" id="eExp">⬇ ${t("Eksport")}</button><button class="btn ghost small" id="eLive">📡 ${t("Jonli dars")}</button><button class="btn small" id="ePres">▶ ${t("Namoyish")}</button><button class="btn small" id="tqSave">💾 ${t("Saqlash")}</button><span class="tqx-st ${TQ.dirty ? "wait" : "ok"}" id="tqSt" title="${t("Taqdimot platforma serverida, shaxsiy hisobingizda saqlanadi")}">${TQ.dirty ? "✎ " + t("O‘zgarishlar saqlanmoqda…") : "☁ " + t("Saqlangan – «Mening taqdimotlarim»da")}</span></div>
       <div class="tqx-ed"><div class="tqx-thumbs" id="eTh"></div><div><div class="tqx-main"><div class="pv" id="ePv"></div></div>
       <div class="row mt"><button class="btn ghost small" id="eAdd">＋ ${t("Slayd qo‘shish")}</button><button class="btn ghost small" id="eDup">⧉ ${t("Nusxa")}</button><button class="btn ghost small" id="eUp">↑</button><button class="btn ghost small" id="eDn">↓</button><button class="btn ghost small" id="eDel">🗑 ${t("O‘chirish")}</button><span class="spacer"></span><button class="btn ghost small" id="ePrev">◀</button><span class="muted" id="eCnt"></span><button class="btn ghost small" id="eNext">▶</button></div></div>
       <div class="tqx-side" id="eSide"></div></div>`;
     const $c = s => c.querySelector(s);
-    $c("#eLib").onclick = () => { if (TQ.dirty && !confirm(t("Saqlanmagan o‘zgarishlar bor. Chiqilsinmi?"))) return; TQ.dirty = false; library(); };
+    $c("#eLib").onclick = async () => { clearTimeout(TQ.autoT); if (TQ.dirty && !(await save(true)) && !confirm(t("Saqlanmagan o‘zgarishlar bor. Chiqilsinmi?"))) return; TQ.dirty = false; library(); };
     $c("#eTitle").oninput = e => { d.title = e.target.value; if (d.slides[0] && d.slides[0].type === "title") { d.slides[0].title = d.title; } mark(); drawThumb(0); if (TQ.sel === 0) drawPv(); };
     $c("#eDes").onclick = designModal; $c("#eAn").onclick = animModal; $c("#eGm").onclick = () => gamesModal(false); $c("#ePl").onclick = planModal;
     if ($c("#eAi")) $c("#eAi").onclick = aiMenu; $c("#eLive").onclick = () => liveModal(d); $c("#eVid").onclick = videoModal; $c("#eExp").onclick = exportModal;
     $c("#ePres").onclick = () => TQP.present(d, { start: TQ.sel, fullscreen: true, onClose: () => drawPv() });
-    $c("#tqSave").onclick = save;
+    $c("#tqSave").onclick = () => save(false);
     $c("#eAdd").onclick = addSlideModal;
     $c("#eDup").onclick = () => { const s = JSON.parse(JSON.stringify(d.slides[TQ.sel])); s.id = "s" + Math.random().toString(36).slice(2, 9); d.slides.splice(TQ.sel + 1, 0, s); TQ.sel++; mark(); drawAll(); };
     $c("#eUp").onclick = () => { const i = TQ.sel; if (i > 0) { [d.slides[i - 1], d.slides[i]] = [d.slides[i], d.slides[i - 1]]; TQ.sel--; mark(); drawAll(); } };
@@ -345,14 +350,26 @@
       });
     });
   }
-  async function save() {
-    const d = TQ.deck; const b = document.getElementById("tqSave");
-    try {
-      d.plan = await api("/api/taqdimot/reja", { method: "POST", body: d });
-      if (TQ.id) await api("/api/taqdimot/" + TQ.id, { method: "PUT", body: d });
-      else TQ.id = (await api("/api/taqdimot", { method: "POST", body: d })).id;
-      TQ.dirty = false; if (b) b.textContent = "💾 " + t("Saqlash"); toast(t("Saqlandi"), "ok");
-    } catch (e) { toast(e.message, "bad"); }
+  async function save(silent) {
+    const d = TQ.deck; if (!d) return false;
+    clearTimeout(TQ.autoT);
+    if (TQ.saving) { TQ.again = true; return TQ.saving; }
+    saveSt("⏳ " + t("Saqlanmoqda…"), "wait");
+    TQ.saving = (async () => {
+      try {
+        TQ.dirty = false;
+        d.plan = await api("/api/taqdimot/reja", { method: "POST", body: d });
+        if (TQ.id) await api("/api/taqdimot/" + TQ.id, { method: "PUT", body: d });
+        else TQ.id = (await api("/api/taqdimot", { method: "POST", body: d })).id;
+        const tm = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        saveSt("✓ " + t("Saqlandi") + " " + tm + " – " + t("«Mening taqdimotlarim»da"), "ok");
+        if (!silent) toast(t("Saqlandi") + ": " + t("Taqdimot konstruktori") + " → " + t("Mening taqdimotlarim"), "ok");
+        return true;
+      } catch (e) { TQ.dirty = true; saveSt("⚠ " + t("Saqlanmadi") + ": " + e.message, "bad"); toast(e.message, "bad"); return false; }
+    })();
+    const r = await TQ.saving; TQ.saving = null;
+    if (TQ.again) { TQ.again = false; if (TQ.dirty) return save(true); }
+    return r;
   }
 
   /* ================================================================== DIZAYN, ANIMATSIYA */
@@ -649,7 +666,7 @@ Faqat JSON: {"title","items":[...],"notes","extra":{}}`, true);
             const r = await gem(`Mavzu: «${d.title}». ${ctxLine(d)} Har bir slayd uchun o‘qituvchi aytadigan 3–6 gaplik tushuntirish matnini yozing (o‘zbek, lotin), video darslik ovozi uchun ham mos. Slaydlar: ${JSON.stringify(d.slides.map(s => ({ title: s.title, items: s.items })))}. Faqat JSON: {"notes":["...", ...]} – soni slaydlar soniga teng.`, true);
             (r.notes || []).forEach((n, i) => { if (d.slides[i]) d.slides[i].notes = String(n); });
           }
-          TQ.dirty = true; editor(); toast(t("Tayyor"), "ok");
+          editor(); mark(); toast(t("Tayyor"), "ok");
         } catch (e) { toast(e.message, "bad"); }
       });
     });

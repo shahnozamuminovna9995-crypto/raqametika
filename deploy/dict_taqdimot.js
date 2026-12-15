@@ -246,5 +246,12 @@ Object.assign(DICT, {
 "Ulangan": ["Подключено", "Connected"],
 "AI’ni o‘chirish": ["Отключить ИИ", "Turn off AI"],
 "AI o‘chirildi": ["ИИ отключён", "AI turned off"],
-"Sun’iy intellekt hali ulanmagan (administrator sozlaydi)": ["ИИ ещё не подключён (настраивает администратор)", "AI is not connected yet (the administrator sets it up)"]
+"Sun’iy intellekt hali ulanmagan (administrator sozlaydi)": ["ИИ ещё не подключён (настраивает администратор)", "AI is not connected yet (the administrator sets it up)"],
+"O‘zgarishlar saqlanmoqda…": ["Изменения сохраняются…", "Saving changes…"],
+"Taqdimotlaringiz platforma serverida, shaxsiy hisobingizda saqlanadi. Boshqa kompyuter yoki telefondan kirsangiz ham shu ro‘yxatda turadi. Muharrirdagi har bir o‘zgarish 3 soniyada avtomatik saqlanadi. Faylni kompyuterga olish uchun muharrirda «⬇ Eksport» (PowerPoint, PDF, HTML) tugmasini bosing.": ["Ваши презентации хранятся на сервере платформы, в вашей личной учётной записи. Войдя с другого компьютера или телефона, вы увидите их в этом списке. Каждое изменение в редакторе сохраняется автоматически через 3 секунды. Чтобы получить файл на компьютер, нажмите в редакторе «⬇ Экспорт» (PowerPoint, PDF, HTML).", "Your presentations are stored on the platform server, in your personal account. Log in from another computer or phone and they are in this list. Every change in the editor is saved automatically after 3 seconds. To get a file on your computer, press “⬇ Export” (PowerPoint, PDF, HTML) in the editor."],
+"Taqdimot platforma serverida, shaxsiy hisobingizda saqlanadi": ["Презентация хранится на сервере платформы, в вашей учётной записи", "The presentation is stored on the platform server, in your account"],
+"Saqlangan – «Mening taqdimotlarim»da": ["Сохранено – в «Мои презентации»", "Saved – in “My presentations”"],
+"Saqlanmoqda…": ["Сохранение…", "Saving…"],
+"«Mening taqdimotlarim»da": ["в «Мои презентации»", "in “My presentations”"],
+"Saqlanmadi": ["Не сохранено", "Not saved"]
 });
