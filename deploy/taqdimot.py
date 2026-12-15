@@ -13,6 +13,11 @@ from xml.sax.saxutils import escape as xesc
 
 from . import taqdimot_katalog as K
 
+try:  # FastAPI annotatsiyalarni modul darajasida qidiradi (from __future__ annotations)
+    from fastapi import Request
+except Exception:  # noqa: BLE001
+    Request = Any
+
 MAX_DECK = 4_000_000  # saqlanadigan taqdimot hajmi (rasmlar bilan), bayt
 
 
@@ -780,6 +785,7 @@ def register(app, role, get_con):
         return con
 
     register_live(app, role, get_con)
+    register_ai(app, role, get_con)
 
     @app.get("/api/taqdimot/katalog", tags=["Taqdimot"])
     def tq_catalog(u=Depends(role(*EDIT))):
@@ -1043,3 +1049,133 @@ def register_live(app, role, get_con):
         if not cur.rowcount:
             raise HTTPException(400, "Siz bu savolga javob bergansiz")
         return {"ok": True}
+
+
+# ================================================================== SUN’IY INTELLEKT: bitta kalit serverda (administrator bir marta kiritadi)
+GEM = "https://generativelanguage.googleapis.com/v1beta/"
+AI_DAY_LIMIT = 150  # bir o‘qituvchi uchun kunlik so‘rovlar
+
+
+def _gem_get(path: str, key: str):
+    import urllib.request
+    req = urllib.request.Request(GEM + path, headers={"x-goog-api-key": key})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _gem_err(e) -> str:
+    try:
+        j = json.loads(e.read().decode("utf-8"))
+        m = (j.get("error") or {}).get("message") or str(e)
+    except Exception:  # noqa: BLE001
+        m = str(e)
+    if "API key not valid" in m or "API_KEY_INVALID" in m:
+        return "Google kalitni qabul qilmadi (kalit noto‘g‘ri)."
+    return m[:300]
+
+
+def pick_models(key: str) -> list[str]:
+    j = _gem_get("models?pageSize=200", key)
+    ok = [m["name"] for m in j.get("models", []) if "generateContent" in (m.get("supportedGenerationMethods") or [])
+          and "gemini" in m["name"] and not re.search(r"image|tts|audio|live|embed|vision|thinking-exp|learnlm|robotics|computer", m["name"])]
+
+    def score(n):
+        v = re.search(r"gemini-(\d+(?:\.\d+)?)", n)
+        return ((float(v.group(1)) if v else 0) * 10 + (3 if "flash" in n else 0) + (1 if "pro" in n else 0)
+                - (2 if "lite" in n else 0) - (1.5 if re.search(r"preview|exp", n) else 0) - (0.5 if re.search(r"-\d{3}$", n) else 0))
+    return sorted(ok, key=score, reverse=True)
+
+
+def gem_generate(key: str, model: str, prompt: str, as_json: bool) -> str:
+    import urllib.request
+    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.7, "maxOutputTokens": 32768}}
+    if as_json:
+        body["generationConfig"]["responseMimeType"] = "application/json"
+    req = urllib.request.Request(GEM + f"{model}:generateContent", data=json.dumps(body).encode("utf-8"),
+                                 headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST")
+    with urllib.request.urlopen(req, timeout=170) as r:
+        j = json.loads(r.read().decode("utf-8"))
+    parts = (((j.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    return "".join(p.get("text", "") for p in parts if not p.get("thought"))
+
+
+def register_ai(app, role, get_con):
+    import urllib.error
+    from fastapi import Body, Depends, HTTPException, Request
+    from . import db as _db
+    TEACH = ("oqituvchi", "rahbariyat", "admin")
+    use: dict = {}
+
+    def can_set(con, u, request) -> bool:
+        if u["role"] == "admin":
+            return True
+        try:
+            from . import main as M
+            org = M.SEC.session_origin(con, request.cookies.get(M.COOKIE))
+            return bool(org)
+        except Exception:  # noqa: BLE001
+            return False
+
+    @app.get("/api/taqdimot/ai/holat", tags=["Taqdimot"])
+    def ai_state(request: Request, u=Depends(role(*TEACH)), con=Depends(get_con)):
+        k = _db.get_setting(con, "gemini_key", "") or ""
+        return {"enabled": bool(k), "model": _db.get_setting(con, "gemini_model", "") or "", "can_set": can_set(con, u, request),
+                "key_tail": ("…" + k[-4:]) if k and can_set(con, u, request) else ""}
+
+    @app.put("/api/taqdimot/ai/kalit", tags=["Taqdimot"])
+    def ai_set(request: Request, body: dict = Body(...), u=Depends(role(*TEACH)), con=Depends(get_con)):
+        if not can_set(con, u, request):
+            raise HTTPException(403, "Faqat administrator AI kalitini o‘rnatadi")
+        key = re.sub(r"\s+", "", str(body.get("key") or ""))
+        if not key:
+            _db.set_setting(con, "gemini_key", "")
+            con.commit()
+            return {"ok": True, "enabled": False}
+        if not re.match(r"^AIza[0-9A-Za-z_-]{30,}$", key):
+            raise HTTPException(400, "Bu Gemini API kaliti emas: kalit «AIza» bilan boshlanadi (taxminan 39 belgi).")
+        try:
+            models = pick_models(key)
+        except urllib.error.HTTPError as e:
+            raise HTTPException(400, _gem_err(e))
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, f"Google bilan aloqa yo‘q: {e}")
+        if not models:
+            raise HTTPException(400, "Mos Gemini modeli topilmadi")
+        _db.set_setting(con, "gemini_key", key)
+        _db.set_setting(con, "gemini_model", models[0])
+        con.commit()
+        return {"ok": True, "enabled": True, "model": models[0]}
+
+    @app.post("/api/taqdimot/ai", tags=["Taqdimot"])
+    def ai_call(body: dict = Body(...), u=Depends(role(*TEACH)), con=Depends(get_con)):
+        key = _db.get_setting(con, "gemini_key", "") or ""
+        if not key:
+            raise HTTPException(400, "Sun’iy intellekt hali ulanmagan (administrator sozlaydi)")
+        prompt = str(body.get("prompt") or "")[:60000]
+        if not prompt.strip():
+            raise HTTPException(400, "Bo‘sh so‘rov")
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        k = (u["id"], day)
+        if use.get(k, 0) >= AI_DAY_LIMIT:
+            raise HTTPException(429, "Bugungi AI so‘rovlar limiti tugadi")
+        use[k] = use.get(k, 0) + 1
+        model = _db.get_setting(con, "gemini_model", "") or "models/gemini-2.5-flash"
+        try:
+            txt = gem_generate(key, model, prompt, bool(body.get("json")))
+        except urllib.error.HTTPError as e:
+            msg = _gem_err(e)
+            if e.code == 404:  # model eskirgan bo‘lsa – yangisini tanlab qayta urinish
+                try:
+                    model = pick_models(key)[0]
+                    _db.set_setting(con, "gemini_model", model)
+                    con.commit()
+                    txt = gem_generate(key, model, prompt, bool(body.get("json")))
+                except Exception:  # noqa: BLE001
+                    raise HTTPException(502, "AI: " + msg)
+            else:
+                raise HTTPException(429 if e.code == 429 else 502, "AI: " + ("Google limiti tugadi, birozdan keyin urinib ko‘ring" if e.code == 429 else msg))
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, f"AI bilan aloqa yo‘q: {e}")
+        if not txt:
+            raise HTTPException(502, "AI javob bermadi, qayta urinib ko‘ring")
+        return {"text": txt}

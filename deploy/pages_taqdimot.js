@@ -6,7 +6,7 @@
   const TQ = { cat: null, deck: null, id: null, sel: 0, dirty: false, c: null };
   const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const lines = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
-  const LS = { key: "tq_gemini_key", model: "tq_gemini_model" };
+  
 
   const CSS = `
 .tqx-hero{border-radius:20px;padding:26px 28px;color:#fff;background:linear-gradient(120deg,#4f46e5 0%,#7c3aed 45%,#db2777 100%);position:relative;overflow:hidden;margin-bottom:16px}
@@ -82,7 +82,7 @@
 
   /* ================================================================== KUTUBXONA */
   PAGES.taqdimot = async c => {
-    TQ.c = c; css(); await cat();
+    TQ.c = c; css(); await cat(); await aiState();
     if (TQ.deck && TQ.dirty) return editor();
     library();
   };
@@ -92,7 +92,7 @@
     const K = TQ.cat;
     c.innerHTML = `<div class="tqx-hero"><h2>🎞 ${t("Taqdimot konstruktori")}</h2>
       <p>${t("Mavzu, fan va dars turini tanlang – platforma pedagogik tuzilmaga mos, animatsiyali, zamonaviy taqdimot va mavzuga oid interfaol o‘yinlarni tayyorlaydi. Maqsad – talabani fanga qiziqtiradigan dars.")}</p>
-      <div class="row"><button class="btn" id="tqNew">＋ ${t("Yangi taqdimot")}</button><button class="btn ghost" id="tqAiNew">🤖 ${t("AI bilan yaratish")}</button><button class="btn ghost" id="tqLect">📖 ${t("Ma’ruza matni tayyorlash")}</button><button class="btn ghost" id="tqLive">📡 ${t("Jonli dars (talabalar telefondan)")}</button><button class="btn ghost" id="tqAiSet">⚙ ${t("AI sozlamasi")}</button></div></div>
+      <div class="row"><button class="btn" id="tqNew">＋ ${t("Yangi taqdimot")}</button>${aiOn() ? `<button class="btn ghost" id="tqAiNew">🤖 ${t("AI bilan yaratish")}</button><button class="btn ghost" id="tqLect">📖 ${t("Ma’ruza matni tayyorlash")}</button>` : ""}<button class="btn ghost" id="tqLive">📡 ${t("Jonli dars (talabalar telefondan)")}</button>${TQ.ai && TQ.ai.can_set ? `<button class="btn ghost" id="tqAiSet">⚙ ${t("AI sozlamasi")}</button>` : ""}</div></div>
       <div class="card"><h3>${t("Mening taqdimotlarim")} <span class="muted">(${list.length})</span></h3>
       ${list.length ? `<div class="tqx-lib">${list.map(x => `<div class="it" data-id="${x.id}"><div class="th" data-th="${x.id}" style="min-height:130px;background:var(--surface2)"></div><div class="meta"><b>${E(x.title)}</b>
         <span class="muted">${E((K.lesson_types[x.lesson_type] || {}).name || "")} · ${E((K.subjects[x.subject] || {}).name || "")} · ${x.n_slides} ${t("slayd")}</span><span class="muted">${fdate(x.updated_at)}</span>
@@ -102,9 +102,8 @@
       <div class="card mt"><h3>🎮 ${t("Pedagogik o‘yinlar")} <span class="tqx-badge">${K.games.length}</span></h3><p class="sub">${t("Taqdimot tayyor bo‘lgach, mavzu, fan va dars turiga qarab mos o‘yinlar taklif qilinadi.")}</p>
         <div class="tqx-feat">${K.games.map(g => `<div><i>🎲</i><span><b>${E(g.name)}</b><small>${E(g.desc)} · ${g.min} ${t("daq.")}</small></span></div>`).join("")}</div></div>`;
     c.querySelector("#tqNew").onclick = () => wizard({});
-    c.querySelector("#tqAiNew").onclick = () => wizard({ ai: true });
-    c.querySelector("#tqLect").onclick = () => lectureModal();
-    c.querySelector("#tqAiSet").onclick = () => aiSettings();
+    const on = (id, f) => { const el = c.querySelector(id); if (el) el.onclick = f; };
+    on("#tqAiNew", () => wizard({ ai: true })); on("#tqLect", () => lectureModal()); on("#tqAiSet", () => aiSettings());
     c.querySelector("#tqLive").onclick = () => liveModal(null);
     c.querySelectorAll("[data-o]").forEach(b => b.onclick = () => open(+b.dataset.o));
     c.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => { const d = prep(await api("/api/taqdimot/" + b.dataset.p)); TQP.present(d, { fullscreen: true }); });
@@ -149,9 +148,9 @@
         </div>
         <details class="mt"><summary><b>${t("Qaysi bo‘limlar bo‘lsin")}</b></summary><div class="tqx-chips" id="wInc">${INC.map(([k, v]) => `<button data-in="${k}" class="${inc.has(k) ? "on" : ""}">${E(t(v))}</button>`).join("")}</div></details>
         <div class="tqx-step"><span>6</span><h3>${t("Mazmun manbai")}</h3></div>
-        ${st.ai ? `<div class="tqx-ai">🤖 ${t("Slaydlar mazmunini Google Gemini sun’iy intellekti tuzadi (o‘z Google hisobingiz kaliti bilan). Pastga ma’ruza matnini qo‘ysangiz, AI aynan shu matnga tayanadi.")} <span id="wAiSt" class="muted"></span></div>` : `<p class="muted">${t("Ma’ruza matnini qo‘ying – platforma uni bo‘limlar, tushunchalar, bosqichlarga ajratib slaydlar va o‘yinlar tuzadi. Matn bo‘lmasa, tahrirlanadigan shablon tayyorlanadi.")}</p>`}
+        ${st.ai ? `<div class="tqx-ai">🤖 ${t("Slaydlar mazmunini Google Gemini sun’iy intellekti tuzadi. Pastga ma’ruza matnini qo‘ysangiz, AI aynan shu matnga tayanadi.")}</div>` : `<p class="muted">${t("Ma’ruza matnini qo‘ying – platforma uni bo‘limlar, tushunchalar, bosqichlarga ajratib slaydlar va o‘yinlar tuzadi. Matn bo‘lmasa, tahrirlanadigan shablon tayyorlanadi.")}</p>`}
         <div class="field"><textarea id="wTx" rows="8" placeholder="${t("Ma’ruza matni (ixtiyoriy). Ta’riflarni «Atama — ta’rif» ko‘rinishida yozsangiz, o‘yinlar ham avtomatik tuziladi.")}">${E(st.text)}</textarea></div>
-        <div class="row"><label class="btn ghost small" style="cursor:pointer">📄 ${t(".txt fayldan yuklash")}<input type="file" id="wFile" accept=".txt,.md,text/plain" hidden></label><button class="btn ghost small" id="wLect">📖 ${t("AI bilan ma’ruza matni yozish")}</button></div>
+        <div class="row"><label class="btn ghost small" style="cursor:pointer">📄 ${t(".txt fayldan yuklash")}<input type="file" id="wFile" accept=".txt,.md,text/plain" hidden></label>${aiOn() ? `<button class="btn ghost small" id="wLect">📖 ${t("AI bilan ma’ruza matni yozish")}</button>` : ""}</div>
         <div class="row mt"><span class="spacer"></span><button class="btn" id="wGo" style="padding:12px 26px;font-size:15px">✨ ${t("Taqdimotni yaratish")}</button></div>
         <div class="err" id="wErr"></div>
       </div>`;
@@ -163,7 +162,7 @@
       c.querySelectorAll("[data-in]").forEach(b => b.onclick = () => { const k = b.dataset.in; inc.has(k) ? inc.delete(k) : inc.add(k); b.classList.toggle("on"); });
       c.querySelector("#wSl").oninput = e => c.querySelector("#wN").textContent = e.target.value;
       c.querySelector("#wFile").onchange = async e => { const f = e.target.files[0]; if (f) c.querySelector("#wTx").value = await f.text(); };
-      c.querySelector("#wLect").onclick = () => { sync(); lectureModal({ topic: st.topic, subject: st.subject, lesson_type: st.lesson_type, onUse: txt => { st.text = txt; c.querySelector("#wTx").value = txt; } }); };
+      if (c.querySelector("#wLect")) c.querySelector("#wLect").onclick = () => { sync(); lectureModal({ topic: st.topic, subject: st.subject, lesson_type: st.lesson_type, onUse: txt => { st.text = txt; c.querySelector("#wTx").value = txt; } }); };
       c.querySelector("#wGo").onclick = async () => {
         sync(); const err = c.querySelector("#wErr"); err.textContent = "";
         if (!st.topic.trim()) { err.textContent = t("Mavzuni kiriting"); return; }
@@ -177,11 +176,10 @@
           }
           TQ.deck = prep(deck); TQ.id = null; TQ.sel = 0; TQ.dirty = true;
           editor();
-          if (aiErr) modal(`<h3>⚠ ${t("AI ishlamadi")}</h3><div class="warnbox">${E(aiErr)}</div><p>${t("Taqdimot AI’siz, shablon va matningiz asosida tayyorlandi. Kalitni tuzatgach, muharrirdagi «🤖 AI» tugmasi bilan slaydlarni to‘ldirishingiz mumkin.")}</p><div class="row"><span class="spacer"></span><button class="btn ghost" id="aeS">⚙ ${t("AI sozlamasi")}</button><button class="btn" data-close>${t("Tushunarli")}</button></div>`, bg => { bg.querySelector("#aeS").onclick = () => { bg.remove(); aiSettings(); }; });
+          if (aiErr) modal(`<h3>⚠ ${t("AI ishlamadi")}</h3><div class="warnbox">${E(aiErr)}</div><p>${t("Taqdimot AI’siz, shablon va matningiz asosida tayyorlandi. Keyinroq muharrirdagi «🤖 AI» tugmasi bilan slaydlarni to‘ldirishingiz mumkin.")}</p><div class="row"><span class="spacer"></span>${TQ.ai && TQ.ai.can_set ? `<button class="btn ghost" id="aeS">⚙ ${t("AI sozlamasi")}</button>` : ""}<button class="btn" data-close>${t("Tushunarli")}</button></div>`, bg => { const b = bg.querySelector("#aeS"); if (b) b.onclick = () => { bg.remove(); aiSettings(); }; });
           else setTimeout(() => gamesModal(true), 300);
         } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = "✨ " + t("Taqdimotni yaratish"); }
       };
-      if (st.ai) c.querySelector("#wAiSt").textContent = localStorage.getItem(LS.key) ? "✓ " + t("AI ulangan") : "⚠ " + t("AI kaliti kiritilmagan – «AI sozlamasi»");
     };
     draw();
   }
@@ -191,7 +189,7 @@
     const c = TQ.c, d = TQ.deck, K = TQ.cat;
     c.innerHTML = `<div class="tqx-tb"><button class="btn ghost small" id="eLib">← ${t("Kutubxona")}</button><input class="tt" id="eTitle" value="${E(d.title)}">
       <button class="btn ghost small" id="eDes">🎨 ${t("Dizayn")}</button><button class="btn ghost small" id="eAn">✨ ${t("Animatsiya")}</button><button class="btn ghost small" id="eGm">🎮 ${t("O‘yinlar")}</button>
-      <button class="btn ghost small" id="ePl">🧭 ${t("Pedagogik tahlil")}</button><button class="btn ghost small" id="eAi">🤖 AI</button><button class="btn ghost small" id="eVid">🎬 ${t("Video darslik")}</button>
+      <button class="btn ghost small" id="ePl">🧭 ${t("Pedagogik tahlil")}</button>${aiOn() ? `<button class="btn ghost small" id="eAi">🤖 AI</button>` : ""}<button class="btn ghost small" id="eVid">🎬 ${t("Video darslik")}</button>
       <button class="btn ghost small" id="eExp">⬇ ${t("Eksport")}</button><button class="btn ghost small" id="eLive">📡 ${t("Jonli dars")}</button><button class="btn small" id="ePres">▶ ${t("Namoyish")}</button><button class="btn small" id="tqSave">💾 ${t("Saqlash")}${TQ.dirty ? " •" : ""}</button></div>
       <div class="tqx-ed"><div class="tqx-thumbs" id="eTh"></div><div><div class="tqx-main"><div class="pv" id="ePv"></div></div>
       <div class="row mt"><button class="btn ghost small" id="eAdd">＋ ${t("Slayd qo‘shish")}</button><button class="btn ghost small" id="eDup">⧉ ${t("Nusxa")}</button><button class="btn ghost small" id="eUp">↑</button><button class="btn ghost small" id="eDn">↓</button><button class="btn ghost small" id="eDel">🗑 ${t("O‘chirish")}</button><span class="spacer"></span><button class="btn ghost small" id="ePrev">◀</button><span class="muted" id="eCnt"></span><button class="btn ghost small" id="eNext">▶</button></div></div>
@@ -200,7 +198,7 @@
     $c("#eLib").onclick = () => { if (TQ.dirty && !confirm(t("Saqlanmagan o‘zgarishlar bor. Chiqilsinmi?"))) return; TQ.dirty = false; library(); };
     $c("#eTitle").oninput = e => { d.title = e.target.value; if (d.slides[0] && d.slides[0].type === "title") { d.slides[0].title = d.title; } mark(); drawThumb(0); if (TQ.sel === 0) drawPv(); };
     $c("#eDes").onclick = designModal; $c("#eAn").onclick = animModal; $c("#eGm").onclick = () => gamesModal(false); $c("#ePl").onclick = planModal;
-    $c("#eAi").onclick = aiMenu; $c("#eLive").onclick = () => liveModal(d); $c("#eVid").onclick = videoModal; $c("#eExp").onclick = exportModal;
+    if ($c("#eAi")) $c("#eAi").onclick = aiMenu; $c("#eLive").onclick = () => liveModal(d); $c("#eVid").onclick = videoModal; $c("#eExp").onclick = exportModal;
     $c("#ePres").onclick = () => TQP.present(d, { start: TQ.sel, fullscreen: true, onClose: () => drawPv() });
     $c("#tqSave").onclick = save;
     $c("#eAdd").onclick = addSlideModal;
@@ -290,7 +288,7 @@
     if (k === "image") x += `<div class="field"><label>${t("Rasm")}</label><div class="row"><label class="btn ghost small" style="cursor:pointer">🖼 ${t("Yuklash")}<input type="file" id="xImg" accept="image/*" hidden></label>${ex.src ? `<button class="btn ghost small" id="xImgDel">✕</button>` : ""}<input id="xIc" value="${E(ex.icon || "")}" placeholder="emoji" style="width:70px"></div></div>`;
     if (k === "game") {
       x += `<div class="field"><label>${t("O‘yin turi")}</label><select id="xGame">${K.games.map(g => `<option value="${g.id}" ${g.id === ex.game ? "selected" : ""}>${E(g.name)}</option>`).join("")}</select></div>
-        <div class="row mb"><button class="btn ghost small" id="xGReb">↻ ${t("Mavzudan qayta tuzish")}</button>${localStorage.getItem(LS.key) ? `<button class="btn ghost small" id="xGAi">🤖 ${t("AI bilan to‘ldirish")}</button>` : ""}</div>
+        <div class="row mb"><button class="btn ghost small" id="xGReb">↻ ${t("Mavzudan qayta tuzish")}</button>${aiOn() ? `<button class="btn ghost small" id="xGAi">🤖 ${t("AI bilan to‘ldirish")}</button>` : ""}</div>
         <div class="field"><label>${t("O‘yin mazmuni")} <span class="muted">(${E(t(GAME_HELP[ex.engine] || "Har qatorda bitta element"))})</span></label><textarea id="xGd" rows="9">${E(gameToText(ex.engine, ex.data))}</textarea></div>`;
     }
     const itemsLab = { game: null, title: t("Qo‘shimcha qatorlar"), quote: null, code: t("Izoh bandlari") }[k];
@@ -301,7 +299,7 @@
       ${f("xNotes", "🗒 " + t("Ma’ruzachi izohi / video matni"), s.notes || "", true, 4)}
       <div class="grid g2"><div class="field"><label>${t("Animatsiya")}</label><select id="xAn"><option value="">${t("Umumiy")}</option>${Object.entries(K.animations).map(([kk, v]) => `<option value="${kk}" ${kk === s.anim ? "selected" : ""}>${E(v)}</option>`).join("")}</select></div>
       <div class="field"><label>${t("O‘tish")}</label><select id="xTr"><option value="">${t("Umumiy")}</option>${Object.entries(K.transitions).map(([kk, v]) => `<option value="${kk}" ${kk === s.transition ? "selected" : ""}>${E(v)}</option>`).join("")}</select></div></div>
-      ${localStorage.getItem(LS.key) && k !== "game" ? `<button class="btn ghost small" id="xAi">🤖 ${t("AI bilan yaxshilash")}</button>` : ""}</div>`;
+      ${aiOn() && k !== "game" ? `<button class="btn ghost small" id="xAi">🤖 ${t("AI bilan yaxshilash")}</button>` : ""}</div>`;
     const g = id => h.querySelector("#" + id);
     const bind = (id, fn) => { const el = g(id); if (el) el.oninput = () => { fn(el.value); changed(); }; };
     bind("xTitle", v => s.title = v); bind("xItems", v => s.items = lines(v)); bind("xNotes", v => s.notes = v);
@@ -560,53 +558,33 @@
   }
 
   /* ================================================================== SUN’IY INTELLEKT (Google Gemini, o‘qituvchining o‘z kaliti) */
+  const aiOn = () => !!(TQ.ai && TQ.ai.enabled);
+  async function aiState() { try { TQ.ai = await api("/api/taqdimot/ai/holat"); } catch (e) { TQ.ai = { enabled: false }; } return TQ.ai; }
   function aiSettings(after) {
-    const key = localStorage.getItem(LS.key) || "", model = localStorage.getItem(LS.model) || "";
-    modal(`<h3>🤖 ${t("Sun’iy intellektni ulash (Google Gemini)")}</h3>
-      <ol style="padding-left:18px;line-height:1.7"><li>${t("O‘z Google hisobingiz bilan")} <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ${t("sahifasiga kiring")}.</li>
-      <li>${t("«Create API key» tugmasini bosing va kalitni nusxalang (bepul limit mavjud).")}</li><li>${t("Kalitni pastga joylab «Tekshirish»ni bosing.")}</li></ol>
-      <div class="field"><label>API ${t("kalit")} <span class="muted">(AIza…)</span></label><input id="aiK" type="password" value="${E(key)}" placeholder="AIza…" autocomplete="off"></div>
-      <div class="field"><label>${t("Model")}</label><select id="aiM">${model ? `<option>${E(model)}</option>` : `<option value="">${t("avval tekshiring")}</option>`}</select></div>
-      <p class="muted">🔒 ${t("Kalit faqat shu brauzerda saqlanadi va serverga yuborilmaydi. So‘rovlar to‘g‘ridan-to‘g‘ri Google’ga boradi. Boshqa kompyuterda qayta kiritasiz.")}</p>
-      <div class="err" id="aiE"></div><div class="row"><button class="btn ghost" id="aiDel">${t("Kalitni o‘chirish")}</button><span class="spacer"></span><button class="btn ghost" id="aiT">${t("Tekshirish")}</button><button class="btn" id="aiS">${t("Saqlash")}</button></div>`, bg => {
+    const st = TQ.ai || {};
+    if (!st.can_set) { modal(`<h3>🤖 ${t("Sun’iy intellekt")}</h3><p>${st.enabled ? "✓ " + t("AI platformada ulangan – hech narsa sozlash shart emas.") : t("AI hali ulanmagan. Uni administrator bir marta ulaydi – o‘qituvchidan hech narsa talab qilinmaydi. Konstruktor AI’siz ham to‘liq ishlaydi.")}</p><div class="row"><span class="spacer"></span><button class="btn" data-close>${t("Tushunarli")}</button></div>`); return; }
+    modal(`<h3>🤖 ${t("Sun’iy intellektni ulash (administrator, bir marta)")}</h3>
+      <p>${t("Bitta kalit butun platforma uchun serverda saqlanadi. O‘qituvchilar hech narsa sozlamaydi – AI tugmalari ularda avtomatik ishlaydi.")}</p>
+      <ol style="padding-left:18px;line-height:1.7"><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ${t("sahifasiga kiring")}.</li>
+      <li>${t("«Create API key» tugmasini bosing va kalitni nusxalang (bepul limit mavjud).")}</li><li>${t("Kalitni pastga joylab «Saqlash»ni bosing – server uni tekshiradi.")}</li></ol>
+      ${st.enabled ? `<div class="okbox">✓ ${t("Ulangan")}: ${E(st.model || "")} ${E(st.key_tail || "")}</div>` : ""}
+      <div class="field"><label>API ${t("kalit")} <span class="muted">(AIza…)</span></label><input id="aiK" type="password" placeholder="AIza…" autocomplete="off"></div>
+      <div class="err" id="aiE"></div><div class="row">${st.enabled ? `<button class="btn ghost" id="aiDel">${t("AI’ni o‘chirish")}</button>` : ""}<span class="spacer"></span><button class="btn ghost" data-close>${t("Bekor qilish")}</button><button class="btn" id="aiS">${t("Saqlash")}</button></div>`, bg => {
       const e = bg.querySelector("#aiE");
-      bg.querySelector("#aiT").onclick = async () => {
-        e.textContent = "⏳"; try { const ms = await listModels(bg.querySelector("#aiK").value.trim()); bg.querySelector("#aiM").innerHTML = ms.map(m => `<option>${E(m)}</option>`).join(""); e.textContent = ""; e.style.color = "var(--good-ink)"; e.textContent = "✓ " + t("Ulandi. Modellar: {0}", ms.length); } catch (x) { e.style.color = ""; e.textContent = x.message; }
-      };
       bg.querySelector("#aiS").onclick = async () => {
-        const k = bg.querySelector("#aiK").value.replace(/\s+/g, ""); let m = bg.querySelector("#aiM").value;
-        if (!k) { e.textContent = t("Kalitni kiriting"); return; }
-        if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(k)) { e.style.color = ""; e.textContent = t("Bu Gemini API kaliti emas. Kalit «AIza» bilan boshlanadi va taxminan 39 belgidan iborat. Loyiha nomi yoki raqamini emas, kalitning o‘zini nusxalang."); return; }
-        e.style.color = ""; e.textContent = "⏳ " + t("Kalit tekshirilmoqda…");
-        try { const ms = await listModels(k); if (!m || !ms.includes(m)) m = ms[0]; } catch (x) { e.textContent = x.message; return; }
-        localStorage.setItem(LS.key, k); localStorage.setItem(LS.model, m); bg.remove(); toast(t("AI ulandi"), "ok"); after && after(); if (TQ.deck) drawSide();
+        const k = bg.querySelector("#aiK").value.replace(/\s+/g, "");
+        if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(k)) { e.textContent = t("Bu Gemini API kaliti emas. Kalit «AIza» bilan boshlanadi va taxminan 39 belgidan iborat. Loyiha nomi yoki raqamini emas, kalitning o‘zini nusxalang."); return; }
+        e.textContent = "⏳ " + t("Kalit tekshirilmoqda…");
+        try { await api("/api/taqdimot/ai/kalit", { method: "PUT", body: { key: k } }); await aiState(); bg.remove(); toast(t("AI ulandi"), "ok"); after && after(); if (TQ.deck) editor(); else if (TQ.c) library(); }
+        catch (x) { e.textContent = x.message; }
       };
-      bg.querySelector("#aiDel").onclick = () => { localStorage.removeItem(LS.key); localStorage.removeItem(LS.model); bg.remove(); toast(t("Kalit o‘chirildi")); };
+      const del = bg.querySelector("#aiDel"); if (del) del.onclick = async () => { await api("/api/taqdimot/ai/kalit", { method: "PUT", body: { key: "" } }); await aiState(); bg.remove(); toast(t("AI o‘chirildi")); if (!TQ.deck && TQ.c) library(); };
     });
   }
-  async function listModels(key) {
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const msg = (j.error && j.error.message) || ""; throw new Error(/API key not valid|API_KEY_INVALID/i.test(msg + JSON.stringify(j.error || {})) ? t("Google kalitni qabul qilmadi: kalit noto‘g‘ri nusxalangan. aistudio.google.com/apikey sahifasida kalit yonidagi «Copy» tugmasini bosib, AIza bilan boshlanadigan to‘liq kalitni qayta joylang.") : (msg || t("Kalit noto‘g‘ri yoki Google bilan aloqa yo‘q"))); }
-    const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent") && /gemini/.test(m.name) && !/image|tts|audio|live|embed|vision|thinking-exp|learnlm|robotics|computer/.test(m.name));
-    const ver = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? +m[1] : 0; };
-    const score = n => ver(n) * 10 + (/flash/.test(n) ? 3 : 0) + (/pro/.test(n) ? 1 : 0) - (/lite/.test(n) ? 2 : 0) - (/preview|exp/.test(n) ? 1.5 : 0) - (/-\d{3}$|\d{2}-\d{2}/.test(n) ? .5 : 0);
-    const names = ok.map(m => m.name).sort((a, b) => score(b) - score(a));
-    if (!names.length) throw new Error(t("Mos model topilmadi"));
-    return names;
-  }
   async function gem(prompt, json) {
-    const key = localStorage.getItem(LS.key);
-    if (!key) { await new Promise(r => aiSettings(r)); if (!localStorage.getItem(LS.key)) throw new Error(t("AI kaliti kiritilmagan")); }
-    let model = localStorage.getItem(LS.model);
-    if (!model) { model = (await listModels(localStorage.getItem(LS.key)))[0]; localStorage.setItem(LS.model, model); }
-    const body = { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: .7, maxOutputTokens: 32768 } };
-    if (json) body.generationConfig.responseMimeType = "application/json";
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": localStorage.getItem(LS.key) }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const msg = (j.error && j.error.message) || r.statusText; if (/API key not valid|API_KEY_INVALID/i.test(msg + JSON.stringify(j.error || {}))) { localStorage.removeItem(LS.key); localStorage.removeItem(LS.model); throw new Error(t("Google kalitni qabul qilmadi: kalit noto‘g‘ri nusxalangan. aistudio.google.com/apikey sahifasida kalit yonidagi «Copy» tugmasini bosib, AIza bilan boshlanadigan to‘liq kalitni qayta joylang.")); } throw new Error("AI: " + msg); }
-    const txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
-    if (!txt) throw new Error(t("AI javob bermadi (xavfsizlik filtri yoki limit). Qayta urinib ko‘ring."));
+    if (!aiOn()) throw new Error(t("Sun’iy intellekt hali ulanmagan (administrator sozlaydi)"));
+    const r = await api("/api/taqdimot/ai", { method: "POST", body: { prompt, json: !!json } });
+    const txt = r.text || "";
     if (!json) return txt;
     try { return JSON.parse(txt.replace(/^```(?:json)?|```$/gm, "").trim()); } catch (e) { throw new Error(t("AI javobini o‘qib bo‘lmadi, qayta urinib ko‘ring")); }
   }
@@ -657,7 +635,7 @@ Faqat JSON: {"title","items":[...],"notes","extra":{}}`, true);
       <button data-m="slide"><i>✏️</i><b>${t("Joriy slaydni yaxshilash")}</b><small>${t("Matnni aniqroq va qiziqarliroq qiladi")}</small></button>
       <button data-m="notes"><i>🗒</i><b>${t("Barcha izohlarni yozish")}</b><small>${t("Ma’ruzachi va video uchun matn")}</small></button>
       <button data-m="lect"><i>📖</i><b>${t("Ma’ruza matni tayyorlash")}</b><small>${t("To‘liq matn → Word")}</small></button>
-      <button data-m="set"><i>⚙</i><b>${t("AI sozlamasi")}</b><small>${localStorage.getItem(LS.key) ? "✓ " + t("ulangan") : t("ulanmagan")}</small></button></div>
+      <button data-m="set"><i>⚙</i><b>${t("AI sozlamasi")}</b><small>${aiOn() ? "✓ " + t("ulangan") : t("ulanmagan")}</small></button></div>
       <div class="row mt"><span class="spacer"></span><button class="btn ghost" data-close>${t("Yopish")}</button></div>`, bg => {
       bg.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
         const m = b.dataset.m, d = TQ.deck; bg.remove();
