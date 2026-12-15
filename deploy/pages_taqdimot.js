@@ -15,7 +15,7 @@
 .tqx-hero .row{margin-top:16px;position:relative;z-index:1}
 .tqx-hero .btn{background:#fff;color:#4f46e5;font-weight:700}.tqx-hero .btn.ghost{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.5)}
 .tqx-feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.tqx-feat .fx{cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s;position:relative}.tqx-feat .fx:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(15,23,42,.10);border-color:var(--brand,#2563eb)}.tqx-feat .fx:after{content:"▶";position:absolute;right:10px;bottom:8px;font-size:11px;color:var(--brand,#2563eb);opacity:.55}.tqx-feat .fx:hover:after{opacity:1}
+.tqx-feat .tqf{cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s;position:relative}.tqx-feat .tqf:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(15,23,42,.10);border-color:var(--brand,#2563eb)}.tqx-feat .tqf:after{content:"▶";position:absolute;right:10px;bottom:8px;font-size:11px;color:var(--brand,#2563eb);opacity:.55}.tqx-feat .tqf:hover:after{opacity:1}
 .tqx-feat div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start}
 .tqx-feat i{font-style:normal;font-size:22px;line-height:1}.tqx-feat b{display:block;font-size:13px}.tqx-feat small{color:var(--ink2)}
 .tqx-lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
@@ -105,9 +105,9 @@
         <span class="muted">${E((K.lesson_types[x.lesson_type] || {}).name || "")} · ${E((K.subjects[x.subject] || {}).name || "")} · ${x.n_slides} ${t("slayd")}</span><span class="muted">${fdate(x.updated_at)}</span>
         <div class="row"><button class="btn small" data-o="${x.id}">✎ ${t("Ochish")}</button><button class="btn ghost small" data-p="${x.id}">▶</button><button class="btn ghost small" data-c="${x.id}" title="${t("Nusxa")}">⧉</button><span class="spacer"></span><button class="btn ghost small" data-d="${x.id}" title="${t("O‘chirish")}">🗑</button></div></div></div>`).join("")}</div>`
         : `<p class="muted">${t("Hali taqdimot yo‘q. «Yangi taqdimot» tugmasini bosing – 3 qadamda tayyor bo‘ladi.")}</p>`}</div>
-      <div class="card mt"><h3>${t("Konstruktor imkoniyatlari")} <span class="tqx-badge">${K.functions.length}</span></h3><p class="sub">${t("Istalgan kartani bosing – funksiya shu zahoti ochiladi.")}</p><div class="tqx-feat">${K.functions.map((f, i) => `<div class="fx" data-f="${i}" role="button" tabindex="0"><i>${f.icon}</i><span><b>${E(t(f.name))}</b><small>${E(t(f.desc))}</small></span></div>`).join("")}</div></div>
+      <div class="card mt"><h3>${t("Konstruktor imkoniyatlari")} <span class="tqx-badge">${K.functions.length}</span></h3><p class="sub">${t("Istalgan kartani bosing – funksiya shu zahoti ochiladi.")}</p><div class="tqx-feat">${K.functions.map((f, i) => `<div class="tqf" data-f="${i}" role="button" tabindex="0"><i>${f.icon}</i><span><b>${E(t(f.name))}</b><small>${E(t(f.desc))}</small></span></div>`).join("")}</div></div>
       <div class="card mt"><h3>🎮 ${t("Pedagogik o‘yinlar")} <span class="tqx-badge">${K.games.length}</span></h3><p class="sub">${t("Taqdimot tayyor bo‘lgach, mavzu, fan va dars turiga qarab mos o‘yinlar taklif qilinadi.")}</p>
-        <div class="tqx-feat">${K.games.map(g => `<div class="fx" data-gm="${g.id}" role="button" tabindex="0"><i>🎲</i><span><b>${E(g.name)}</b><small>${E(g.desc)} · ${g.min} ${t("daq.")}</small></span></div>`).join("")}</div></div>`;
+        <div class="tqx-feat">${K.games.map(g => `<div class="tqf" data-gm="${g.id}" role="button" tabindex="0"><i>🎲</i><span><b>${E(g.name)}</b><small>${E(g.desc)} · ${g.min} ${t("daq.")}</small></span></div>`).join("")}</div></div>`;
     c.querySelector("#tqNew").onclick = () => wizard({});
     const on = (id, f) => { const el = c.querySelector(id); if (el) el.onclick = f; };
     on("#tqAiNew", () => needAi(() => wizard({ ai: true }))); on("#tqLect", () => needAi(() => lectureModal())); on("#tqAiSet", () => aiSettings());
