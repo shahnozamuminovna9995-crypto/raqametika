@@ -1144,6 +1144,20 @@ def register_ai(app, role, get_con):
         except Exception:  # noqa: BLE001
             return False
 
+    @app.get("/api/taqdimot/ai/ulanish", tags=["Taqdimot"])
+    def ai_conn(u=Depends(role(*TEACH)), con=Depends(get_con)):
+        """Brauzer Google’ga to‘g‘ridan-to‘g‘ri ulanadi (foydalanuvchi 2026-12-15 da ruxsat bergan; bepul serverdan POST osilib qoladi)."""
+        key = _db.get_setting(con, "gemini_key", "") or ""
+        if not key:
+            raise HTTPException(400, "Sun’iy intellekt hali ulanmagan (administrator sozlaydi)")
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        k = (u["id"], day)
+        if use.get(k, 0) >= AI_DAY_LIMIT * 2:
+            raise HTTPException(429, "Bugungi AI so‘rovlar limiti tugadi")
+        use[k] = use.get(k, 0) + 1
+        return {"key": key, "model": _db.get_setting(con, "gemini_model", "") or "models/gemini-2.5-flash",
+                "mode": _db.get_setting(con, "gemini_auth", "") or "h"}
+
     @app.get("/api/taqdimot/ai/holat", tags=["Taqdimot"])
     def ai_state(request: Request, u=Depends(role(*TEACH)), con=Depends(get_con)):
         k = _db.get_setting(con, "gemini_key", "") or ""

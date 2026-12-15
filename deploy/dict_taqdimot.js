@@ -266,5 +266,10 @@ Object.assign(DICT, {
 "O‘yin taqdimotga qo‘shildi": ["Игра добавлена в презентацию", "Game added to the presentation"],
 "slaydlar, o‘yinlar va matnni AI to‘ldiradi; o‘qituvchi hech narsa sozlamaydi": ["ИИ заполняет слайды, игры и текст; преподавателю ничего настраивать не нужно", "AI fills slides, games and text; teachers set up nothing"],
 "Mavzu matnida «Atama — ta’rif» qatorlari kam – o‘yindagi namunaviy bandlarni tahrirlang yoki matn kiriting": ["В тексте темы мало строк «Термин — определение» – отредактируйте примерные пункты игры или введите текст", "The topic text has few “Term — definition” lines – edit the sample items of the game or enter text"],
-"Kalit juda qisqa: aistudio.google.com/apikey sahifasidagi kalitni to‘liq nusxalang.": ["Ключ слишком короткий: скопируйте ключ со страницы aistudio.google.com/apikey полностью.", "The key is too short: copy the key from aistudio.google.com/apikey in full."]
+"Kalit juda qisqa: aistudio.google.com/apikey sahifasidagi kalitni to‘liq nusxalang.": ["Ключ слишком короткий: скопируйте ключ со страницы aistudio.google.com/apikey полностью.", "The key is too short: copy the key from aistudio.google.com/apikey in full."],
+"Google AI hozir javob bermayapti, birozdan keyin qayta urinib ko‘ring": ["Google AI сейчас не отвечает, попробуйте чуть позже", "Google AI is not responding now, try again a bit later"],
+"AI javob bermadi, qayta urinib ko‘ring": ["ИИ не ответил, попробуйте ещё раз", "AI did not answer, try again"],
+"AI yozishni boshladi…": ["ИИ начал писать…", "AI started writing…"],
+"AI yozmoqda…": ["ИИ пишет…", "AI is writing…"],
+"so‘z": ["слов", "words"]
 });

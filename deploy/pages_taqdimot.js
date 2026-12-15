@@ -707,10 +707,56 @@ Talabalar ijtimoiy tarmoqlarda boshqalarning shaxsiy ma’lumotlarini tarqatmasl
       const del = bg.querySelector("#aiDel"); if (del) del.onclick = async () => { await api("/api/taqdimot/ai/kalit", { method: "PUT", body: { key: "" } }); await aiState(); bg.remove(); toast(t("AI o‘chirildi")); if (!TQ.deck && TQ.c) library(); };
     });
   }
-  async function gem(prompt, json) {
+  // Brauzer → Google Gemini to‘g‘ridan-to‘g‘ri, oqim bilan (bepul serverdan Google’ga POST osilib qoladi)
+  const GAPI = "https://generativelanguage.googleapis.com/v1beta/";
+  function gAuth(cn, url) { const h = {}; if (cn.mode === "q") url += (url.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(cn.key); else if (cn.mode === "b") h.Authorization = "Bearer " + cn.key; else h["x-goog-api-key"] = cn.key; return [url, h]; }
+  async function gModels(cn) {
+    if (TQ.gModels) return TQ.gModels;
+    try {
+      const [u, h] = gAuth(cn, GAPI + "models?pageSize=200"); const j = await (await fetch(u, { headers: h })).json();
+      const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent") && /gemini/.test(m.name) && /flash/.test(m.name) && !/image|tts|audio|live|embed|thinking|robotics|computer/.test(m.name)).map(m => m.name);
+      const v = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return (m ? +m[1] : 0) * 10 - (/lite/.test(n) ? 3 : 0) - (/preview|exp/.test(n) ? 2 : 0); };
+      TQ.gModels = ok.sort((a, b) => v(b) - v(a));
+    } catch (e) { TQ.gModels = []; }
+    return TQ.gModels;
+  }
+  async function gemOnce(cn, model, prompt, json, onChunk, waitFirst) {
+    const body = { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 16384 } };
+    if (json) body.generationConfig.responseMimeType = "application/json";
+    const ctl = new AbortController(); let first = false;
+    const t1 = setTimeout(() => { if (!first) ctl.abort(); }, waitFirst), t2 = setTimeout(() => ctl.abort(), 300000);
+    try {
+      const [u, h] = gAuth(cn, GAPI + model + ":streamGenerateContent?alt=sse");
+      const res = await fetch(u, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, h), body: JSON.stringify(body), signal: ctl.signal });
+      if (!res.ok) { let m = String(res.status); try { const j = await res.json(); m = (j.error && j.error.message) || m; } catch (e) { } const er = new Error("AI: " + m); er.status = res.status; throw er; }
+      const rd = res.body.getReader(), dec = new TextDecoder(); let buf = "", out = "";
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        buf += dec.decode(value, { stream: true }); let i;
+        while ((i = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line.startsWith("data:")) continue;
+          try { const j = JSON.parse(line.slice(5)); first = true; for (const p of ((((j.candidates || [])[0] || {}).content || {}).parts || [])) if (p.text && !p.thought) { out += p.text; onChunk && onChunk(out); } } catch (e) { }
+        }
+      }
+      return out;
+    } finally { clearTimeout(t1); clearTimeout(t2); }
+  }
+  async function gem(prompt, json, onChunk) {
     if (!aiOn()) throw new Error(t("Sun’iy intellekt hali ulanmagan (administrator sozlaydi)"));
-    const r = await api("/api/taqdimot/ai", { method: "POST", body: { prompt, json: !!json } });
-    const txt = r.text || "";
+    const cn = await api("/api/taqdimot/ai/ulanish");
+    const tried = new Set(); let last = null, txt = "";
+    const queue = [cn.model];
+    for (let k = 0; k < 4 && queue.length; k++) {
+      const m = queue.shift(); if (tried.has(m)) continue; tried.add(m);
+      try { txt = await gemOnce(cn, m, prompt, json, onChunk, 45000); if (txt) break; }
+      catch (e) {
+        last = e;
+        if (e.status && ![429, 500, 503, 504, 404].includes(e.status)) break;  // kalit xatosi va h.k. – boshqa model yordam bermaydi
+        if (!queue.length) for (const x of await gModels(cn)) if (!tried.has(x)) queue.push(x);
+      }
+    }
+    if (!txt) throw new Error(last ? (last.name === "AbortError" ? t("Google AI hozir javob bermayapti, birozdan keyin qayta urinib ko‘ring") : last.message) : t("AI javob bermadi, qayta urinib ko‘ring"));
     if (!json) return txt;
     try { return JSON.parse(txt.replace(/^```(?:json)?|```$/gm, "").trim()); } catch (e) { throw new Error(t("AI javobini o‘qib bo‘lmadi, qayta urinib ko‘ring")); }
   }
@@ -795,11 +841,12 @@ Faqat JSON: {"title","items":[...],"notes","extra":{}}`, true);
       const g = id => bg.querySelector("#" + id);
       g("lGo").onclick = async () => {
         const topic = g("lT").value.trim(); if (!topic) { g("lSt").textContent = t("Mavzuni kiriting"); return; }
-        g("lGo").disabled = true; g("lSt").textContent = "⏳ " + t("AI yozmoqda… (30–90 soniya)");
+        g("lGo").disabled = true; g("lSt").textContent = "⏳ " + t("AI yozishni boshladi…");
         try {
+          const clean = x => x.replace(/\*\*/g, "").replace(/^#+\s*/gm, "");
           const txt = await gem(`Siz ${K.subjects[g("lS").value].name} fanidan tajribali professor sizsiz. «${topic}» mavzusida ${K.lesson_types[g("lL").value].name.toLowerCase()} uchun matn yozing. Auditoriya: ${g("lD").value}. Hajm: taxminan ${g("lV").value} so‘z. Til: o‘zbek adabiy tili (lotin).
 Tuzilma: Reja; O‘quv maqsadlari; Tayanch tushunchalar (har biri alohida qatorda «Atama — ta’rif» ko‘rinishida); raqamlangan bo‘limlar (1., 2., 3. …) – har bo‘limda tushuntirish, hayotiy/amaliy misol, qiziqarli fakt; kerak bo‘lsa formulalar va raqamlangan bosqichlar; Xulosa; Nazorat savollari (6–8 ta); Adabiyotlar (xalqaro va milliy manbalar).
-Markdown belgilarisiz (#, **) oddiy matn yozing. ${g("lX").value ? "Qo‘shimcha: " + g("lX").value : ""}`, false);
+Markdown belgilarisiz (#, **) oddiy matn yozing. ${g("lX").value ? "Qo‘shimcha: " + g("lX").value : ""}`, false, part => { const o = g("lOut"); o.value = clean(part); o.scrollTop = o.scrollHeight; g("lSt").textContent = "✍ " + t("AI yozmoqda…") + " " + part.split(/\s+/).length + " " + t("so‘z"); });
           g("lOut").value = txt.replace(/\*\*/g, "").replace(/^#+\s*/gm, ""); g("lSt").textContent = "✓";
         } catch (e) { g("lSt").textContent = e.message; }
         g("lGo").disabled = false;
