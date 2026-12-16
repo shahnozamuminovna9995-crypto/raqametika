@@ -202,6 +202,12 @@
     if (role === "admin") h += await admin(c);
     c.innerHTML = h;
     bindMine(c);
+    if (/[?&]ulash=1/.test(location.hash)) {
+      history.replaceState(null, "", "#/telegram");
+      if (c.querySelector("#tglink")) {
+        try { const r = await api("/api/telegram/link", { method: "POST" }); location.href = r.url; } catch (e) { toast(e.message, "bad"); }
+      } else if (c.querySelector("#tgun")) toast(t("Hisobingiz allaqachon Telegramga ulangan"), "ok");
+    }
     bindSurveys(c);
     bindAnnounce(c);
     bindGroups(c);

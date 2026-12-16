@@ -97,17 +97,62 @@ def _base(con) -> str:
     return (db.get_setting(con, "public_url", "") or DEFAULT_URL).rstrip("/")
 
 
-MENU = {"keyboard": [[{"text": "📋 So‘rovnomalar"}, {"text": "📝 Testlarim"}],
-                     [{"text": "📅 Dars jadvali"}, {"text": "📊 Natijalarim"}],
-                     [{"text": "✉️ Murojaatlarim"}, {"text": "🧠 Viktorina"}],
-                     [{"text": "🤖 AI yordamchi"}, {"text": "💡 Kun maslahati"}]],
-        "resize_keyboard": True, "is_persistent": True}
-GUEST_MENU = {"keyboard": [[{"text": "📋 So‘rovnomalar"}, {"text": "🧠 Viktorina"}],
-                           [{"text": "🤖 AI yordamchi"}, {"text": "💡 Kun maslahati"}],
-                           [{"text": "🔗 Hisobni ulash"}, {"text": "ℹ️ Yordam"}]],
-              "resize_keyboard": True, "is_persistent": True}
-MENU_CMD = {"🧠 Viktorina": "/viktorina", "💡 Kun maslahati": "/maslahat", "🤖 AI yordamchi": "/ai", "🔗 Hisobni ulash": "/ulash", "ℹ️ Yordam": "/yordam", "📋 So‘rovnomalar": "/sorovlar", "📝 Testlarim": "/testlar", "📅 Dars jadvali": "/jadval",
-            "📊 Natijalarim": "/natijalar", "✉️ Murojaatlarim": "/murojaatlar", "🌐 Platforma": "/platforma"}
+def _kb(rows):
+    return {"keyboard": [[{"text": x} for x in r] for r in rows], "resize_keyboard": True, "is_persistent": True}
+
+
+MENU = _kb([["📋 So‘rovnomalar", "📝 Testlarim"], ["📅 Dars jadvali", "📊 Natijalarim"], ["✉️ Murojaatlarim", "🧠 Viktorina"],
+            ["🏆 Reyting", "💡 Kun maslahati"], ["🤖 AI yordamchi", "🎂 Tug‘ilgan kunim"], ["✨ Imkoniyatlar", "🌐 Platforma"]])
+STAFF_MENU = _kb([["📋 So‘rovnomalar", "📊 Tahlil"], ["👥 Guruhlarim", "📣 E’lon"], ["📈 Statistika", "📅 Dars jadvali"],
+                  ["🧠 Viktorina", "🏆 Reyting"], ["🤖 AI yordamchi", "💡 Kun maslahati"], ["✨ Imkoniyatlar", "🌐 Platforma"]])
+GUEST_MENU = _kb([["📋 So‘rovnomalar", "🧠 Viktorina"], ["📝 Testlarim", "📅 Dars jadvali"], ["📊 Natijalarim", "✉️ Murojaatlarim"],
+                  ["🏆 Reyting", "💡 Kun maslahati"], ["🤖 AI yordamchi", "✨ Imkoniyatlar"], ["🔗 Hisobni ulash"]])
+MENU_CMD = {"🧠 Viktorina": "/viktorina", "💡 Kun maslahati": "/maslahat", "🤖 AI yordamchi": "/ai", "🔗 Hisobni ulash": "/ulash",
+            "ℹ️ Yordam": "/yordam", "📋 So‘rovnomalar": "/sorovlar", "📝 Testlarim": "/testlar", "📅 Dars jadvali": "/jadval",
+            "📊 Natijalarim": "/natijalar", "✉️ Murojaatlarim": "/murojaatlar", "🌐 Platforma": "/platforma", "🏆 Reyting": "/reyting",
+            "🎂 Tug‘ilgan kunim": "/tugilgan", "✨ Imkoniyatlar": "/imkoniyatlar", "📊 Tahlil": "/tahlil", "👥 Guruhlarim": "/guruhlarim",
+            "📣 E’lon": "/elon", "📈 Statistika": "/statistika"}
+STAFF = ("oqituvchi", "rahbariyat", "admin")
+
+
+STAFF_COMMANDS = [{"command": c, "description": d} for c, d in (
+    ("start", "🏠 Bosh menyu"), ("guruhlarim", "👥 Guruh chatlarini ulash"), ("tahlil", "📊 So‘rovnoma tahlili + AI"),
+    ("elon", "📣 E’lon yuborish"), ("statistika", "📈 Bot statistikasi"), ("sorovlar", "📋 So‘rovnomalar"),
+    ("jadval", "📅 Dars jadvali"), ("viktorina", "🧠 Viktorina"), ("reyting", "🏆 Reyting"), ("imkoniyatlar", "✨ Imkoniyatlar"))]
+
+
+def menu_for(link):
+    if not link:
+        return GUEST_MENU
+    return STAFF_MENU if link["role"] in STAFF else MENU
+
+
+FEATURES = """✨ <b>RaqamEtika boti imkoniyatlari</b>
+
+<b>Hamma uchun (hoziroq):</b>
+📋 Anonim so‘rovnomalar (SWOT va b.) – shu yerda tugmalar bilan to‘ldiriladi
+🧠 Raqamli etika viktorinasi + 🏆 reyting
+💡 Kun maslahati · 🤖 AI yordamchi (istalgan savolni yozing)
+
+<b>Hisob ulangandan keyin (🔗 Hisobni ulash):</b>
+📝 Testlarim · 📊 Natijalarim · 📅 Bugungi/ertangi dars jadvali
+✉️ Murojaatlarim + javob kelganda xabar
+🔔 Yangi test, so‘rovnoma, muddat eslatmalari
+📬 Yakshanba – haftalik shaxsiy dayjest
+🎂 Tug‘ilgan kun tabrigi (09:00)
+
+<b>Talabalar guruhi chatida (bot guruhga qo‘shilgach):</b>
+⏰ Birinchi darsdan 1 soat oldin – kasbga moslab AI yozgan motivatsion xat + bugungi jadval (#yaxshiyamborsiz)
+🌙 19:00 – ertangi dars jadvali
+🎉 09:00 – guruhdoshning tug‘ilgan kuni tabrigi (F.I.Sh.)
+🧠 Chorshanba 14:00 – guruh viktorinasi
+/jadval · /ertaga
+
+<b>O‘qituvchi, rahbariyat, admin uchun:</b>
+👥 Guruhlarim – guruh chatlarini botga ulash
+📊 Tahlil – so‘rovnoma natijalari + AI xulosasi
+📣 E’lon – hammaga yoki talabalarga xabar
+📈 Statistika – obunachilar, javoblar, viktorina"""
 
 
 def _btn(b):
@@ -655,6 +700,7 @@ def register(app, M):
             {"command": "viktorina", "description": "🧠 Raqamli etika viktorinasi"},
             {"command": "maslahat", "description": "💡 Kun maslahati"},
             {"command": "reyting", "description": "🏆 Viktorina reytingi"},
+            {"command": "imkoniyatlar", "description": "✨ Bot imkoniyatlari"},
             {"command": "tugilgan", "description": "🎂 Tug‘ilgan kunimni kiritish"},
             {"command": "tahlil", "description": "📊 So‘rovnoma natijalari (xodimlar uchun)"},
             {"command": "ai", "description": "🤖 AI yordamchi"},
@@ -810,6 +856,9 @@ def register(app, M):
                            last_at=excluded.last_at, active=1""", (chat["id"], frm.get("username"), nm, _now(), _now()))
             con.commit()
             txt = msg["text"].strip()
+            if not txt.startswith("/") and txt not in MENU_CMD and chat["id"] in _pending_ann and _pending_ann[chat["id"]] is None:
+                _ask_ann_target(con, chat["id"], txt)
+                return {"ok": True}
             if not txt.startswith("/") and txt not in MENU_CMD and _fill_text(con, chat["id"], txt):
                 return {"ok": True}
             _handle(con, chat["id"], frm, txt)
@@ -818,6 +867,16 @@ def register(app, M):
             con.close()
 
     _seen: list = []
+    _pending_ann: dict = {}
+
+    def _ask_ann_target(con, chat_id, text):
+        _pending_ann[chat_id] = text[:3500]
+        n_all = con.execute("SELECT COUNT(*) c FROM tg_subs WHERE active=1").fetchone()["c"]
+        n_st = con.execute("SELECT COUNT(*) c FROM tg_links l JOIN users u ON u.id=l.user_id WHERE u.role='talaba'").fetchone()["c"]
+        n_gr = con.execute("SELECT COUNT(*) c FROM tg_groups WHERE active=1").fetchone()["c"]
+        send(con, chat_id, f"📣 <b>E’lon:</b>\n\n{E(text[:3500])}\n\nKimga yuboray?", [
+            (f"👥 Barcha obunachilarga ({n_all})", "cb:el:hammasi"), (f"🎓 Talabalarga ({n_st})", "cb:el:talaba"),
+            (f"💬 Guruh chatlariga ({n_gr})", "cb:el:guruhlar"), ("✖️ Bekor qilish", "cb:el:x")])
 
     def _guest_surveys(con, chat_id, intro=""):
         ps = public_surveys(con, _open_fn)
@@ -847,6 +906,7 @@ def register(app, M):
         cmd = cmd.split("@")[0].lower()
         link = con.execute("SELECT l.user_id, u.full_name, u.role, u.login FROM tg_links l JOIN users u ON u.id=l.user_id "
                            "WHERE l.chat_id=?", (chat_id,)).fetchone()
+        MX = menu_for(link)
         code = arg.strip() if cmd == "/start" else (text if re.fullmatch(r"re[A-Za-z0-9]{10,20}", text) else "")
         if code:
             r = _code_ok(con, code)
@@ -866,7 +926,10 @@ def register(app, M):
             SEC.audit(con, usr, "telegram_ulandi", {"tg": frm.get("username")}, None)
             send(con, chat_id, f"✅ <b>Hisobingiz ulandi!</b>\n\n{E(usr['full_name'] or usr['login'])} "
                                f"({ROLE_UZ.get(usr['role'], usr['role'])})\n\nEndi yangi so‘rovnomalar va muhim "
-                               "xabarlar shu yerga keladi. Pastdagi menyudan foydalaning.", markup=MENU)
+                               "xabarlar shu yerga keladi. Pastdagi menyudan foydalaning.", markup=menu_for({"role": usr["role"]}))
+            if usr["role"] in STAFF:
+                call(_tok(con), "setMyCommands", {"scope": {"type": "chat", "chat_id": chat_id}, "commands": STAFF_COMMANDS})
+                send(con, chat_id, "👥 Endi «👥 Guruhlarim» tugmasi orqali talabalar guruhlari chatlariga botni ulashingiz mumkin.")
             pend = _pending_surveys(con, usr, _open_fn)
             for s in pend[:3]:
                 t, b = survey_message(con, s, usr["full_name"])
@@ -875,12 +938,16 @@ def register(app, M):
         if cmd in ("/help", "/yordam"):
             send(con, chat_id, "ℹ️ <b>Yordam</b>\n\n📋 So‘rovnomalar – sizga ochiq so‘rovnomalar\n📝 Testlarim, 📅 Dars jadvali, "
                                "📊 Natijalarim, ✉️ Murojaatlarim – hisob ulangandan keyin\n🤖 Istalgan savolni yozing – AI javob beradi\n\n"
-                               "Buyruqlar: /start /sorovlar /holat /uzish", markup=MENU if link else GUEST_MENU)
+                               "Buyruqlar: /start /sorovlar /holat /uzish", markup=MX)
             return
         if cmd == "/start":
             if link:
-                send(con, chat_id, f"👋 Salom, {E((link['full_name'] or link['login']).split()[0])}! Hisobingiz ulangan.\n\n"
-                                   "Pastdagi menyudan tanlang yoki savolingizni yozing.", markup=MENU)
+                send(con, chat_id, f"👋 Salom, {E((link['full_name'] or link['login']).split()[0])}! Hisobingiz ulangan "
+                                   f"({ROLE_UZ.get(link['role'], link['role'])}).\n\nPastdagi menyudan tanlang yoki savolingizni yozing.", markup=MX)
+                if link["role"] in STAFF:
+                    send(con, chat_id, "👥 <b>Guruhlarim</b> – talabalar guruhi chatiga botni ulash (jadval, motivatsiya, tug‘ilgan kunlar)\n"
+                                       "📊 <b>Tahlil</b> – so‘rovnoma natijalari va AI xulosasi\n📣 <b>E’lon</b> – xabar yuborish\n"
+                                       "📈 <b>Statistika</b> – bot ko‘rsatkichlari", [("✨ Barcha imkoniyatlar", "cb:fx")])
             else:
                 nm = E((frm.get("first_name") or "").strip())
                 send(con, chat_id, f"👋 Assalomu alaykum{', ' + nm if nm else ''}!\n\n🛡 <b>RaqamEtika</b> – ta’lim jarayonida "
@@ -888,12 +955,14 @@ def register(app, M):
                                    "Bu yerda siz:\n📋 anonim so‘rovnomalarda (SWOT tahlil va b.) qatnashasiz\n"
                                    "🤖 AI yordamchidan raqamli etika bo‘yicha maslahat olasiz\n"
                                    "🔗 platformadagi hisobingizni ulab, testlar, dars jadvali, natijalar va murojaatlaringizni "
-                                   "shu yerda ko‘rasiz.", markup=GUEST_MENU)
+                                   "shu yerda ko‘rasiz.\n\nPastdagi menyuda barcha bo‘limlar bor 👇", markup=MX)
+                send(con, chat_id, FEATURES, [("🔐 Hisobni ulash (testlar, jadval, natijalar)", f"{base}/#/telegram?ulash=1"),
+                                             ("🧠 Viktorinani boshlash", "cb:q:new")])
                 _guest_surveys(con, chat_id)
             return
         if cmd in ("/tugilgan", "/tugilgankun"):
             if not link:
-                send(con, chat_id, "🎂 Avval hisobingizni ulang («🔗 Hisobni ulash»).", markup=GUEST_MENU)
+                send(con, chat_id, "🎂 Avval hisobingizni ulang («🔗 Hisobni ulash»).", markup=MX)
                 return
             usr = con.execute("SELECT * FROM users WHERE id=?", (link["user_id"],)).fetchone()
             md = _parse_md(arg)
@@ -904,18 +973,67 @@ def register(app, M):
             con.execute("INSERT INTO tg_bdays(student_id,md,src,at) VALUES(?,?,'talaba',?) ON CONFLICT(student_id) DO UPDATE "
                         "SET md=excluded.md, src='talaba', at=excluded.at", (usr["student_id"], md, _now()))
             con.commit()
-            send(con, chat_id, f"🎂 Saqlandi: {md[3:]}.{md[:2]}. O‘sha kuni sizni tabriklaymiz! 🎉", markup=MENU)
+            send(con, chat_id, f"🎂 Saqlandi: {md[3:]}.{md[:2]}. O‘sha kuni sizni tabriklaymiz! 🎉", markup=MX)
             return
         if cmd in ("/viktorina", "/quiz"):
             _quiz_next(con, chat_id, None)
             return
         if cmd == "/maslahat":
-            send(con, chat_id, _tip(), markup=MENU if link else GUEST_MENU)
+            send(con, chat_id, _tip(), markup=MX)
             return
         if cmd == "/bekor":
+            _pending_ann.pop(chat_id, None)
             con.execute("DELETE FROM tg_fill WHERE chat_id=?", (chat_id,))
             con.commit()
-            send(con, chat_id, "⏹ So‘rovnoma to‘xtatildi. Javoblar saqlanmadi.", markup=MENU if link else GUEST_MENU)
+            send(con, chat_id, "⏹ So‘rovnoma to‘xtatildi. Javoblar saqlanmadi.", markup=MX)
+            return
+        if cmd in ("/imkoniyatlar", "/funksiyalar"):
+            send(con, chat_id, FEATURES, None if link else [("🔐 Hisobni ulash", f"{base}/#/telegram?ulash=1")])
+            return
+        if cmd in ("/guruhlarim", "/elon", "/tahlil", "/statistika") and not link:
+            send(con, chat_id, "🔐 Bu bo‘lim o‘qituvchi, rahbariyat va admin uchun. Avval hisobingizni ulang.",
+                 [("🔐 Saytga kirib ulash", f"{base}/#/telegram?ulash=1")])
+            return
+        if cmd == "/guruhlarim":
+            lu = con.execute("SELECT * FROM users WHERE id=?", (link["user_id"],)).fetchone()
+            if lu["role"] not in STAFF:
+                send(con, chat_id, "👥 Bu bo‘lim o‘qituvchi va rahbariyat uchun.", markup=MX)
+                return
+            if lu["role"] == "oqituvchi":
+                gids = sorted(M._teacher_groups(con, lu))
+            else:
+                gids = [r["id"] for r in con.execute("SELECT id FROM groups_ ORDER BY name")]
+            linked = {r["group_id"]: r for r in con.execute("SELECT * FROM tg_groups WHERE active=1")}
+            bot = db.get_setting(con, "tg_bot_username", "")
+            L = ["👥 <b>Guruhlaringiz</b>", "Tugmani bosing → Telegram guruh chatini tanlang → bot o‘sha guruhga biriktiriladi.", ""]
+            btn = []
+            order = [g for g in gids if g not in linked] + [g for g in gids if g in linked]
+            for g in order:
+                gn = _gname(con, g)
+                if g in linked:
+                    L.append(f"✅ {E(gn)} – ulangan ({E(linked[g]['title'] or '')})")
+                elif len(btn) < 12:
+                    code = "g" + secrets.token_urlsafe(10).replace("-", "x").replace("_", "y")
+                    con.execute("INSERT INTO tg_gcodes(code,group_id,user_id,created_at) VALUES(?,?,?,?)", (code, g, lu["id"], _now()))
+                    btn.append((f"➕ {gn[:40]}", f"https://t.me/{bot}?startgroup={code}"))
+                    L.append(f"▫️ {E(gn)}")
+            con.commit()
+            if not gids:
+                L.append("Sizga guruh biriktirilmagan.")
+            elif len(order) > 40:
+                L = L[:43] + [f"… va yana {len(order) - 40} ta guruh (saytdagi «✈ Telegram bot» bo‘limida)"]
+            send(con, chat_id, "\n".join(L)[:4000], btn or None)
+            return
+        if cmd == "/elon":
+            lu = con.execute("SELECT * FROM users WHERE id=?", (link["user_id"],)).fetchone()
+            if lu["role"] not in ("admin", "rahbariyat"):
+                send(con, chat_id, "📣 E’lon yuborish rahbariyat va admin uchun.", markup=MX)
+                return
+            if not arg.strip():
+                _pending_ann[chat_id] = None
+                send(con, chat_id, "📣 E’lon matnini yozing (keyingi xabaringiz e’lon bo‘ladi). Bekor qilish: /bekor")
+                return
+            _ask_ann_target(con, chat_id, arg.strip())
             return
         if cmd == "/reyting":
             send(con, chat_id, _rating(con, chat_id), [("🧠 Viktorina", "cb:q:new")])
@@ -945,23 +1063,27 @@ def register(app, M):
         if not link:
             if cmd in ("/sorovlar", "/sorov"):
                 _guest_surveys(con, chat_id)
+            elif cmd == "/platforma":
+                send(con, chat_id, "🌐 RaqamEtika platformasi", ("🌐 Platformani ochish", base))
             elif cmd == "/ulash" or cmd in ("/testlar", "/natijalar", "/jadval", "/murojaatlar"):
-                send(con, chat_id, "🔗 <b>Hisobni ulash</b>\n\n1) Platformaga o‘z login/parolingiz bilan kiring\n"
-                                   "2) «✈ Telegram bot» bo‘limini oching\n3) «Telegramni ulash» tugmasini bosing – Telegram "
-                                   "o‘zi shu botga qaytadi.\n\nShundan keyin testlar, dars jadvali, natijalar va murojaatlaringiz "
-                                   "shu yerda ko‘rinadi.", ("🌐 Platformani ochish", f"{base}/#/telegram"))
+                lock = {"/testlar": "📝 Testlaringiz", "/natijalar": "📊 Natijalaringiz", "/jadval": "📅 Dars jadvalingiz",
+                        "/murojaatlar": "✉️ Murojaatlaringiz"}.get(cmd)
+                send(con, chat_id, (f"🔐 {lock} – shaxsiy ma’lumot, shuning uchun avval hisobingizni bir marta ulang.\n\n" if lock else "")
+                     + "🔗 <b>Hisobni ulash – 2 qadam:</b>\n\n1) Pastdagi tugmani bosing va saytga o‘z login/parolingiz bilan kiring\n"
+                       "2) Telegram o‘zi ochiladi – «START» ni bosing. Tamom!\n\nShundan keyin testlar, dars jadvali, natijalar va "
+                       "murojaatlaringiz shu yerda ko‘rinadi.", [("🔐 Saytga kirib ulash (1 daqiqa)", f"{base}/#/telegram?ulash=1")])
             elif cmd in ("/stop", "/uzish"):
                 con.execute("UPDATE tg_subs SET active=0 WHERE chat_id=?", (chat_id,))
                 con.commit()
                 send(con, chat_id, "🔕 Xabarlar to‘xtatildi. Qayta yoqish uchun /start bosing.")
             elif cmd == "/ai":
                 send(con, chat_id, "🤖 Savolingizni yozing – masalan: «Sun’iy intellektdan referat yozishda foydalanish etikmi?»",
-                     markup=GUEST_MENU)
+                     markup=MX)
             elif cmd == "/holat":
-                send(con, chat_id, "Hisobingiz hali ulanmagan. «🔗 Hisobni ulash» tugmasini bosing.", markup=GUEST_MENU)
+                send(con, chat_id, "Hisobingiz hali ulanmagan. «🔗 Hisobni ulash» tugmasini bosing.", markup=MX)
             else:
                 call(_tok(con), "sendChatAction", {"chat_id": chat_id, "action": "typing"}, timeout=5)
-                send(con, chat_id, faq_answer(con, {"id": -chat_id, "role": "mehmon"}, text), markup=GUEST_MENU)
+                send(con, chat_id, faq_answer(con, {"id": -chat_id, "role": "mehmon"}, text), markup=MX)
             return
         if cmd in ("/sorovlar", "/sorov"):
             usr = con.execute("SELECT * FROM users WHERE id=?", (link["user_id"],)).fetchone()
@@ -971,15 +1093,15 @@ def register(app, M):
                 send(con, chat_id, t, b)
             ids = {s["id"] for s in pend}
             if not pend and not [p for p in public_surveys(con, _open_fn) if p["id"] not in ids]:
-                send(con, chat_id, "🎉 Hozircha to‘ldirilmagan so‘rovnoma yo‘q.", markup=MENU)
+                send(con, chat_id, "🎉 Hozircha to‘ldirilmagan so‘rovnoma yo‘q.", markup=MX)
             elif [p for p in public_surveys(con, _open_fn) if p["id"] not in ids]:
                 _guest_surveys(con, chat_id)
             return
         if cmd == "/ai":
-            send(con, chat_id, "🤖 Savolingizni yozing – raqamli etika, o‘qish yoki platforma haqida.", markup=MENU)
+            send(con, chat_id, "🤖 Savolingizni yozing – raqamli etika, o‘qish yoki platforma haqida.", markup=MX)
             return
         if cmd == "/ulash":
-            send(con, chat_id, f"✅ Hisobingiz allaqachon ulangan: {E(link['full_name'] or link['login'])}", markup=MENU)
+            send(con, chat_id, f"✅ Hisobingiz allaqachon ulangan: {E(link['full_name'] or link['login'])}", markup=MX)
             return
         usr = con.execute("SELECT * FROM users WHERE id=?", (link["user_id"],)).fetchone()
         if cmd in ("/testlar", "/natijalar", "/jadval", "/murojaatlar", "/platforma"):
@@ -998,7 +1120,7 @@ def register(app, M):
             send(con, chat_id, "🔌 Hisobingiz uzildi. Qayta ulash uchun platformadagi «Telegram bot» bo‘limidan foydalaning.")
             return
         call(_tok(con), "sendChatAction", {"chat_id": chat_id, "action": "typing"}, timeout=5)
-        send(con, chat_id, faq_answer(con, usr, text), markup=MENU)
+        send(con, chat_id, faq_answer(con, usr, text), markup=MX)
 
     _open_fn = survey_open
 
@@ -1669,6 +1791,28 @@ def register(app, M):
                 return send(con, chat_id, "So‘rovnoma topilmadi.")
             call(_tok(con), "sendChatAction", {"chat_id": chat_id, "action": "typing"}, timeout=5)
             return send(con, chat_id, _survey_brief(con, s), ("📊 To‘liq hisobot", f"{_base(con)}/#/sorovnoma?s={s['id']}"))
+        if data == "fx":
+            return send(con, chat_id, FEATURES)
+        if data.startswith("el:"):
+            txt = _pending_ann.pop(chat_id, None)
+            lk = con.execute("SELECT u.* FROM tg_links l JOIN users u ON u.id=l.user_id WHERE l.chat_id=?", (chat_id,)).fetchone()
+            if data == "el:x" or not txt or not lk or lk["role"] not in ("admin", "rahbariyat"):
+                return _edit_or_send(con, chat_id, msg_id, "✖️ E’lon bekor qilindi.", [])
+            tgt = data[3:]
+            if tgt == "guruhlar":
+                chats = [r["chat_id"] for r in con.execute("SELECT chat_id FROM tg_groups WHERE active=1")]
+            elif tgt == "talaba":
+                chats = [r["chat_id"] for r in con.execute("SELECT l.chat_id FROM tg_links l JOIN users u ON u.id=l.user_id WHERE u.role='talaba'")]
+            else:
+                chats = [r["chat_id"] for r in con.execute("SELECT chat_id FROM tg_subs WHERE active=1")]
+            body = f"📣 <b>E’lon</b>\n\n{E(txt)}\n\n— {E(lk['full_name'] or 'RaqamEtika')}"
+            ok = 0
+            for cid in chats:
+                ok += 1 if send(con, cid, body).get("ok") else 0
+                time.sleep(0.04)
+            con.execute("INSERT INTO tg_sends(kind,by_user,at,audience,sent,failed) VALUES('elon',?,?,?,?,?)", (lk["id"], _now(), len(chats), ok, len(chats) - ok))
+            con.commit()
+            return _edit_or_send(con, chat_id, msg_id, f"✅ E’lon yuborildi: {ok} / {len(chats)}", [])
         if data == "rt":
             return send(con, chat_id, _rating(con, chat_id))
 
