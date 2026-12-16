@@ -1,6 +1,7 @@
 /* Kontrakt moduli: rus va ingliz tarjimalari (DICT ga qo‘shiladi). */
 "use strict";
 Object.assign(DICT, {
+"Narxlar hali kiritilmagan": ["Цены ещё не внесены", "Prices have not been entered yet"],
 "Bugun oxirgi kun: {0} to‘lashingiz kerak.": ["Сегодня последний день: нужно оплатить {0}.", "Today is the last day: you need to pay {0}."],
 "100% to‘lov 15-iyungacha": ["100% оплата до 15 июня", "100% payment by 15 June"],
 "100% to‘lov 31-avgustgacha": ["100% оплата до 31 августа", "100% payment by 31 August"],

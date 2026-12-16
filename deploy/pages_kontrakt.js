@@ -149,6 +149,26 @@
     <button class="btn ghost small" id="krcopy">📋 ${t("Nusxa olish")}</button></div>` : "";
   const bindRek = (c, r) => { const b = c.querySelector("#krcopy"); if (b) b.onclick = () => navigator.clipboard.writeText(r).then(() => toast(t("Nusxa olindi"), "ok")); };
 
+  /* talaba kalkulyatori: yo‘nalish + ta’lim shakli → summa va to‘lov variantlari */
+  async function calculator(c) {
+    const box = c.querySelector("#kcal"), out = c.querySelector("#kcalr");
+    if (!box) return;
+    let d;
+    try { d = await api("/api/kontrakt/narxlar"); } catch (e) { box.innerHTML = `<div class="kt-mini">${esc(e.message)}</div>`; return; }
+    const ys = (d.jadval || []).map(r => r.yonalish);
+    if (!ys.length) { box.innerHTML = `<div class="kt-mini">${t("Narxlar hali kiritilmagan")}</div>`; return; }
+    box.innerHTML = `<label>${t("Yo‘nalish")}<select id="kcy">${ys.map(y => `<option>${esc(y)}</option>`).join("")}</select></label>
+      <label>${t("Ta’lim shakli")}<select id="kcs">${(d.shakllar || []).map(s => `<option value="${esc(s)}">${esc(t(s))}</option>`).join("")}</select></label>
+      <button class="btn" id="kcb">${t("Hisoblash")}</button>`;
+    box.querySelector("#kcb").onclick = async () => {
+      const y = box.querySelector("#kcy").value, s = box.querySelector("#kcs").value;
+      try {
+        const r = await api(`/api/kontrakt/hisobla?yonalish=${encodeURIComponent(y)}&shakl=${encodeURIComponent(s)}`);
+        out.innerHTML = `<div class="kt-hero staff"><div class="big">${som(r.summa)}</div></div>${variantsHtml(r.variantlar)}`;
+      } catch (e) { out.innerHTML = `<div class="kt-mini">${esc(e.message)}</div>`; }
+    };
+  }
+
   async function student(c) {
     const d = await api("/api/kontrakt/me");
     const q = d.qoidalar;
