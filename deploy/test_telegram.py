@@ -240,3 +240,51 @@ def test_motiv_ai(client, monkeypatch):
     r = client.post("/api/telegram/motivation/preview").json()
     assert "#yaxshiyamborsiz" in r["items"][0]["text"] and "dasturchi" in r["items"][0]["text"]
     assert client.get("/api/telegram/motivation").json()["items"][0]["src"] == "ai"
+
+
+def test_modern_extras(client, monkeypatch):
+    SENT.clear()
+    calls = []
+    def fc(token, method, payload=None, timeout=15):
+        calls.append((method, payload))
+        return fake_call(token, method, payload, timeout)
+    monkeypatch.setattr(TG, "call", fc)
+    login(client, "admin", "Admin2026")
+    client.put("/api/telegram/settings", json={"token": TOK})
+    from app import db
+    con = db.connect(); secret = db.get_setting(con, "tg_secret"); con.close()
+    H = {"X-Telegram-Bot-Api-Secret-Token": secret}
+    n = [9000]
+    def up(body):
+        n[0] += 1; body["update_id"] = n[0]
+        assert client.post("/api/v1/telegram/webhook", json=body, headers=H).status_code == 200
+    # admin links own account
+    code = client.post("/api/telegram/link").json()["code"]
+    chat = {"id": 31, "type": "private"}
+    msg = lambda t: up({"message": {"chat": chat, "from": {}, "text": t}})
+    cb = lambda d: up({"callback_query": {"id": "x", "from": {}, "data": d, "message": {"chat": chat, "message_id": 1}}})
+    msg("/start " + code)
+    for _ in range(3):
+        msg("/viktorina")
+        d = SENT[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]; cb(d)
+    msg("/reyting"); assert "reytingi" in SENT[-1]["text"] and "👈 siz" in SENT[-1]["text"]
+    sid = client.post("/api/surveys", json={"title": "SWOT A", "template": "swot_talim"}).json()["id"]
+    client.patch(f"/api/surveys/{sid}", json={"targets": {"roles": ["talaba"]}, "status": "open"})
+    login(client, "talaba", "Talaba2026")
+    f = client.get(f"/api/my/surveys/{sid}").json()
+    ans = {str(q["id"]): (3 if q["type"] == "scale" else "Kutubxona yaxshi") for q in f["items"]}
+    assert client.post(f"/api/my/surveys/{sid}", json={"answers": ans}).status_code == 200
+    msg("/tahlil"); assert f"ts:{sid}" in str(SENT[-1].get("reply_markup"))
+    cb(f"ts:{sid}"); assert "Javoblar: <b>1</b>" in SENT[-1]["text"] and "█" in SENT[-1]["text"], SENT[-1]["text"]
+    # poll + digest helpers through cron simulation
+    from app import telegram_bot as T
+    con = db.connect()
+    con.execute("INSERT INTO tg_groups(chat_id,group_id,title,linked_at) VALUES(-77,(SELECT id FROM groups_ LIMIT 1),'g','x')"); con.commit(); con.close()
+    SENT.clear(); calls.clear()
+    con = db.connect()
+    assert T._HOOKS["poll"](con, -77)
+    assert any(m == "sendPoll" and p["type"] == "quiz" for m, p in calls)
+    usr = con.execute("SELECT * FROM users WHERE login='talaba'").fetchone()
+    d = T._HOOKS["digest"](con, usr)
+    assert "Haftalik dayjest" in d and "#yaxshiyamborsiz" in d
+    con.close()

@@ -111,7 +111,9 @@
       ${lead ? `<div class="row" style="gap:18px;flex-wrap:wrap;margin-top:10px">
         <label><input type="checkbox" id="tgd1" ${d.daily ? "checked" : ""}> ${t("Darsdan 1 soat oldin motivatsiya + jadval")}</label>
         <label><input type="checkbox" id="tgd2" ${d.evening ? "checked" : ""}> ${t("Kechki ertangi jadval")}</label>
-        <label><input type="checkbox" id="tgd3" ${d.dm ? "checked" : ""}> ${t("Talabalarga shaxsan ham")}</label></div>
+        <label><input type="checkbox" id="tgd3" ${d.dm ? "checked" : ""}> ${t("Talabalarga shaxsan ham")}</label>
+        <label><input type="checkbox" id="tgd4" ${d.gquiz ? "checked" : ""}> ${t("Chorshanba 14:00 – guruhlarda viktorina-so‘rov")}</label>
+        <label><input type="checkbox" id="tgd5" ${d.digest ? "checked" : ""}> ${t("Yakshanba 18:00 – talabalarga haftalik dayjest")}</label></div>
       <div class="field" style="margin-top:10px"><label>🎂 ${t("Tug‘ilgan kunlar: HEMIS talabalar Excel faylini yuklang (Talaba ID + Tug‘ilgan sana; faqat oy-kun saqlanadi)")}</label>
         <input type="file" id="tgbf" accept=".xlsx,.xls,.csv"></div>` : ""}
       ${lead ? `<div class="row" style="margin-top:8px"><button class="btn ghost" id="tgmv">🤖 ${t("Bugungi motivatsion xatlarni ko‘rish")}</button></div><div id="tgmvo"></div>` : ""}
@@ -125,8 +127,9 @@
       try { const r = await api(`/api/telegram/groups/${b.dataset.gsend}/send-schedule`, { method: "POST" }); toast(t("Yuborildi: {0}", r.sent), "ok"); } catch (e) { toast(e.message, "bad"); } });
     c.querySelectorAll("[data-gun]").forEach(b => b.onclick = () => confirmBox(t("Guruh chatini uzish"), t("Bot bu guruh chatiga xabar yubormay qo‘yadi."), t("Uzish"),
       async () => { await api(`/api/telegram/groups/${b.dataset.gun}/link`, { method: "DELETE" }); PAGES[K](c); }));
-    ["tgd1", "tgd2", "tgd3"].forEach(id => { const el = c.querySelector("#" + id); if (el) el.onchange = () => api("/api/telegram/groups-settings", { method: "PUT",
-      body: { daily: c.querySelector("#tgd1").checked, evening: c.querySelector("#tgd2").checked, dm: c.querySelector("#tgd3").checked } }).then(() => toast(t("Saqlandi"), "ok")); });
+    ["tgd1", "tgd2", "tgd3", "tgd4", "tgd5"].forEach(id => { const el = c.querySelector("#" + id); if (el) el.onchange = () => api("/api/telegram/groups-settings", { method: "PUT",
+      body: { daily: c.querySelector("#tgd1").checked, evening: c.querySelector("#tgd2").checked, dm: c.querySelector("#tgd3").checked,
+              gquiz: c.querySelector("#tgd4").checked, digest: c.querySelector("#tgd5").checked } }).then(() => toast(t("Saqlandi"), "ok")); });
     const mv = c.querySelector("#tgmv");
     if (mv) mv.onclick = async () => { mv.disabled = true; mv.textContent = t("AI tayyorlamoqda…");
       try { const r = await api("/api/telegram/motivation/preview", { method: "POST" });

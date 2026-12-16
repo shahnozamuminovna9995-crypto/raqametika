@@ -138,6 +138,7 @@ def notify_user(con, user_id: int, text: str, button: tuple | None = None) -> bo
 
 
 _READY: set = set()
+_HOOKS: dict = {}  # sinov va boshqa modullar uchun ichki funksiyalarga havola
 
 
 def _ensure(con):
@@ -544,6 +545,8 @@ class AnnIn(BaseModel):
 
 
 class DailyIn(BaseModel):
+    gquiz: bool | None = None
+    digest: bool | None = None
     daily: bool | None = None
     evening: bool | None = None
     dm: bool | None = None
@@ -651,6 +654,9 @@ def register(app, M):
             {"command": "murojaatlar", "description": "✉️ Murojaatlarim"},
             {"command": "viktorina", "description": "🧠 Raqamli etika viktorinasi"},
             {"command": "maslahat", "description": "💡 Kun maslahati"},
+            {"command": "reyting", "description": "🏆 Viktorina reytingi"},
+            {"command": "tugilgan", "description": "🎂 Tug‘ilgan kunimni kiritish"},
+            {"command": "tahlil", "description": "📊 So‘rovnoma natijalari (xodimlar uchun)"},
             {"command": "ai", "description": "🤖 AI yordamchi"},
             {"command": "yordam", "description": "ℹ️ Yordam"},
             {"command": "uzish", "description": "🔌 Hisobni uzish / xabarlarni to‘xtatish"}]})
@@ -911,6 +917,25 @@ def register(app, M):
             con.commit()
             send(con, chat_id, "⏹ So‘rovnoma to‘xtatildi. Javoblar saqlanmadi.", markup=MENU if link else GUEST_MENU)
             return
+        if cmd == "/reyting":
+            send(con, chat_id, _rating(con, chat_id), [("🧠 Viktorina", "cb:q:new")])
+            return
+        if cmd == "/tahlil":
+            if not link or link["role"] not in ("admin", "rahbariyat", "oqituvchi"):
+                send(con, chat_id, "📊 So‘rovnoma tahlili rahbariyat, o‘qituvchi va administrator uchun.")
+                return
+            lu = con.execute("SELECT * FROM users WHERE id=?", (link["user_id"],)).fetchone()
+            btn = []
+            for s in con.execute("SELECT * FROM surveys WHERE status IN ('open','closed') AND deleted_at IS NULL ORDER BY id DESC LIMIT 30").fetchall():
+                try:
+                    survey_get(con, s["id"], lu)
+                except HTTPException:
+                    continue
+                btn.append((("🟢 " if s["status"] == "open" else "⚪️ ") + s["title"][:45], f"cb:ts:{s['id']}"))
+                if len(btn) >= 8:
+                    break
+            send(con, chat_id, "📊 Qaysi so‘rovnoma natijasini ko‘rsatay?" if btn else "So‘rovnoma yo‘q.", btn or None)
+            return
         if cmd == "/statistika":
             if not link or link["role"] not in ("admin", "rahbariyat"):
                 send(con, chat_id, "📊 Statistika faqat rahbariyat va administrator uchun.")
@@ -1062,7 +1087,8 @@ def register(app, M):
                         "chat": bool(lk), "chat_title": lk["title"] if lk else None, "linked_at": lk["linked_at"] if lk else None})
         return {"configured": bool(_tok(con)), "bot": db.get_setting(con, "tg_bot_username", ""), "items": out,
                 "daily": db.get_setting(con, "tg_daily", "1") == "1", "evening": db.get_setting(con, "tg_evening", "1") == "1",
-                "dm": db.get_setting(con, "tg_daily_dm", "1") == "1"}
+                "dm": db.get_setting(con, "tg_daily_dm", "1") == "1",
+                "gquiz": db.get_setting(con, "tg_group_quiz", "1") == "1", "digest": db.get_setting(con, "tg_digest", "1") == "1"}
 
     @app.post("/api/telegram/groups/{gid}/link", tags=["Telegram"])
     def tg_group_link(gid: int, u=Depends(role("oqituvchi", "rahbariyat", "admin")), con=Depends(tcon)):
@@ -1154,7 +1180,8 @@ def register(app, M):
 
     @app.put("/api/telegram/groups-settings", tags=["Telegram"])
     def tg_groups_settings(b: DailyIn, u=Depends(role("rahbariyat", "admin")), con=Depends(tcon)):
-        for k, v in (("tg_daily", b.daily), ("tg_evening", b.evening), ("tg_daily_dm", b.dm)):
+        for k, v in (("tg_daily", b.daily), ("tg_evening", b.evening), ("tg_daily_dm", b.dm),
+                     ("tg_group_quiz", b.gquiz), ("tg_digest", b.digest)):
             if v is not None:
                 db.set_setting(con, k, "1" if v else "0")
         con.commit()
@@ -1310,6 +1337,23 @@ def register(app, M):
                                 send(c, st["chat_id"], f"{body}\n\n{t}\n\n{HASHTAG}")
                                 sent += 1
                                 time.sleep(0.04)
+            # chorshanba 14:00 – guruh chatlarida Telegram viktorina-so‘rovi (quiz poll)
+            if now.isoweekday() == 3 and now.hour >= 14 and db.get_setting(c, "tg_group_quiz", "1") == "1":
+                for g in groups:
+                    if once("gquiz", g["chat_id"]):
+                        sent += 1 if _group_poll(c, g["chat_id"]) else 0
+            # yakshanba 18:00 – ulangan talabalarga haftalik shaxsiy dayjest
+            if now.isoweekday() == 7 and now.hour >= 18 and db.get_setting(c, "tg_digest", "1") == "1":
+                for r in c.execute("SELECT l.chat_id, l.user_id FROM tg_links l JOIN users u ON u.id=l.user_id "
+                                   "WHERE u.role='talaba' AND u.active=1").fetchall():
+                    if once("digest", r["chat_id"]):
+                        usr = c.execute("SELECT * FROM users WHERE id=?", (r["user_id"],)).fetchone()
+                        try:
+                            send(c, r["chat_id"], _digest(c, usr), ("🌐 Platformani ochish", _base(c)))
+                            sent += 1
+                        except Exception:  # noqa: BLE001
+                            pass
+                        time.sleep(0.04)
             if now.hour >= 19 and db.get_setting(c, "tg_evening", "1") == "1":
                 for g in groups:
                     t = _sched_text(c, g["group_id"], now.isoweekday() % 7 + 1, "Ertangi darslar")
@@ -1574,7 +1618,8 @@ def register(app, M):
                + (f"✅ <b>To‘g‘ri!</b>{fire}" if ok else f"❌ <b>Noto‘g‘ri.</b> To‘g‘ri javob: <b>{'ABCDE'[it['a']]})</b> {E(it['o'][it['a']])}")
                + f"\n\n💡 {E(it.get('x', ''))}\n\n📈 Natija: {r['ok']}/{r['n']} ({round(100 * r['ok'] / max(r['n'], 1))}%) · "
                f"seriya: {r['streak']} · rekord: {r['best']}")
-        _edit_or_send(con, chat_id, msg_id, txt, [[{"text": "➡️ Keyingi savol", "callback_data": "q:new"}]])
+        _edit_or_send(con, chat_id, msg_id, txt, [[{"text": "➡️ Keyingi savol", "callback_data": "q:new"},
+                                                   {"text": "🏆 Reyting", "callback_data": "rt"}]])
 
     def _tip():
         EM = _em()
@@ -1614,6 +1659,145 @@ def register(app, M):
             return _quiz_answer(con, chat_id, msg_id, int(p), int(i), int(j))
         if data.split(":")[0] in ("dc", "dg", "da", "a", "t", "n", "m", "b"):
             return _fill_cb(con, chat_id, msg_id, data)
+        if data.startswith("ts:"):
+            lk = con.execute("SELECT u.* FROM tg_links l JOIN users u ON u.id=l.user_id WHERE l.chat_id=?", (chat_id,)).fetchone()
+            if not lk or lk["role"] not in ("admin", "rahbariyat", "oqituvchi"):
+                return send(con, chat_id, "Ruxsat yo‘q.")
+            try:
+                s = survey_get(con, int(data[3:]), lk)
+            except HTTPException:
+                return send(con, chat_id, "So‘rovnoma topilmadi.")
+            call(_tok(con), "sendChatAction", {"chat_id": chat_id, "action": "typing"}, timeout=5)
+            return send(con, chat_id, _survey_brief(con, s), ("📊 To‘liq hisobot", f"{_base(con)}/#/sorovnoma?s={s['id']}"))
+        if data == "rt":
+            return send(con, chat_id, _rating(con, chat_id))
+
+    # ================================================================ Zamonaviy qo‘shimchalar
+    def _group_poll(c, chat_id):
+        EM = _em()
+        if not EM:
+            return False
+        import random
+        for _ in range(10):
+            p = random.choice(list(EM.SITUATIONS))
+            it = random.choice(EM.SITUATIONS[p])
+            if len(it["q"]) <= 290 and all(len(o) <= 100 for o in it["o"]) and 2 <= len(it["o"]) <= 10:
+                break
+        else:
+            return False
+        pr = EM.PRINCIPLES.get(p, {})
+        r = call(_tok(c), "sendPoll",
+                 {"chat_id": chat_id, "question": "🧠 " + it["q"], "options": [{"text": o} for o in it["o"]],
+                  "type": "quiz", "correct_option_id": it["a"], "is_anonymous": True, "explanation": (it.get("x") or "")[:190]})
+        if r.get("ok"):
+            send(c, chat_id, f"📌 Haftalik raqamli etika viktorinasi · <i>{E(pr.get('name', ''))}</i>\nJavob bering va tushuntirishni o‘qing! "
+                             f"Shaxsiy viktorina va reyting: @{E(db.get_setting(c, 'tg_bot_username', ''))} → 🧠 Viktorina")
+        return bool(r.get("ok"))
+
+    def _rating(con, chat_id=None):
+        rows = con.execute("""SELECT q.chat_id, q.n, q.ok, q.best, COALESCE(u.full_name, s.tg_name, 'Ishtirokchi') nm, st.group_id
+                              FROM tg_quiz q LEFT JOIN tg_links l ON l.chat_id=q.chat_id LEFT JOIN users u ON u.id=l.user_id
+                              LEFT JOIN students st ON st.id=u.student_id LEFT JOIN tg_subs s ON s.chat_id=q.chat_id
+                              WHERE q.n>=3""").fetchall()
+        if not rows:
+            return "🏆 Reyting hali shakllanmadi: kamida 3 ta savolga javob bergan ishtirokchilar kiradi. /viktorina"
+        score = lambda r: (r["ok"] * 10 + r["best"] * 3)
+        top = sorted(rows, key=score, reverse=True)[:10]
+        med = ["🥇", "🥈", "🥉"] + [f"{i}." for i in range(4, 11)]
+        L = ["🏆 <b>Raqamli etika viktorinasi reytingi</b>", ""]
+        for i, r in enumerate(top):
+            parts = (r["nm"] or "").split()
+            short = " ".join(parts[:2]) if parts else "Ishtirokchi"
+            me = " 👈 siz" if chat_id and r["chat_id"] == chat_id else ""
+            L.append(f"{med[i]} {E(short)} – {r['ok']}/{r['n']} ({round(100 * r['ok'] / r['n'])}%), rekord seriya {r['best']}{me}")
+        grp: dict = {}
+        for r in rows:
+            if r["group_id"]:
+                a = grp.setdefault(r["group_id"], [0, 0, 0])
+                a[0] += r["ok"]; a[1] += r["n"]; a[2] += 1
+        if grp:
+            L += ["", "👥 <b>Guruhlar</b> (to‘g‘ri javoblar ulushi):"]
+            for i, (gid, a) in enumerate(sorted(grp.items(), key=lambda x: x[1][0] / max(x[1][1], 1), reverse=True)[:5]):
+                L.append(f"{med[i]} {E(_gname(con, gid))} – {round(100 * a[0] / max(a[1], 1))}% ({a[2]} ishtirokchi)")
+        if chat_id:
+            me = next((r for r in rows if r["chat_id"] == chat_id), None)
+            if me and me not in top:
+                pos = sorted(rows, key=score, reverse=True).index(me) + 1
+                L += ["", f"📍 Sizning o‘rningiz: {pos} / {len(rows)}"]
+        return "\n".join(L)
+
+    def _digest(c, usr):
+        nm = (usr["full_name"] or "").split()
+        L = [f"📬 <b>Haftalik dayjest</b>{', ' + E(nm[1] if len(nm) > 1 else nm[0]) if nm else ''}!", ""]
+        pend = _pending_surveys(c, usr, _open_fn)
+        L.append(f"📋 To‘ldirilmagan so‘rovnomalar: <b>{len(pend)}</b>" + (f" – «{E(pend[0]['title'][:50])}»…" if pend else " ✅"))
+        try:
+            tests = M.tests_student(u=usr, con=c)["tests"]
+            act = [x for x in tests if x.get("window") != "closed" and not x.get("passed")]
+            L.append(f"📝 Topshirilishi kerak bo‘lgan testlar: <b>{len(act)}</b>" + (" ✅" if not act else ""))
+            done = [a for x in tests for a in (x.get("attempts") or []) if not a.get("annulled")]
+            if done:
+                avg = round(sum(a.get("score") or 0 for a in done) / len(done))
+                L.append(f"📊 Testlardagi o‘rtacha natijangiz: <b>{avg}%</b>")
+        except Exception:  # noqa: BLE001
+            pass
+        lk = c.execute("SELECT chat_id FROM tg_links WHERE user_id=?", (usr["id"],)).fetchone()
+        q = c.execute("SELECT * FROM tg_quiz WHERE chat_id=?", (lk["chat_id"],)).fetchone() if lk else None
+        if q and q["n"]:
+            L.append(f"🧠 Viktorina: {q['ok']}/{q['n']} to‘g‘ri, rekord seriya {q['best']}")
+        else:
+            L.append("🧠 Viktorinada hali qatnashmadingiz – /viktorina")
+        gid = SV.profile(c, usr)["group_id"]
+        if gid:
+            wk = _tz_now().isoweekday() % 7 + 1
+            t = _sched_text(c, gid, wk, "Dushanba darslari")
+            if t:
+                L += ["", t]
+        import random
+        L += ["", random.choice(MOTIV), "", HASHTAG]
+        return "\n".join(L)
+
+    def _survey_brief(con, s):
+        qs = M._sq(con, s["id"])
+        resp = [json.loads(r["answers"] or "{}") for r in con.execute("SELECT answers FROM survey_responses WHERE survey_id=?", (s["id"],))]
+        n = len(resp)
+        L = [f"📊 <b>{E(s['title'])}</b>", f"👥 Javoblar: <b>{n}</b>"]
+        if not n:
+            return "\n".join(L + ["", "Hali javob yo‘q."])
+        sec: dict = {}
+        texts = []
+        for q in qs:
+            for a in resp:
+                v = a.get(str(q["id"]))
+                if v is None:
+                    continue
+                if q["type"] in ("scale", "rating", "yesno") and isinstance(v, int) and len(q["options"] or []) > 1:
+                    sec.setdefault(q.get("section") or "Umumiy", []).append(100 * v / (len(q["options"]) - 1))
+                elif q["type"] == "text" and isinstance(v, str):
+                    texts.append(v[:200])
+        if sec:
+            L += ["", "<b>Bo‘limlar bo‘yicha indeks (0–100):</b>"]
+            for k, vals in sorted(sec.items(), key=lambda x: -sum(x[1]) / len(x[1])):
+                m = sum(vals) / len(vals)
+                bar = "█" * round(m / 10) + "░" * (10 - round(m / 10))
+                L.append(f"{'🟢' if m >= 75 else '🟡' if m >= 50 else '🔴'} {bar} {round(m)} – {E(k[:40])}")
+        if db.get_setting(con, "tg_ai", "1") == "1" and db.get_setting(con, "gemini_key", "") and (sec or texts):
+            prompt = ("Quyida oliy ta’lim muassasasidagi anonim so‘rovnoma natijalari. 5–7 jumlada o‘zbek tilida (lotin) xulosa yoz: "
+                      "kuchli tomonlar, zaif tomonlar, 2–3 aniq tavsiya. Raqamlarni o‘zgartirma, HTML/Markdown ishlatma.\n"
+                      f"So‘rovnoma: {s['title']}; javoblar soni: {n}\nBo‘lim indekslari: "
+                      + "; ".join(f"{k}: {round(sum(v) / len(v))}" for k, v in sec.items())
+                      + "\nOchiq javoblardan namunalar: " + " | ".join(texts[:25]))
+            try:
+                ai = _gem(con, prompt, timeout=25)
+                if ai:
+                    L += ["", "🤖 <b>AI xulosasi</b>", E(ai[:1800])]
+            except Exception:  # noqa: BLE001
+                pass
+        elif texts:
+            L += ["", "💬 <b>Ochiq javoblardan:</b>"] + [f"• {E(t[:120])}" for t in texts[:5]]
+        return "\n".join(L)[:4000]
+
+    _HOOKS.update(poll=lambda c, cid: _group_poll(c, cid), digest=lambda c, u: _digest(c, u), daily=lambda: _maybe_daily(force=True))
 
     # ================================================================ E’lon (administrator / rahbariyat)
     @app.post("/api/telegram/announce", tags=["Telegram"])
