@@ -77,8 +77,15 @@ def call(token: str, method: str, payload: dict | None = None, timeout: int = 15
     req = urllib.request.Request(API.format(token=token, method=method), data=data,
                                  headers={"Content-Type": "application/json"})
     try:
-        with _opener().open(req, timeout=timeout) as r:
-            res = json.loads(r.read().decode())
+        try:
+            with _opener().open(req, timeout=timeout) as r:
+                res = json.loads(r.read().decode())
+        except urllib.error.URLError as e1:
+            if isinstance(e1, urllib.error.HTTPError):
+                raise
+            time.sleep(0.7)  # proxy ba’zan bir lahzaga uziladi – bir marta qayta urinish
+            with _opener().open(req, timeout=timeout) as r:
+                res = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         try:
             res = json.loads(e.read().decode())
@@ -1591,8 +1598,7 @@ def register(app, M):
             return False
         qs = _qs(con, st["survey_id"])
         if st["pos"] >= len(qs) or qs[st["pos"]]["type"] not in ("text", "number"):
-            send(con, chat_id, "👆 Iltimos, yuqoridagi tugmalardan birini tanlang (to‘xtatish: /bekor).")
-            return True
+            return False  # tugmali savol: erkin matn – oddiy savol sifatida javob beriladi, so‘rovnoma holati saqlanadi
         q = qs[st["pos"]]
         ans = json.loads(st["answers"])
         if q["type"] == "number":
